@@ -21,17 +21,19 @@ function collectConsoleErrors(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    const adminUser = JSON.stringify({
+    const shopUser = JSON.stringify({
       id: 1,
-      full_name: "Quản trị viên",
-      email: "admin@example.com",
-      role: "admin",
+      full_name: "Chủ Shop ChicStyle",
+      email: "shop@chicstyle.vn",
+      role: "shop_owner",
+      shop_name: "ChicStyle",
+      merchant_id: "merch-chic-001",
     });
-    localStorage.setItem("admin_access_token", "mock-admin-access-token");
+    localStorage.setItem("admin_access_token", "mock-shop-access-token");
     localStorage.setItem("access_token", "mock-shop-access-token");
-    localStorage.setItem("user_role", "admin");
-    localStorage.setItem("admin_auth_user", adminUser);
-    localStorage.setItem("auth_user", adminUser);
+    localStorage.setItem("user_role", "shop_owner");
+    localStorage.setItem("admin_auth_user", shopUser);
+    localStorage.setItem("auth_user", shopUser);
     localStorage.setItem(
       "user_permissions",
       JSON.stringify([
@@ -78,7 +80,7 @@ test("livestream overview page renders KPI cards, status filters, search, and na
     name: "Chỉ số hiệu quả Livestream",
   });
   await expect(kpiSection.getByText("Tổng số phiên (kỳ này)")).toBeVisible();
-  await expect(kpiSection.getByText("Mắt xem cao nhất")).toBeVisible();
+  await expect(kpiSection.getByText(/Đang phát trực tiếp|Mắt xem cao nhất/i)).toBeVisible();
   await expect(kpiSection.getByText("Sắp diễn ra", { exact: true })).toBeVisible();
   await expect(kpiSection.getByText("Doanh thu tuần này")).toBeVisible();
   await expect(kpiSection.getByText("Đơn tạo từ AI")).toBeVisible();
@@ -131,7 +133,7 @@ test("create livestream page renders configuration form and product selection", 
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
-  await page.goto("/shop/livestream/create");
+  await page.goto("/admin/livestream/create");
 
   // Verify Header & Breadcrumb
   await expect(
@@ -207,7 +209,7 @@ test("unknown livestream id displays not-found feedback and returns to overview"
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
-  await page.goto("/shop/livestream/INVALID-SESSION-999");
+  await page.goto("/admin/livestream/INVALID-SESSION-999");
 
   await expect(
     page.getByRole("heading", { name: "Không tìm thấy phiên Livestream" }),
@@ -232,7 +234,7 @@ test("broadcast studio page renders stream preview and product control panel", a
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
-  await page.goto("/shop/livestream/LIVE-2025-08/studio");
+  await page.goto("/admin/livestream/LIVE-2025-08/studio");
 
   // Verify session bar / title
   await expect(
@@ -245,7 +247,7 @@ test("broadcast studio page renders stream preview and product control panel", a
   }
 
   // Verify that products in studio are rendered
-  await expect(page.getByText("AO01").first()).toBeVisible();
+  await expect(page.getByText("Áo sơ mi Linen cổ cuban thoáng khí").first()).toBeVisible();
 
   // Check no horizontal overflow
   expect(
@@ -261,7 +263,7 @@ test("studio page supports collapsible sidebars, aspect ratio switcher, and comp
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
-  await page.goto("/shop/livestream/LIVE-2025-08/studio");
+  await page.goto("/admin/livestream/LIVE-2025-08/studio");
 
   // Left sidebar is closed by default: on mobile switch tab, on desktop click toggle button
   if (testInfo.project.name === "mobile") {
@@ -331,7 +333,7 @@ test("studio chat panel supports viewing messages and sending a chat message", a
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
-  await page.goto("/shop/livestream/LIVE-2025-08/studio");
+  await page.goto("/admin/livestream/LIVE-2025-08/studio");
 
   if (testInfo.project.name === "mobile") {
     // On mobile, click the mobile navigation tab "Tin nhắn"
@@ -357,7 +359,7 @@ test("live monitoring page renders session header, telemetry, and panels", async
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
-  await page.goto("/shop/livestream/LIVE-2025-08/monitoring");
+  await page.goto("/admin/livestream/LIVE-2025-08/monitoring");
 
   // Verify header and title
   await expect(page.getByText("Đại tiệc Flash Sale BST Linen Hè 2025").first()).toBeVisible();

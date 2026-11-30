@@ -71,6 +71,12 @@ test("navigation and combined filters work without horizontal overflow", async (
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
   await page.goto("/");
+  if (testInfo.project.name === "mobile") {
+    const chatTab = page.getByRole("button", { name: /Bình luận/i });
+    if (await chatTab.isVisible()) {
+      await chatTab.click();
+    }
+  }
   await expect(
     page.getByRole("button", { name: "Thử gửi bình luận" }),
   ).toBeDisabled();
@@ -109,7 +115,7 @@ test("merchant layout marks the livestream route active and exposes mobile navig
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
-  await page.goto("/shop/livestream/live-2025-08");
+  await page.goto("/admin/livestream/LIVE-2025-08");
   await expect(
     page.getByRole("heading", {
       name: "Đại tiệc Flash Sale BST Linen Hè 2025",
@@ -125,7 +131,7 @@ test("merchant layout marks the livestream route active and exposes mobile navig
       .getByRole("navigation", { name: "Điều hướng chủ shop" })
       .getByRole("link", { name: "Livestream", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: /Bắt đầu Live/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Theo dõi Live|Vào Studio|Bắt đầu Live/ })).toBeVisible();
   await page.screenshot({
     path: test.info().outputPath("merchant-live-detail.png"),
     fullPage: true,
