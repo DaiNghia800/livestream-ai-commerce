@@ -147,24 +147,26 @@ export class PostgresLivestreamRepository implements ILivestreamRepository {
   async findById(id: string): Promise<Livestream | null> {
     const query = `
       SELECT
-        id,
-        merchant_id AS "merchantId",
-        title,
-        description,
-        cover_image_key AS "coverImageKey",
-        status,
-        channel_arn AS "channelArn",
-        playback_url AS "playbackUrl",
-        chat_room_arn AS "chatRoomArn",
-        chat_room_id AS "chatRoomId",
-        replay_url AS "replayUrl",
-        scheduled_at AS "scheduledAt",
-        started_at AS "startedAt",
-        ended_at AS "endedAt",
-        created_at AS "createdAt",
-        updated_at AS "updatedAt"
-      FROM livestreams
-      WHERE id = $1;
+        l.id,
+        l.merchant_id AS "merchantId",
+        s.name AS "shopName",
+        l.title,
+        l.description,
+        l.cover_image_key AS "coverImageKey",
+        l.status,
+        l.channel_arn AS "channelArn",
+        l.playback_url AS "playbackUrl",
+        l.chat_room_arn AS "chatRoomArn",
+        l.chat_room_id AS "chatRoomId",
+        l.replay_url AS "replayUrl",
+        l.scheduled_at AS "scheduledAt",
+        l.started_at AS "startedAt",
+        l.ended_at AS "endedAt",
+        l.created_at AS "createdAt",
+        l.updated_at AS "updatedAt"
+      FROM livestreams l
+      LEFT JOIN shops s ON s.merchant_id = l.merchant_id
+      WHERE l.id = $1;
     `;
     const result = await pool.query(query, [id]);
     if (result.rows.length === 0) return null;
@@ -173,6 +175,7 @@ export class PostgresLivestreamRepository implements ILivestreamRepository {
     return {
       id: row.id,
       merchantId: row.merchantId,
+      shopName: row.shopName || null,
       title: row.title,
       description: row.description,
       coverImageKey: row.coverImageKey || null,
@@ -520,9 +523,15 @@ export class PostgresLivestreamRepository implements ILivestreamRepository {
     const limit = query.limit && query.limit > 0 ? query.limit : 10;
     const offset = (page - 1) * limit;
 
-    const conditions: string[] = ["l.merchant_id = $1"];
-    const values: unknown[] = [query.merchantId];
-    let paramIndex = 2;
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    let paramIndex = 1;
+
+    if (query.merchantId && query.merchantId !== "ALL") {
+      conditions.push(`l.merchant_id = $${paramIndex}`);
+      values.push(query.merchantId);
+      paramIndex++;
+    }
 
     if (query.status && query.status !== "all") {
       conditions.push(`l.status = $${paramIndex}`);
@@ -548,7 +557,7 @@ export class PostgresLivestreamRepository implements ILivestreamRepository {
       paramIndex++;
     }
 
-    const whereClause = conditions.join(" AND ");
+    const whereClause = conditions.length > 0 ? conditions.join(" AND ") : "TRUE";
 
     // 1. Get total count
     const countSql = `
@@ -559,11 +568,12 @@ export class PostgresLivestreamRepository implements ILivestreamRepository {
     const countRes = await pool.query(countSql, values);
     const total = countRes.rows[0]?.total ?? 0;
 
-    // 2. Get paginated items with productCount
+    // 2. Get paginated items with productCount & shopName
     const itemsSql = `
       SELECT
         l.id,
         l.merchant_id AS "merchantId",
+        s.name AS "shopName",
         l.title,
         l.description,
         l.cover_image_key AS "coverImageKey",
@@ -580,9 +590,10 @@ export class PostgresLivestreamRepository implements ILivestreamRepository {
         l.updated_at AS "updatedAt",
         COUNT(lp.id)::int AS "productCount"
       FROM livestreams l
+      LEFT JOIN shops s ON s.merchant_id = l.merchant_id
       LEFT JOIN livestream_products lp ON lp.livestream_id = l.id
       WHERE ${whereClause}
-      GROUP BY l.id
+      GROUP BY l.id, s.name
       ORDER BY l.created_at DESC
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1};
     `;
@@ -592,6 +603,7 @@ export class PostgresLivestreamRepository implements ILivestreamRepository {
     const items: LivestreamListItem[] = itemsRes.rows.map((row) => ({
       id: row.id,
       merchantId: row.merchantId,
+      shopName: row.shopName || null,
       title: row.title,
       description: row.description,
       coverImageKey: row.coverImageKey || null,
@@ -1291,9 +1303,10 @@ export class InMemoryLivestreamRepository implements ILivestreamRepository {
     const limit = query.limit && query.limit > 0 ? query.limit : 10;
     const offset = (page - 1) * limit;
 
-    let filtered = Array.from(this.items.values()).filter(
-      (ls) => ls.merchantId === query.merchantId
-    );
+    let filtered = Array.from(this.items.values());
+    if (query.merchantId && query.merchantId !== "ALL") {
+      filtered = filtered.filter((ls) => ls.merchantId === query.merchantId);
+    }
 
     if (query.status && query.status !== "all") {
       filtered = filtered.filter((ls) => ls.status === query.status);

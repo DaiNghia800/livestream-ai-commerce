@@ -69,4 +69,6 @@ export interface RejectedLine {
 
 export interface DraftOrderResult extends Order {
   rejected: RejectedLine[];
+  /** true nếu đơn đã có từ trước và lượt chốt này được gộp vào đơn cũ */
+  merged?: boolean;
 }

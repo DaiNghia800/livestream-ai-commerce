@@ -104,7 +104,7 @@ export function evaluateCommentForSqs(
     return { shouldProcess: false, reason: "no_purchase_signal" };
   }
 
-  // 7. Anti-flood User Deduplication (5-second sliding window)
+  // 7. Anti-flood User Deduplication (2-second sliding window)
   if (context.userId) {
     // Prune stale cache entries older than 30 seconds
     for (const [uid, record] of recentUserComments.entries()) {
@@ -119,7 +119,7 @@ export function evaluateCommentForSqs(
     if (
       lastRecord &&
       lastRecord.content === normalizedContent &&
-      now - lastRecord.timestamp < 5000
+      now - lastRecord.timestamp < 2000
     ) {
       return { shouldProcess: false, reason: "duplicate_flood" };
     }

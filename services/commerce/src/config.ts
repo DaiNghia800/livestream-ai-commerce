@@ -192,7 +192,7 @@ export const config: AppConfig = {
     "postgresql://postgres:postgres@localhost:5432/commerce_db",
   apiPrefix: process.env.API_PREFIX || "/api",
   secretKey,
-  accessTokenMinutes: parseInt(process.env.ACCESS_TOKEN_MINUTES || "30", 10),
+  accessTokenMinutes: parseInt(process.env.ACCESS_TOKEN_MINUTES || "1440", 10),
   refreshTokenDays: parseInt(process.env.REFRESH_TOKEN_DAYS || "30", 10),
   awsRegion: process.env.AWS_REGION || undefined,
   // AWS IVS is not supported in ap-southeast-1 (Singapore); default to ap-northeast-1 (Tokyo)

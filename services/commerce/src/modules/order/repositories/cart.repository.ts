@@ -11,6 +11,7 @@
  */
 
 import type { PoolClient } from "pg";
+import { toDeterministicUuid } from "../../../shared/utils/uuid.util.js";
 
 /** Id đơn nháp đang mở của tài khoản trong phiên, hoặc null. */
 export async function findOpenCartOrderId(
@@ -18,16 +19,17 @@ export async function findOpenCartOrderId(
   userId: number,
   livestreamId: string
 ): Promise<string | null> {
+  const deterministicCustomerId = toDeterministicUuid(String(userId));
   const r = await client.query<{ id: string }>(
     `SELECT o.id
        FROM orders o
-       JOIN customer_identities ci ON ci.customer_id = o.customer_id
-      WHERE ci.user_id = $1
+       LEFT JOIN customer_identities ci ON ci.customer_id = o.customer_id
+      WHERE (ci.user_id = $1 OR o.customer_id = $3)
         AND o.livestream_id = $2
         AND o.status IN ('DRAFT', 'PENDING_CONFIRMATION')
       ORDER BY o.created_at DESC
       LIMIT 1`,
-    [userId, livestreamId]
+    [userId, livestreamId, deterministicCustomerId]
   );
   return r.rows[0]?.id ?? null;
 }
@@ -42,16 +44,17 @@ export async function lockCartOrderOfItem(
   userId: number,
   itemId: string
 ): Promise<{ orderId: string; quantity: number } | null> {
+  const deterministicCustomerId = toDeterministicUuid(String(userId));
   const r = await client.query<{ order_id: string; quantity: number }>(
     `SELECT o.id AS order_id, oi.quantity
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
-       JOIN customer_identities ci ON ci.customer_id = o.customer_id
+       LEFT JOIN customer_identities ci ON ci.customer_id = o.customer_id
       WHERE oi.id = $2
-        AND ci.user_id = $1
+        AND (ci.user_id = $1 OR o.customer_id = $3)
         AND o.status IN ('DRAFT', 'PENDING_CONFIRMATION')
       FOR UPDATE OF o`,
-    [userId, itemId]
+    [userId, itemId, deterministicCustomerId]
   );
   const row = r.rows[0];
   return row ? { orderId: row.order_id, quantity: Number(row.quantity) } : null;
