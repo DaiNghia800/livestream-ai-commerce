@@ -5,9 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   type LucideIcon,
   ClipboardCheck,
-  ArrowLeftRight,
-  Bell,
-  Bot,
   CircleHelp,
   CircleUserRound,
   CreditCard,
@@ -23,13 +20,13 @@ import {
   Truck,
   UsersRound,
   Warehouse,
-  Wifi,
   X,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { silentRefreshToken } from "../../features/login/api/refresh-token";
 import { Brand } from "./brand";
 import styles from "./merchant-shell.module.css";
 
@@ -131,11 +128,44 @@ function getUserPermissionsString(): string {
   return "";
 }
 
+/**
+ * Kiểm tra xem JWT access token có hết hạn hay chưa.
+ * Hỗ trợ tự động giải mã payload mà không cần gọi API backend.
+ * Với các mock token trong môi trường test (không phải định dạng 3 phần JWT), không coi là hết hạn.
+ */
+function isJwtExpired(token: string | null | undefined): boolean {
+  if (!token) return true;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join("")
+    );
+    const parsed = JSON.parse(jsonPayload);
+    if (parsed && typeof parsed.exp === "number") {
+      return parsed.exp * 1000 <= Date.now();
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function getAdminSession() {
+  if (typeof window === "undefined") return false;
   const role = localStorage.getItem("user_role");
+  const token =
+    localStorage.getItem("admin_access_token") ||
+    localStorage.getItem("access_token");
   return (
     role === "admin" &&
-    Boolean(localStorage.getItem("admin_access_token") || localStorage.getItem("access_token"))
+    Boolean(token) &&
+    !isJwtExpired(token)
   );
 }
 
@@ -144,8 +174,11 @@ function getIsAuthenticated(): boolean {
   const token =
     localStorage.getItem("admin_access_token") ||
     localStorage.getItem("access_token");
+  if (!token || isJwtExpired(token)) {
+    return false;
+  }
   const role = localStorage.getItem("user_role");
-  return Boolean(token) && (role === "admin" || role === "shop_owner");
+  return role === "admin" || role === "shop_owner";
 }
 
 function getProfileSnapshot(): string | null {
@@ -156,7 +189,7 @@ function getProfileSnapshot(): string | null {
   );
 }
 
-function parseProfile(snapshot: string | null): { full_name: string } | null {
+function parseProfile(snapshot: string | null): { full_name: string; shop_name?: string } | null {
   if (!snapshot) return null;
   try {
     const value: unknown = JSON.parse(snapshot);
@@ -166,7 +199,11 @@ function parseProfile(snapshot: string | null): { full_name: string } | null {
       "full_name" in value &&
       typeof value.full_name === "string"
     ) {
-      return { full_name: value.full_name };
+      const record = value as Record<string, unknown>;
+      return {
+        full_name: value.full_name,
+        shop_name: typeof record.shop_name === "string" ? record.shop_name : undefined,
+      };
     }
   } catch {
     return null;
@@ -213,18 +250,62 @@ export function AdminShell({ children }: { children: ReactNode }) {
   );
   const profile = parseProfile(profileSnapshot);
   const profileName = profile?.full_name || (isAdminSession ? "Quản trị viên" : "Quản trị viên");
-  const profileRole = isAdminSession ? "Quản trị viên" : "Chủ shop / Quản lý";
+  const profileRole = profile?.shop_name
+    ? `Shop: ${profile.shop_name}`
+    : isAdminSession
+      ? "Quản trị viên"
+      : "Chủ shop / Quản lý";
   const navigationId = useId();
 
   const isMonitoring = pathname ? /\/monitoring\/?$/.test(pathname) : false;
   const isProductsPage = pathname === "/admin/products" || pathname === "/shop/products";
 
-  // Auth Guard: verify presence of token and valid role
+  // Auth Guard: verify presence of valid non-expired token and valid role
   useEffect(() => {
-    if (isAuthenticated === false) {
-      const returnUrl = encodeURIComponent(pathname || "/admin");
-      router.replace(`/admin/login?returnUrl=${returnUrl}`);
+    let isCancelled = false;
+
+    async function checkAndRefreshAuth() {
+      const token =
+        localStorage.getItem("admin_access_token") ||
+        localStorage.getItem("access_token");
+      const refreshToken =
+        localStorage.getItem("admin_refresh_token") ||
+        localStorage.getItem("refresh_token");
+
+      // 1. If token is valid and not expired, no action needed
+      if (token && !isJwtExpired(token)) {
+        return;
+      }
+
+      // 2. If token is expired but refresh_token exists, try silent refresh
+      if (refreshToken) {
+        const refreshed = await silentRefreshToken();
+        if (refreshed && !isCancelled) {
+          return;
+        }
+      }
+
+      // 3. Refresh failed or no refresh token -> redirect to login
+      if (!isCancelled) {
+        localStorage.removeItem("admin_access_token");
+        localStorage.removeItem("admin_refresh_token");
+        localStorage.removeItem("admin_auth_user");
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        localStorage.removeItem("auth_user");
+        localStorage.removeItem("user_role");
+        const returnUrl = encodeURIComponent(pathname || "/admin");
+        router.replace(`/admin/login?returnUrl=${returnUrl}`);
+      }
     }
+
+    if (isAuthenticated === false) {
+      checkAndRefreshAuth();
+    }
+
+    return () => {
+      isCancelled = true;
+    };
   }, [isAuthenticated, pathname, router]);
 
   function signOut() {
@@ -322,15 +403,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <PanelLeftClose size={18} aria-hidden="true" />
             </button>
           </div>
-          <Link
-            className={styles.primaryAction}
-            href="/admin/livestream"
-            title="Lối tắt truy cập quản lý livestream và Studio"
-            onClick={() => setMenuOpen(false)}
-          >
-            <Radio size={18} aria-hidden="true" />
-            <span>Bắt đầu Live</span>
-          </Link>
+          {/* Nút Bắt đầu Live chỉ hiển thị cho Chủ Shop (Merchant). Quản trị viên sàn chỉ giám sát, không live thay shop */}
+          {!isAdminSession && (
+            <Link
+              className={styles.primaryAction}
+              href="/admin/livestream"
+              title="Lối tắt truy cập quản lý livestream và Studio"
+              onClick={() => setMenuOpen(false)}
+            >
+              <Radio size={18} aria-hidden="true" />
+              <span>Bắt đầu Live</span>
+            </Link>
+          )}
         </div>
 
         {/* Scrollable Navigation */}
@@ -380,45 +464,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
             />
           </label>
           <div className={styles.headerActions}>
-            <div
-              className={styles.connectionStatus}
-              aria-label="Trạng thái kết nối IVS và Gemini"
-            >
-              <span className={styles.connectionLabel}>Trạng thái kết nối</span>
-              <span className={styles.connectionDot} aria-hidden="true" />
-              <span className={styles.connectionDetails}>
-                <span><Wifi size={14} aria-hidden="true" /> IVS: Sẵn sàng</span>
-                <span className={styles.connectionDivider} aria-hidden="true">•</span>
-                <span><Bot size={14} aria-hidden="true" /> Gemini AI</span>
-              </span>
-            </div>
-            <div className={styles.headerIconActions}>
-              <button
-                aria-label="Đồng bộ kho WMS"
-                className={styles.iconButton}
-                title="Đồng bộ kho WMS"
-                type="button"
-              >
-                <ArrowLeftRight size={17} aria-hidden="true" />
-              </button>
-              <button
-                aria-label="Cảm biến và thiết bị"
-                className={styles.iconButton}
-                title="Cảm biến & Thiết bị"
-                type="button"
-              >
-                <Radio size={17} aria-hidden="true" />
-              </button>
-              <button
-                aria-label="Thông báo hệ thống"
-                className={`${styles.iconButton} ${styles.notificationButton}`}
-                title="Thông báo hệ thống"
-                type="button"
-              >
-                <Bell size={17} aria-hidden="true" />
-                <span aria-hidden="true" />
-              </button>
-            </div>
             <Link
               aria-label="Xem đơn hàng"
               className={styles.checkoutButton}

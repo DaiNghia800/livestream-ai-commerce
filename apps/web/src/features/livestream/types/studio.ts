@@ -9,6 +9,8 @@ export interface StudioProductItem {
   image?: string;
   isPinned?: boolean;
   orderCode?: string;
+  displayCode?: string;
+  displayIndex?: number;
   salesCount?: number;
 }
 

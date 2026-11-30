@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import {
   Archive,
   BarChart3,
@@ -20,6 +20,7 @@ interface LivestreamTableRowProps {
   isDeleting?: boolean;
   isSelected?: boolean;
   onToggleSelect?: (id: string) => void;
+  isAdmin?: boolean;
 }
 
 export function LivestreamTableRow({
@@ -28,6 +29,7 @@ export function LivestreamTableRow({
   isDeleting = false,
   isSelected = false,
   onToggleSelect,
+  isAdmin = false,
 }: LivestreamTableRowProps) {
   const isLive = item.status === "LIVE";
   const isStarting = item.status === "STARTING";
@@ -105,7 +107,12 @@ export function LivestreamTableRow({
             >
               {item.title}
             </Link>
-            <div className="mt-0.5 flex items-center gap-2">
+            <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+              {item.shopName && (
+                <span className="inline-flex items-center gap-1 rounded bg-secondary-container/80 px-1.5 py-0.5 text-[10px] font-medium text-on-secondary-container">
+                  🏪 {item.shopName}
+                </span>
+              )}
               <span
                 className={`flex items-center gap-1 text-[11px] truncate ${isLive ? "font-medium text-primary" : "text-on-surface-variant"
                   }`}
@@ -228,72 +235,106 @@ export function LivestreamTableRow({
       {/* 7. Thao tác chuẩn theo trạng thái phiên */}
       <td className="py-3 px-3.5 text-right min-w-[145px]">
         <div className="flex items-center justify-end gap-1.5">
-          {/* Nút chính theo bảng: DRAFT: Chỉnh sửa | SCHEDULED: Vào Studio & Chỉnh sửa | STARTING/LIVE: Vào Studio | ENDED: Báo cáo & Chi tiết */}
-          {isLive && (
-            <Link
-              href={`/shop/livestream/${item.id}/studio`}
-              className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-red-700"
-            >
-              <RadioTower className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Vào Studio</span>
-            </Link>
-          )}
-
-          {isScheduled && (
+          {/* Phân quyền thao tác: Quản trị viên sàn (Admin) chỉ Giám sát / Xem chi tiết | Chủ shop (Merchant) mới Vào Studio phát sóng */}
+          {isAdmin ? (
             <>
-              <Link
-                href={`/shop/livestream/${item.id}/studio`}
-                className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
-              >
-                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Vào Studio</span>
-              </Link>
-              <Link
-                href={`/shop/livestream/${item.id}/edit`}
-                title="Chỉnh sửa phiên"
-                aria-label={`Chỉnh sửa phiên ${item.title}`}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-outline-variant text-outline transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
-              >
-                <FileEdit className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </>
-          )}
+              {isLive || isStarting ? (
+                <Link
+                  href={`/admin/livestream/${item.id}/monitoring`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-600/30 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100"
+                  title="Giám sát luồng phát sóng"
+                >
+                  <Eye className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
+                  <span>Giám sát</span>
+                </Link>
+              ) : null}
 
-          {isStarting && (
-            <Link
-              href={`/shop/livestream/${item.id}/studio`}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-600/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-500 transition-colors hover:bg-amber-500/20"
-            >
-              <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Vào Studio</span>
-            </Link>
-          )}
+              {isEnded && (
+                <Link
+                  href={`/admin/livestream/${item.id}/report`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 transition-colors hover:bg-purple-100"
+                >
+                  <BarChart3 className="h-3.5 w-3.5 text-purple-600" aria-hidden="true" />
+                  <span>Báo cáo</span>
+                </Link>
+              )}
 
-          {isDraft && (
-            <Link
-              href={`/shop/livestream/${item.id}/edit`}
-              className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container-low"
-            >
-              <FileEdit className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
-              <span>Chỉnh sửa</span>
-            </Link>
-          )}
-
-          {isEnded && (
-            <>
               <Link
-                href={`/shop/livestream/${item.id}/report`}
-                className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 transition-colors hover:bg-purple-100"
-              >
-                <BarChart3 className="h-3.5 w-3.5 text-purple-600" aria-hidden="true" />
-                <span>Báo cáo</span>
-              </Link>
-              <Link
-                href={`/shop/livestream/${item.id}`}
+                href={`/admin/livestream/${item.id}`}
                 className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container-low"
               >
                 <span>Chi tiết</span>
               </Link>
+            </>
+          ) : (
+            <>
+              {isLive && (
+                <Link
+                  href={`/admin/livestream/${item.id}/studio`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-red-700"
+                >
+                  <RadioTower className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Vào Studio</span>
+                </Link>
+              )}
+
+              {isScheduled && (
+                <>
+                  <Link
+                    href={`/admin/livestream/${item.id}/studio`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                  >
+                    <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Vào Studio</span>
+                  </Link>
+                  <Link
+                    href={`/admin/livestream/${item.id}/edit`}
+                    title="Chỉnh sửa phiên"
+                    aria-label={`Chỉnh sửa phiên ${item.title}`}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-outline-variant text-outline transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+                  >
+                    <FileEdit className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </>
+              )}
+
+              {isStarting && (
+                <Link
+                  href={`/admin/livestream/${item.id}/studio`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-600/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-500 transition-colors hover:bg-amber-500/20"
+                >
+                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Vào Studio</span>
+                </Link>
+              )}
+
+              {isDraft && (
+                <Link
+                  href={`/admin/livestream/${item.id}/edit`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container-low"
+                >
+                  <FileEdit className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
+                  <span>Chỉnh sửa</span>
+                </Link>
+              )}
+
+              {isEnded && (
+                <>
+                  <Link
+                    href={`/shop/livestream/${item.id}/report`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 transition-colors hover:bg-purple-100"
+                  >
+                    <BarChart3 className="h-3.5 w-3.5 text-purple-600" aria-hidden="true" />
+                    <span>Báo cáo</span>
+                  </Link>
+                  <Link
+                    href={`/shop/livestream/${item.id}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container-low"
+                  >
+                    <span>Chi tiết</span>
+                  </Link>
+                </>
+              )}
             </>
           )}
 

@@ -12,6 +12,7 @@ import { AiResultsConsumerJob } from "./modules/order/jobs/ai-results-consumer.j
 import { createDraftOrderService } from "./modules/order/services/draft-order.factory.js";
 import { PurchaseRequestService } from "./modules/order/services/purchase-request.service.js";
 import { IvsChatService } from "./shared/ivs/ivs-chat.service.js";
+import { RedisService } from "./shared/redis/redis.service.js";
 import { pool, runMigrations } from "./shared/database/database.js";
 
 async function bootstrap() {
@@ -32,7 +33,21 @@ async function bootstrap() {
     process.exit(1);
   }
 
-  const app = createApp();
+  const redisService = new RedisService(config.redisUrl);
+  const app = createApp(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    redisService
+  );
 
   const draftOrderService = createDraftOrderService(pool);
   const ivsChatService = new IvsChatService({
@@ -106,7 +121,9 @@ async function bootstrap() {
     {
       queueUrl: config.sqsAiResultsQueueUrl,
       region: config.awsRegion || "ap-southeast-1",
-      intervalMs: 3000,
+      intervalMs: 1500,
+      waitTimeSeconds: 2,
+      redisService,
     }
   );
   // Hai consumer cùng đọc một queue thì tranh message, mỗi bình luận chỉ

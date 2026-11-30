@@ -32,6 +32,7 @@ vi.mock("ioredis", () => {
         connect: vi.fn().mockResolvedValue(undefined),
         pipeline: vi.fn(() => mockPipeline),
         lrange: vi.fn().mockResolvedValue([]),
+        lset: vi.fn().mockResolvedValue("OK"),
         get: vi.fn().mockResolvedValue(null),
         quit: vi.fn().mockResolvedValue("OK"),
         disconnect: vi.fn(),
@@ -221,6 +222,30 @@ describe("RedisService Unit Tests", () => {
     });
   });
 
+  describe("markCommentOrderCreated", () => {
+    it("updates matching comment in Redis list using lset", async () => {
+      const service = new RedisService();
+      triggerEvent("connect");
+
+      mockRedisInstance.lrange.mockResolvedValueOnce([
+        JSON.stringify({ ...sampleComment, id: "cmt-123", orderCreated: false }),
+      ]);
+
+      await service.markCommentOrderCreated("live-1", "cmt-123");
+      expect(mockRedisInstance.lset).toHaveBeenCalledWith(
+        "live:comments:live-1",
+        0,
+        expect.stringContaining('"orderCreated":true')
+      );
+    });
+
+    it("no-ops if redis is unavailable", async () => {
+      const service = new RedisService();
+      await service.markCommentOrderCreated("live-1", "cmt-123");
+      expect(mockRedisInstance.lset).not.toHaveBeenCalled();
+    });
+  });
+
   describe("disconnect", () => {
     it("calls quit and marks service as unavailable", async () => {
       const service = new RedisService();
@@ -317,6 +342,11 @@ describe("RedisService Unit Tests", () => {
 
       const comments = await mem.getRecentComments("live-mem", 10);
       expect(comments).toHaveLength(2); // trimmed to maxKeep 2
+
+      // markCommentOrderCreated
+      await mem.markCommentOrderCreated("live-mem", "cmt-3");
+      const updatedComments = await mem.getRecentComments("live-mem", 10);
+      expect(updatedComments?.find((c) => c.id === "cmt-3")?.orderCreated).toBe(true);
 
       // peak viewers and likes
       mem.set("live:peak:live-mem", "100");

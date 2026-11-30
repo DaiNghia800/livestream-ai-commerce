@@ -467,13 +467,14 @@ export class LivestreamService {
   async deleteLivestream(params: {
     id: string;
     merchantId: string;
+    isAdmin?: boolean;
   }): Promise<void> {
     const livestream = await this.repository.findById(params.id);
     if (!livestream) {
       throw new LivestreamNotFoundError(`Livestream ${params.id} not found`);
     }
 
-    if (livestream.merchantId !== params.merchantId) {
+    if (!params.isAdmin && livestream.merchantId !== params.merchantId) {
       throw new UnauthorizedLivestreamAccessError(
         "You do not have permission to delete this livestream"
       );

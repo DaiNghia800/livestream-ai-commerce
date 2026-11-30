@@ -390,43 +390,43 @@ export function CustomerLiveProducts({
   };
 
   return (
-    <div className="px-4 lg:px-5 pb-6 flex-1 flex flex-col">
+    <div className="px-2.5 sm:px-4 lg:px-5 pb-6 flex-1 flex flex-col">
       {/* Section Header */}
-      <div className="flex items-center justify-between mb-3.5">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-            <ShoppingBag className="w-4 h-4" />
+      <div className="flex items-center justify-between mb-2.5 sm:mb-3.5">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+            <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <h3 className="text-sm lg:text-base font-bold text-on-surface">
+          <h3 className="text-xs sm:text-sm lg:text-base font-bold text-on-surface">
             Sản phẩm đang bán trong Livestream
           </h3>
-          <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-xs">
+          <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[10px] sm:text-xs">
             {products.length} sản phẩm
           </span>
         </div>
-        <span className="text-xs text-outline hidden sm:inline">
+        <span className="text-[11px] text-outline hidden sm:inline">
           Gợi ý: Click mã để tự động điền vào khung chat
         </span>
       </div>
 
       {/* 1. HERO PINNED PRODUCT (#1) — PROMINENT FEATURED CARD (TIKTOK SHOP STYLE) */}
       {heroProduct && (
-        <div className="w-full bg-surface-container-lowest rounded-xl p-3.5 lg:p-4 border-2 border-primary shadow-xs relative overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow mb-4">
+        <div className="w-full bg-surface-container-lowest rounded-xl p-2.5 sm:p-3.5 lg:p-4 border-2 border-primary shadow-xs relative overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow mb-3 sm:mb-4">
           {/* Header row inside card */}
-          <div className="flex items-center justify-between mb-2">
-            <span className="bg-primary/10 text-primary text-[11px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1">
+          <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+            <span className="bg-primary/10 text-primary text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md flex items-center gap-1">
               <span>{heroIndex}</span>
             </span>
-            <span className="bg-primary text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
+            <span className="bg-primary text-white text-[9px] sm:text-[10px] font-bold px-2 sm:px-2.5 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
               <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
               <span>Đang ghim</span>
             </span>
           </div>
 
           {/* Product Body */}
-          <div className="flex gap-3.5 items-start">
+          <div className="flex gap-2.5 sm:gap-3.5 items-start">
             {/* Ảnh sản phẩm đổi theo Màu sắc được chọn */}
-            <div className="relative w-24 h-24 lg:w-28 lg:h-28 flex-none rounded-lg overflow-hidden bg-surface-container-low border border-outline-variant/30 transition-all duration-300">
+            <div className="relative w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 flex-none rounded-lg overflow-hidden bg-surface-container-low border border-outline-variant/30 transition-all duration-300">
               {heroDisplayImage ? (
                 <img
                   src={heroDisplayImage}
@@ -435,7 +435,7 @@ export function CustomerLiveProducts({
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-outline">
-                  <Package className="w-8 h-8" />
+                  <Package className="w-7 h-7 sm:w-8 sm:h-8" />
                 </div>
               )}
             </div>
@@ -443,29 +443,29 @@ export function CustomerLiveProducts({
             <div className="flex-1 min-w-0">
               <h4
                 onClick={() => onViewProductDetails(heroProduct)}
-                className="text-xs lg:text-sm font-bold text-on-surface line-clamp-2 leading-snug hover:text-primary cursor-pointer transition-colors"
+                className="text-[11px] sm:text-xs lg:text-sm font-bold text-on-surface line-clamp-2 leading-snug hover:text-primary cursor-pointer transition-colors"
                 title="Bấm xem chi tiết sản phẩm"
               >
                 {heroProduct.name}
               </h4>
 
-              <div className="flex items-baseline gap-2 mt-1.5 flex-wrap">
-                <span className="text-sm lg:text-base font-bold text-primary">
+              <div className="flex items-baseline gap-1.5 sm:gap-2 mt-1 sm:mt-1.5 flex-wrap">
+                <span className="text-xs sm:text-sm lg:text-base font-bold text-primary">
                   {formatMoney(activeHeroVariant?.price || heroProduct.price)}
                 </span>
                 {heroProduct.originalPrice && heroProduct.originalPrice > heroProduct.price && (
-                  <span className="text-xs text-outline line-through">
+                  <span className="text-[10px] sm:text-xs text-outline line-through">
                     {formatMoney(heroProduct.originalPrice)}
                   </span>
                 )}
                 {heroProduct.discountPercent && (
-                  <span className="bg-rose-50 text-rose-600 text-[10px] font-bold px-1.5 py-0.5 rounded border border-rose-200">
+                  <span className="bg-rose-50 text-rose-600 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.2 sm:py-0.5 rounded border border-rose-200">
                     -{heroProduct.discountPercent}%
                   </span>
                 )}
               </div>
 
-              <div className="mt-2 flex items-center gap-2 text-xs flex-wrap">
+              <div className="mt-1.5 flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs flex-wrap">
                 {/* #2 Stock urgency */}
                 {(() => {
                   const currentStock =
@@ -475,30 +475,30 @@ export function CustomerLiveProducts({
                   const u = stockUrgencyClasses(currentStock);
                   return (
                     <span className={u.badge}>
-                      {u.icon && <Flame className="w-3 h-3 flex-none" />}
-                      <span>Còn {currentStock} cái</span>
+                      {u.icon && <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-none" />}
+                      <span>Còn {currentStock}</span>
                     </span>
                   );
                 })()}
                 {heroProduct.soldCount !== undefined && (
-                  <span className="text-outline text-[11px]">
+                  <span className="text-outline text-[10px] sm:text-[11px]">
                     • Đã bán {heroProduct.soldCount}
                   </span>
                 )}
               </div>
               {/* #6 Viewing count */}
-              <div className="mt-1.5 flex items-center gap-1 text-[11px] text-violet-600 font-medium">
+              <div className="mt-1 flex items-center gap-1 text-[10px] sm:text-[11px] text-violet-600 font-medium">
                 <Users className="w-3 h-3" />
-                <span>{viewingCounts[heroProduct.id] ?? 23} người đang xem sản phẩm này</span>
+                <span>{viewingCounts[heroProduct.id] ?? 23} người đang xem</span>
               </div>
 
               {/* TikTok Shop style: Separate Color and Size option groups */}
               {heroOptions && (
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-2 space-y-1.5">
                   {/* Group 1: Color selection with preview thumbnail */}
                   {heroOptions.colors.length > 0 && (
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11px] font-bold text-on-surface min-w-[52px]">Màu:</span>
+                    <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-on-surface min-w-[42px] sm:min-w-[52px]">Màu:</span>
                       {heroOptions.colors.map((c) => {
                         const isSelected = heroSelectedColor === c.name;
                         return (
@@ -513,7 +513,7 @@ export function CustomerLiveProducts({
                                 setHeroSelectedSize(null);
                               }
                             }}
-                            className={`px-2 py-0.5 text-[11px] font-medium rounded-md border transition-all cursor-pointer flex items-center gap-1.5 ${
+                            className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-medium rounded-md border transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5 ${
                               isSelected
                                 ? "bg-primary text-white border-primary shadow-xs scale-105 font-bold"
                                 : "bg-surface-container-low text-on-surface-variant border-outline-variant/60 hover:border-primary/50"
@@ -524,7 +524,7 @@ export function CustomerLiveProducts({
                               <img
                                 src={c.imageUrl}
                                 alt={c.name}
-                                className="w-3.5 h-3.5 rounded-full object-cover border border-white/40 flex-none"
+                                className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full object-cover border border-white/40 flex-none"
                               />
                             )}
                             <span>{c.name}</span>
@@ -536,8 +536,8 @@ export function CustomerLiveProducts({
 
                   {/* Group 2: Size selection (auto-disable if color+size pair is out of stock) */}
                   {heroOptions.sizes.length > 0 && (
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11px] font-bold text-on-surface min-w-[52px]">Size:</span>
+                    <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-on-surface min-w-[42px] sm:min-w-[52px]">Size:</span>
                       {heroOptions.sizes.map((s) => {
                         const isSelected = heroSelectedSize === s;
                         const isAvailable = heroOptions.isCombinationAvailable(heroSelectedColor, s);
@@ -551,7 +551,7 @@ export function CustomerLiveProducts({
                               if (!isAvailable) return;
                               setHeroSelectedSize((prev) => (prev === s ? null : s));
                             }}
-                            className={`px-2 py-0.5 text-[11px] font-mono font-bold rounded-md border transition-all ${
+                            className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-mono font-bold rounded-md border transition-all ${
                               !isAvailable
                                 ? "opacity-35 bg-surface-container/50 border-dashed text-outline line-through cursor-not-allowed"
                                 : isSelected
@@ -584,33 +584,33 @@ export function CustomerLiveProducts({
             if (heroSelectedSize) variantTokens.push(`Size ${heroSelectedSize}`);
             const activeVariantText = variantTokens.length > 0 ? variantTokens.join(" • ") : null;
             return (
-              <div className="mt-3 pt-2.5 border-t border-outline-variant/30 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-on-surface-variant font-medium">Cú pháp:</span>
+              <div className="mt-2.5 sm:mt-3 pt-2 sm:pt-2.5 border-t border-outline-variant/30 flex items-center justify-between gap-1.5 sm:gap-2 flex-wrap">
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <span className="text-[10px] sm:text-xs text-on-surface-variant font-medium">Cú pháp:</span>
                   <button
                     onClick={() => handleCopy(heroProduct.displayCode || heroProduct.code, activeVariantText)}
-                    className="bg-primary-container text-white font-mono font-bold text-xs px-2.5 py-1 rounded shadow-xs hover:bg-primary transition-all active:scale-95 flex items-center gap-1 cursor-pointer"
+                    className="bg-primary-container text-white font-mono font-bold text-[10px] sm:text-xs px-2 py-0.5 sm:px-2.5 sm:py-1 rounded shadow-xs hover:bg-primary transition-all active:scale-95 flex items-center gap-1 cursor-pointer"
                     title={`Click để tự điền cú pháp Chốt ${heroProduct.displayCode || heroProduct.code}${activeVariantText ? ` ${activeVariantText}` : ""} x1 vào khung chat`}
                     type="button"
                     aria-label={heroProduct.displayCode || heroProduct.code}
                   >
                     <span>+ Chốt {heroProduct.displayCode || heroProduct.code}{activeVariantText ? ` • ${activeVariantText}` : ""}</span>
                     {copiedCode === (heroProduct.displayCode || heroProduct.code) ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-300" />
+                      <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-300" />
                     ) : (
-                      <Copy className="w-3 h-3 text-white/80" />
+                      <Copy className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white/80" />
                     )}
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 sm:gap-1.5">
                   <button
                     onClick={() => onViewProductDetails(heroProduct)}
                     aria-label={`Xem ${heroProduct.code}`}
-                    className="px-2.5 py-1.5 rounded-lg border border-outline-variant/60 bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold flex items-center gap-1 transition-colors"
+                    className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-outline-variant/60 bg-surface-container-low hover:bg-surface-container text-on-surface text-[10px] sm:text-xs font-semibold flex items-center gap-1 transition-colors"
                     type="button"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     <span>Xem chi tiết</span>
                   </button>
 
@@ -620,13 +620,13 @@ export function CustomerLiveProducts({
                       onClick={() =>
                         onAddToCart(heroProduct, activeVariantText || undefined)
                       }
-                      className="bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                      className="bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 text-[10px] sm:text-xs font-bold px-2 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                       title="Thêm sản phẩm này vào giỏ hàng cá nhân"
                       aria-label="Thêm vào giỏ"
                       type="button"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Thêm vào giỏ</span>
+                      <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                      <span>Thêm giỏ</span>
                     </button>
                   )}
 
@@ -638,12 +638,12 @@ export function CustomerLiveProducts({
                         : handleCopy(heroProduct.code, activeVariantText)
                     }
                     className={[
-                      "bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 text-xs font-extrabold px-4 py-2 rounded-xl flex items-center gap-2 shadow-md transition-all active:scale-95 cursor-pointer",
+                      "bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 text-[10px] sm:text-xs font-extrabold px-2.5 py-1 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl flex items-center gap-1 sm:gap-2 shadow-md transition-all active:scale-95 cursor-pointer",
                       ctaFlash ? "ring-2 ring-amber-400/60 ring-offset-1 scale-105" : "",
                     ].join(" ")}
                     type="button"
                   >
-                    <ShoppingCart className="w-4 h-4 text-slate-950 stroke-[2.2]" />
+                    <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-950 stroke-[2.2]" />
                     <span>Đặt Mua Ngay</span>
                   </button>
                 </div>
@@ -849,17 +849,17 @@ export function MobileStickyProductBar({
 }) {
   const u = stockUrgencyClasses(product.stock);
   return (
-    <div className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-surface-container-lowest border-t-2 border-primary/40 shadow-[0_-4px_20px_rgba(0,0,0,0.14)] px-3 py-2.5 flex items-center gap-2.5">
+    <div className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-surface-container-lowest border-t border-primary/30 shadow-[0_-4px_16px_rgba(0,0,0,0.1)] px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2">
       {/* Thumbnail */}
       <div
-        className="w-11 h-11 flex-none rounded-lg overflow-hidden bg-surface-container-low border border-outline-variant/40 cursor-pointer"
+        className="w-9 h-9 sm:w-11 sm:h-11 flex-none rounded-md sm:rounded-lg overflow-hidden bg-surface-container-low border border-outline-variant/40 cursor-pointer"
         onClick={onViewDetails}
       >
         {product.imageUrl ? (
           <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <Package className="w-5 h-5 text-outline" />
+            <Package className="w-4 h-4 text-outline" />
           </div>
         )}
       </div>
@@ -867,13 +867,13 @@ export function MobileStickyProductBar({
       {/* Info */}
       <div className="flex-1 min-w-0">
         <p
-          className="text-xs font-bold text-on-surface truncate cursor-pointer hover:text-primary"
+          className="text-[11px] sm:text-xs font-bold text-on-surface truncate cursor-pointer hover:text-primary leading-tight"
           onClick={onViewDetails}
         >
           {product.name}
         </p>
         <div className="flex items-center gap-1.5 mt-0.5">
-          <span className="text-xs font-bold text-primary">{formatMoney(product.price)}</span>
+          <span className="text-[11px] sm:text-xs font-bold text-primary">{formatMoney(product.price)}</span>
           <span className={u.badge}>
             {u.icon && <Flame className="w-2.5 h-2.5 flex-none" />}
             <span>Còn {product.stock}</span>
@@ -882,24 +882,24 @@ export function MobileStickyProductBar({
       </div>
 
       {/* CTA */}
-      <div className="flex items-center gap-1.5 flex-none">
+      <div className="flex items-center gap-1 sm:gap-1.5 flex-none">
         {onAddToCart && (
           <button
             onClick={onAddToCart}
             type="button"
-            className="p-2.5 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary transition-all active:scale-95 cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-lg border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary transition-all active:scale-95 cursor-pointer"
             title="Thêm vào giỏ hàng"
             aria-label="Thêm vào giỏ"
           >
-            <ShoppingCart className="w-4 h-4" />
+            <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
         )}
         <button
           onClick={onBuyNow}
           type="button"
-          className="bg-primary hover:bg-primary-container active:scale-95 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+          className="bg-primary hover:bg-primary-container active:scale-95 text-white text-[11px] sm:text-xs font-bold px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl flex items-center gap-1 shadow-md transition-all cursor-pointer"
         >
-          <Zap className="w-3.5 h-3.5 fill-amber-300 text-amber-300" />
+          <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-300 text-amber-300" />
           <span>Mua Ngay</span>
         </button>
       </div>

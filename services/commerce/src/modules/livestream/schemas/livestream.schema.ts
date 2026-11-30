@@ -67,6 +67,7 @@ export const UpdateLivestreamRequestSchema = z
 export type UpdateLivestreamInput = z.infer<typeof UpdateLivestreamRequestSchema>;
 
 export const ListLivestreamsQuerySchema = z.object({
+  merchantId: z.string().trim().optional(),
   status: z
     .enum(["all", "draft", "scheduled", "live", "ended", "cancelled"])
     .optional()
@@ -111,7 +112,10 @@ export type GetLivestreamParamInput = z.infer<typeof GetLivestreamParamSchema>;
 
 export const CreateChatTokenRequestSchema = z
   .object({
-    userId: z.string().trim().min(1, { message: "userId is required" }),
+    userId: z
+      .union([z.string(), z.number()])
+      .transform((val) => String(val).trim())
+      .pipe(z.string().min(1, { message: "userId is required" })),
     role: z.enum(["HOST", "MODERATOR", "VIEWER"]).optional().default("VIEWER"),
     username: z.string().trim().max(100).optional(),
     avatarUrl: z.string().url().optional(),

@@ -4,8 +4,8 @@ import {
   AuthUser,
   CreateShopInvitationInput,
   CreateRoleInput,
-  ManagedUser,
   ManagedUserPage,
+  ManagedUser,
   ManagedUserUpdate,
   Permission,
   RefreshSession,
@@ -50,6 +50,14 @@ export interface IAuthRepository {
     createSession: (user: User) => RefreshSession
   ): Promise<{ user: User; refreshToken: string }>;
   createSession(userId: number, session: RefreshSession): Promise<void>;
+  findSessionByToken(
+    token: string
+  ): Promise<{ userId: number; expiresAt: Date; revokedAt: Date | null } | null>;
+  rotateSession(
+    oldToken: string,
+    newSession: RefreshSession,
+    userId: number
+  ): Promise<void>;
   listPermissions(): Promise<Permission[]>;
   listRoles(): Promise<RoleWithPermissions[]>;
   createRole(input: CreateRoleInput): Promise<RoleWithPermissions>;
@@ -57,8 +65,8 @@ export interface IAuthRepository {
   getRolePermissions(roleCode: string): Promise<string[]>;
 }
 
-export class LastActiveAdminError extends Error {}
-export class ShopInvitationEmailAlreadyRegisteredError extends Error {}
+export class LastActiveAdminError extends Error { }
+export class ShopInvitationEmailAlreadyRegisteredError extends Error { }
 
 function mapUser(row: Record<string, unknown>): User {
   return {
@@ -66,6 +74,8 @@ function mapUser(row: Record<string, unknown>): User {
     email: String(row.email),
     fullName: String(row.fullName),
     role: UserRoleSchema.parse(row.role),
+    merchantId: row.merchantId ? String(row.merchantId) : null,
+    shopName: row.shopName ? String(row.shopName) : null,
   };
 }
 
@@ -125,10 +135,12 @@ async function insertSession(
 export class PostgresAuthRepository implements IAuthRepository {
   async findActiveUserByEmail(email: string): Promise<AuthUser | null> {
     const result = await pool.query(
-      `SELECT id, email, full_name AS "fullName", role,
-              password_hash AS "passwordHash", is_active AS "isActive"
-       FROM users
-       WHERE email = $1 AND is_active = TRUE`,
+      `SELECT u.id, u.email, u.full_name AS "fullName", u.role,
+              u.password_hash AS "passwordHash", u.is_active AS "isActive",
+              s.merchant_id AS "merchantId", s.name AS "shopName"
+       FROM users u
+       LEFT JOIN shops s ON s.owner_user_id = u.id AND s.is_active = TRUE
+       WHERE u.email = $1 AND u.is_active = TRUE`,
       [email]
     );
 
@@ -137,9 +149,11 @@ export class PostgresAuthRepository implements IAuthRepository {
 
   async findActiveUserById(id: number): Promise<User | null> {
     const result = await pool.query(
-      `SELECT id, email, full_name AS "fullName", role
-       FROM users
-       WHERE id = $1 AND is_active = TRUE`,
+      `SELECT u.id, u.email, u.full_name AS "fullName", u.role,
+              s.merchant_id AS "merchantId", s.name AS "shopName"
+       FROM users u
+       LEFT JOIN shops s ON s.owner_user_id = u.id AND s.is_active = TRUE
+       WHERE u.id = $1 AND u.is_active = TRUE`,
       [id]
     );
 
@@ -431,6 +445,61 @@ export class PostgresAuthRepository implements IAuthRepository {
         session.expiresAt,
       ]
     );
+  }
+
+  async findSessionByToken(
+    token: string
+  ): Promise<{ userId: number; expiresAt: Date; revokedAt: Date | null } | null> {
+    const result = await pool.query<{
+      userId: string;
+      expiresAt: Date;
+      revokedAt: Date | null;
+    }>(
+      `SELECT user_id AS "userId", expires_at AS "expiresAt", revoked_at AS "revokedAt"
+       FROM user_sessions
+       WHERE refresh_token = $1
+       LIMIT 1`,
+      [token]
+    );
+    if (result.rows.length === 0) return null;
+    return {
+      userId: Number(result.rows[0].userId),
+      expiresAt: new Date(result.rows[0].expiresAt),
+      revokedAt: result.rows[0].revokedAt ? new Date(result.rows[0].revokedAt) : null,
+    };
+  }
+
+  async rotateSession(
+    oldToken: string,
+    newSession: RefreshSession,
+    userId: number
+  ): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `UPDATE user_sessions SET revoked_at = NOW() WHERE refresh_token = $1`,
+        [oldToken]
+      );
+      await client.query(
+        `INSERT INTO user_sessions (
+           user_id, refresh_token, user_agent, ip_address, expires_at
+         ) VALUES ($1, $2, $3, $4, $5)`,
+        [
+          userId,
+          newSession.refreshToken,
+          newSession.userAgent,
+          newSession.ipAddress,
+          newSession.expiresAt,
+        ]
+      );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async listPermissions(): Promise<Permission[]> {

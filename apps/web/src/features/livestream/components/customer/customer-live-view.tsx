@@ -34,6 +34,7 @@ import {
   Sparkles,
   X,
   RotateCcw,
+  MessageSquare,
 } from "lucide-react";
 import type { CustomerAuthUser } from "../../types/customer-auth";
 import type { CustomerCartItem } from "../../types/customer-cart";
@@ -45,6 +46,8 @@ import {
   isValidUuid,
   type BackendLivestreamProductItem,
 } from "../../api/get-livestreams";
+import { isCommentSentInThisTab } from "../../api/livestream-comments";
+import { COMMERCE_API_BASE_URL } from "../../api/create-livestream";
 import { LiveCheckoutDialog, type LiveCheckoutLine } from "@/features/orders/live-checkout-dialog";
 import { layTokenKhach } from "@/lib/api";
 import { useDaGan } from "@/lib/use-da-gan";
@@ -523,12 +526,122 @@ function generateGuestViewerId(): string {
   return `guest-${Math.random().toString(36).substring(2, 9)}`;
 }
 
+function removeDiacritics(str: string): string {
+  if (!str) return "";
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D");
+}
+
 function extractCommentQuantity(text: string): number {
-  const xMatch = text.match(/x\s*(\d+)/i);
-  if (xMatch) return Math.max(1, parseInt(xMatch[1], 10));
-  const viMatch = text.match(/(\d+)\s*(?:cái|chiếc|sp|sản phẩm|bộ|item)/i);
+  const multMatch = text.match(/[x×*]\s*(\d+)/i);
+  if (multMatch) return Math.max(1, parseInt(multMatch[1], 10));
+  const viMatch = text.match(
+    /(\d+)\s*(?:cái|cai|chiếc|chiec|sp|sản phẩm|san pham|bộ|bo|item|hộp|hop)/i
+  );
   if (viMatch) return Math.max(1, parseInt(viMatch[1], 10));
   return 1;
+}
+
+function getLiveCartStorageKey(
+  livestreamId?: string,
+  user?: CustomerAuthUser | null,
+  guestId?: string
+): string {
+  const userScope = user?.id
+    ? `usr_${user.id}`
+    : user?.email
+    ? `usr_${user.email.split("@")[0].replace(/[^a-zA-Z0-9_-]/g, "_")}`
+    : `guest_${guestId || "buyer"}`;
+
+  return livestreamId
+    ? `customer_live_personal_cart_${livestreamId}_${userScope}`
+    : `customer_live_personal_cart_${userScope}`;
+}
+
+function sanitizeCartItems(
+  items: CustomerCartItem[],
+  productsList: CustomerLiveProductItem[]
+): CustomerCartItem[] {
+  return items.map((item) => {
+    const p = productsList.find((prod) => prod.id === item.productId || prod.code === item.code);
+    if (p) {
+      const opts = parseProductOptions(p);
+      if (item.selectedColor && item.selectedSize && !opts.isCombinationAvailable(item.selectedColor, item.selectedSize)) {
+        const availSize = opts.sizes.find((s) => opts.isCombinationAvailable(item.selectedColor, s));
+        if (availSize) {
+          return {
+            ...item,
+            selectedSize: availSize,
+            variantLabel: `${item.selectedColor} • Size ${availSize}`,
+            id: `${item.productId}-${item.selectedColor}-${availSize}`,
+          };
+        }
+      }
+    }
+    return item;
+  });
+}
+
+function loadCartFromStorage(
+  key: string,
+  productsList: CustomerLiveProductItem[],
+  fallbackLegacyKey?: string
+): CustomerCartItem[] {
+  if (typeof window === "undefined" || !key) return [];
+  try {
+    let stored = localStorage.getItem(key);
+    if (!stored && fallbackLegacyKey) {
+      const legacy = localStorage.getItem(fallbackLegacyKey);
+      if (legacy) {
+        stored = legacy;
+        try {
+          localStorage.setItem(key, legacy);
+          localStorage.removeItem(fallbackLegacyKey);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (!stored) return [];
+    const parsed = JSON.parse(stored);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return sanitizeCartItems(parsed, productsList);
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function mergeCartItems(
+  targetCart: CustomerCartItem[],
+  sourceCart: CustomerCartItem[]
+): CustomerCartItem[] {
+  const result = [...targetCart];
+  for (const sourceItem of sourceCart) {
+    const existingIdx = result.findIndex(
+      (item) =>
+        item.id === sourceItem.id ||
+        (item.productId === sourceItem.productId &&
+          (item.selectedColor || "none") === (sourceItem.selectedColor || "none") &&
+          (item.selectedSize || "none") === (sourceItem.selectedSize || "none"))
+    );
+    if (existingIdx > -1) {
+      result[existingIdx] = {
+        ...result[existingIdx],
+        quantity: Math.min(
+          result[existingIdx].maxStock,
+          result[existingIdx].quantity + sourceItem.quantity
+        ),
+      };
+    } else {
+      result.push(sourceItem);
+    }
+  }
+  return result;
 }
 
 interface CustomerLiveViewProps {
@@ -552,8 +665,8 @@ export function CustomerLiveView({
   const [sessionTitle, setSessionTitle] = useState<string>(
     "Đại tiệc Flash Sale BST Linen Hè 2025 - Giảm sốc đến 50%"
   );
-  const [shopName] = useState<string>(
-    "Thời Trang Hè ChicStyle Official"
+  const [shopName, setShopName] = useState<string>(
+    "Shop Livestream"
   );
   const [sessionStatus, setSessionStatus] = useState<string>("live");
   const [sessionReplayUrl, setSessionReplayUrl] = useState<string | null>(null);
@@ -584,85 +697,7 @@ export function CustomerLiveView({
   const [clarifyNotice, setClarifyNotice] = useState<string | null>(null);
   const [detailModalQuantity, setDetailModalQuantity] = useState<number>(1);
   const [isOuterCartOpen, setIsOuterCartOpen] = useState(false);
-
-  // Personal Shopping Cart State (Giỏ hàng cá nhân người xem live, gắn liền với từng phiên livestream)
-  const cartStorageKey = livestreamId
-    ? `customer_live_personal_cart_${livestreamId}`
-    : "customer_live_personal_cart";
-
-  const [personalCart, setPersonalCart] = useState<CustomerCartItem[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const key = livestreamId
-        ? `customer_live_personal_cart_${livestreamId}`
-        : "customer_live_personal_cart";
-      const stored = localStorage.getItem(key);
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // ignore
-    }
-    return [];
-  });
-  const [isPersonalCartOpen, setIsPersonalCartOpen] = useState(false);
-  const [isCartCheckoutOpen, setIsCartCheckoutOpen] = useState(false);
-  const [checkoutCartItems, setCheckoutCartItems] = useState<CustomerCartItem[]>([]);
-  const [cartToastMessage, setCartToastMessage] = useState<string | null>(null);
-  const processedOrderEventsRef = useRef<Set<string>>(new Set());
-
-  // Tự động tải lại giỏ hàng khi livestreamId thay đổi và làm sạch các biến thể không còn khả dụng
-  useEffect(() => {
-    if (typeof window === "undefined" || !livestreamId) return;
-    try {
-      const key = `customer_live_personal_cart_${livestreamId}`;
-      const stored = localStorage.getItem(key);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const sanitized = parsed.map((item) => {
-            const p = products.find((prod) => prod.id === item.productId || prod.code === item.code);
-            if (p) {
-              const opts = parseProductOptions(p);
-              if (item.selectedColor && item.selectedSize && !opts.isCombinationAvailable(item.selectedColor, item.selectedSize)) {
-                const availSize = opts.sizes.find((s) => opts.isCombinationAvailable(item.selectedColor, s));
-                if (availSize) {
-                  return {
-                    ...item,
-                    selectedSize: availSize,
-                    variantLabel: `${item.selectedColor} • Size ${availSize}`,
-                    id: `${item.productId}-${item.selectedColor}-${availSize}`,
-                  };
-                }
-              }
-            }
-            return item;
-          });
-          queueMicrotask(() => setPersonalCart(sanitized));
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }, [livestreamId, products]);
-
-  const isCartHydratedRef = useRef(false);
-
-  useEffect(() => {
-    if (!isCartHydratedRef.current) {
-      isCartHydratedRef.current = true;
-      return;
-    }
-    try {
-      localStorage.setItem(cartStorageKey, JSON.stringify(personalCart));
-    } catch {
-      // ignore
-    }
-  }, [personalCart, cartStorageKey]);
-
-  useEffect(() => {
-    if (!cartToastMessage) return;
-    const timer = setTimeout(() => setCartToastMessage(null), 3200);
-    return () => clearTimeout(timer);
-  }, [cartToastMessage]);
+  const [mobileViewTab, setMobileViewTab] = useState<"products" | "chat">("products");
 
   // In-Live Quick Order Modal State (TikTok Shop Style)
   const [checkoutProduct, setCheckoutProduct] =
@@ -687,30 +722,66 @@ export function CustomerLiveView({
     totalAmount?: number;
   } | null>(null);
 
-  // User Authentication State (Shopee / TikTok Shop rule: Login required to comment/order)
-  const [currentUser, setCurrentUser] = useState<CustomerAuthUser | null>(() => {
-    if (typeof window === "undefined") return null;
+  // User Authentication & Guest Identity State (Shopee / TikTok Shop rule: Login required to comment/order)
+  // Khởi tạo an toàn trên SSR để tránh lỗi Hydration Mismatch
+  const [guestViewerId, setGuestViewerId] = useState<string>("guest-buyer");
+  const [currentUser, setCurrentUser] = useState<CustomerAuthUser | null>(null);
+
+  // Đọc danh tính và tài khoản từ localStorage sau khi component đã gắn trên trình duyệt
+  useEffect(() => {
+    try {
+      let guestId = localStorage.getItem("liveorder_guest_viewer_id");
+      if (!guestId) {
+        guestId = generateGuestViewerId();
+        localStorage.setItem("liveorder_guest_viewer_id", guestId);
+      }
+      queueMicrotask(() => {
+        setGuestViewerId(guestId);
+      });
+    } catch {
+      // Ignore
+    }
+
     try {
       const stored = localStorage.getItem("auth_user");
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed?.full_name && parsed?.email) {
-          return {
-            id: parsed.id || parsed.userId || parsed.sub,
+          const user: CustomerAuthUser = {
+            id: String(parsed.id || parsed.userId || parsed.sub || ""),
             full_name: parsed.full_name,
             email: parsed.email,
             avatar: parsed.avatar,
             role: parsed.role,
           };
+          queueMicrotask(() => {
+            setCurrentUser(user);
+            if (!customerName) {
+              setCustomerName(parsed.full_name);
+            }
+          });
         }
       }
     } catch {
       // Ignore parse error
     }
-    return null;
-  });
+  }, [customerName]);
+
+  const currentViewerUserId = useMemo(() => {
+    if (currentUser?.id) return String(currentUser.id);
+    if (currentUser?.email) {
+      const sanitizedEmailPrefix = currentUser.email.split("@")[0].replace(/[^a-zA-Z0-9_-]/g, "_");
+      return `usr-${sanitizedEmailPrefix}`;
+    }
+    return String(guestViewerId);
+  }, [currentUser, guestViewerId]);
+
+  const currentViewerUsername = useMemo(() => {
+    return currentUser?.full_name || customerName || "Khách hàng";
+  }, [currentUser?.full_name, customerName]);
 
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
+  const [isPlayerFullscreen, setIsPlayerFullscreen] = useState(false);
 
   // Đã đăng nhập THẬT (có access_token) thì lấy địa chỉ từ sổ của tài khoản
   // như trang xác nhận; đăng nhập mô phỏng (chỉ auth_user) hay khách vãng lai
@@ -736,7 +807,7 @@ export function CustomerLiveView({
           const parsed = JSON.parse(stored);
           if (parsed?.full_name && parsed?.email) {
             setCurrentUser({
-              id: parsed.id || parsed.userId || parsed.sub,
+              id: String(parsed.id || parsed.userId || parsed.sub || ""),
               full_name: parsed.full_name,
               email: parsed.email,
               avatar: parsed.avatar,
@@ -761,33 +832,128 @@ export function CustomerLiveView({
   // Recent comments sent by this browser tab to reliably match AI order detection events
   const recentSentCommentsRef = useRef<{ text: string; time: number }[]>([]);
 
-  const [guestViewerId, setGuestViewerId] = useState<string>("guest-buyer");
+  // Personal Shopping Cart State (Cô lập giỏ hàng cá nhân theo từng phiên livestream và từng tài khoản)
+  const legacyCartStorageKey = livestreamId
+    ? `customer_live_personal_cart_${livestreamId}`
+    : "customer_live_personal_cart";
+
+  const cartStorageKey = useMemo(() => {
+    return getLiveCartStorageKey(livestreamId, currentUser, guestViewerId);
+  }, [livestreamId, currentUser, guestViewerId]);
+
+  // Khởi tạo giỏ hàng an toàn trên SSR (mặc định rỗng) và nạp qua useEffect sau khi mount
+  const [personalCart, setPersonalCart] = useState<CustomerCartItem[]>([]);
+  const loadedCartKeyRef = useRef<string>("");
+  const isCartHydratedRef = useRef(false);
+
+  const [isPersonalCartOpen, setIsPersonalCartOpen] = useState(false);
+  const [isCartCheckoutOpen, setIsCartCheckoutOpen] = useState(false);
+  const [checkoutCartItems, setCheckoutCartItems] = useState<CustomerCartItem[]>([]);
+  const [cartToastMessage, setCartToastMessage] = useState<string | null>(null);
+  const processedOrderEventsRef = useRef<Set<string>>(new Set());
+
+  // Tự động tải lại giỏ hàng khi tài khoản hoặc phiên livestream thay đổi
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (loadedCartKeyRef.current === cartStorageKey) {
+      setPersonalCart((prev) => sanitizeCartItems(prev, products));
+      return;
+    }
+    const items = loadCartFromStorage(cartStorageKey, products, legacyCartStorageKey);
+    loadedCartKeyRef.current = cartStorageKey;
+    setPersonalCart(items);
+  }, [cartStorageKey, products, legacyCartStorageKey]);
+
+  // Tự động lưu giỏ hàng vào localStorage theo đúng cartStorageKey hiện tại
+  useEffect(() => {
+    if (!isCartHydratedRef.current) {
+      isCartHydratedRef.current = true;
+      return;
+    }
+    // Ngăn chặn ghi đè: Chỉ lưu nếu dữ liệu trong RAM thuộc về key đang hoạt động
+    if (loadedCartKeyRef.current !== cartStorageKey) {
+      return;
+    }
+    try {
+      localStorage.setItem(cartStorageKey, JSON.stringify(personalCart));
+    } catch {
+      // ignore
+    }
+  }, [personalCart, cartStorageKey]);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      let guestId = localStorage.getItem("liveorder_guest_viewer_id");
-      if (!guestId) {
-        guestId = generateGuestViewerId();
-        localStorage.setItem("liveorder_guest_viewer_id", guestId);
-      }
-      queueMicrotask(() => {
-        setGuestViewerId(guestId);
+    if (!cartToastMessage) return;
+    const timer = setTimeout(() => setCartToastMessage(null), 3200);
+    return () => clearTimeout(timer);
+  }, [cartToastMessage]);
+
+  // Tự động khôi phục / đồng bộ giỏ hàng từ Backend (đơn nháp đang mở) khi vào xem live hoặc kết nối lại
+  useEffect(() => {
+    if (!activeLivestreamId || !isValidUuid(activeLivestreamId)) return;
+    const token = layTokenKhach();
+    if (!currentUser || !token || products.length === 0) return;
+
+    let isMounted = true;
+    fetch(`${COMMERCE_API_BASE_URL}/api/me/cart?livestreamId=${activeLivestreamId}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted || !data?.cart?.items || !Array.isArray(data.cart.items)) return;
+        const serverOrder = data.cart;
+        if (serverOrder.items.length === 0) return;
+
+        setPersonalCart((prev) => {
+          const updated = [...prev];
+          let hasChange = false;
+
+          for (const sItem of serverOrder.items) {
+            const prod = products.find(
+              (p) =>
+                p.variants?.some((v) => v.id === sItem.skuId) ||
+                p.id === sItem.skuId ||
+                p.code === sItem.skuCode
+            );
+            const variant = prod?.variants?.find((v) => v.id === sItem.skuId);
+            const existingIdx = updated.findIndex(
+              (i) => i.productId === prod?.id || i.id === sItem.id
+            );
+
+            if (existingIdx === -1 && prod) {
+              hasChange = true;
+              updated.push({
+                id: sItem.id || `item-${sItem.skuId}`,
+                productId: prod.id,
+                code: prod.code,
+                displayCode: prod.displayCode,
+                name: prod.name,
+                price: Number(sItem.price) || prod.price,
+                originalPrice: prod.originalPrice,
+                imageUrl: prod.imageUrl,
+                selectedColor: variant?.name?.split(/·|•/)[0]?.trim() || null,
+                selectedSize: variant?.name?.split(/·|•/)[1]?.trim() || null,
+                quantity: sItem.quantity,
+                maxStock: variant?.stock ?? prod.stock,
+                heldUntil:
+                  serverOrder.heldUntil ||
+                  new Date(Date.now() + 2 * 60 * 1000).toISOString(),
+              });
+            }
+          }
+
+          return hasChange ? updated : prev;
+        });
+      })
+      .catch(() => {
+        // Non-blocking fallback
       });
-    }
-  }, []);
 
-  const currentViewerUserId = useMemo(() => {
-    if (currentUser?.id) return currentUser.id;
-    if (currentUser?.email) {
-      const sanitizedEmailPrefix = currentUser.email.split("@")[0].replace(/[^a-zA-Z0-9_-]/g, "_");
-      return `usr-${sanitizedEmailPrefix}`;
-    }
-    return guestViewerId;
-  }, [currentUser, guestViewerId]);
-
-  const currentViewerUsername = useMemo(() => {
-    return currentUser?.full_name || customerName || "Khách hàng Minh Hằng";
-  }, [currentUser?.full_name, customerName]);
+    return () => {
+      isMounted = false;
+    };
+  }, [activeLivestreamId, currentUser, products]);
 
   // AI Detected Order Popup State & Countdown Timer
   const [aiOrderModalData, setAiOrderModalData] = useState<{
@@ -834,6 +1000,79 @@ export function CustomerLiveView({
     return () => clearInterval(timer);
   }, [aiOrderModalData]);
 
+  // Draggable state for Products Tab floating hold card
+  const [tabHoldCardOffset, setTabHoldCardOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isDraggingTabHoldRef = useRef(false);
+  const dragStartTabHoldRef = useRef<{ clientX: number; clientY: number; startOffsetX: number; startOffsetY: number }>({
+    clientX: 0,
+    clientY: 0,
+    startOffsetX: 0,
+    startOffsetY: 0,
+  });
+  const tabHoldCardElRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!aiOrderModalData) {
+      queueMicrotask(() => {
+        setTabHoldCardOffset({ x: 0, y: 0 });
+      });
+    }
+  }, [aiOrderModalData]);
+
+  const handleTabHoldCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) {
+      return;
+    }
+    isDraggingTabHoldRef.current = true;
+    dragStartTabHoldRef.current = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      startOffsetX: tabHoldCardOffset.x,
+      startOffsetY: tabHoldCardOffset.y,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleTabHoldCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingTabHoldRef.current) return;
+    const dx = e.clientX - dragStartTabHoldRef.current.clientX;
+    const dy = e.clientY - dragStartTabHoldRef.current.clientY;
+
+    let nextX = dragStartTabHoldRef.current.startOffsetX + dx;
+    let nextY = dragStartTabHoldRef.current.startOffsetY + dy;
+
+    if (tabHoldCardElRef.current) {
+      const cardRect = tabHoldCardElRef.current.getBoundingClientRect();
+      const curLeft = cardRect.left - tabHoldCardOffset.x;
+      const curTop = cardRect.top - tabHoldCardOffset.y;
+
+      const minX = 8 - curLeft;
+      const maxX = (typeof window !== "undefined" ? window.innerWidth : 400) - 8 - (curLeft + cardRect.width);
+      const minY = 60 - curTop;
+      const maxY = (typeof window !== "undefined" ? window.innerHeight : 800) - 70 - (curTop + cardRect.height);
+
+      nextX = Math.max(minX, Math.min(maxX, nextX));
+      nextY = Math.max(minY, Math.min(maxY, nextY));
+    }
+
+    setTabHoldCardOffset({ x: nextX, y: nextY });
+  };
+
+  const handleTabHoldCardPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isDraggingTabHoldRef.current) {
+      isDraggingTabHoldRef.current = false;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const handleAddToCart = useCallback((
     product: CustomerLiveProductItem,
     preferredVariantLabelOrOptions?:
@@ -843,6 +1082,7 @@ export function CustomerLiveView({
           variantLabel?: string;
           color?: string;
           size?: string;
+          replaceQuantity?: boolean;
         },
     quantityParam = 1
   ) => {
@@ -850,6 +1090,7 @@ export function CustomerLiveView({
     let targetVariantLabel: string | undefined = undefined;
     let targetColor: string | null = null;
     let targetSize: string | null = null;
+    let replaceQuantity = false;
 
     if (typeof preferredVariantLabelOrOptions === "string") {
       targetVariantLabel = preferredVariantLabelOrOptions;
@@ -863,6 +1104,7 @@ export function CustomerLiveView({
       targetVariantLabel = preferredVariantLabelOrOptions.variantLabel;
       targetColor = preferredVariantLabelOrOptions.color || null;
       targetSize = preferredVariantLabelOrOptions.size || null;
+      replaceQuantity = Boolean(preferredVariantLabelOrOptions.replaceQuantity);
     }
 
     const opts = parseProductOptions(product);
@@ -916,7 +1158,9 @@ export function CustomerLiveView({
     }
 
     // Đảm bảo tổ hợp (chosenColor, chosenSize) bắt buộc phải khả dụng trong kho
-    if (chosenColor && chosenSize && !opts.isCombinationAvailable(chosenColor, chosenSize)) {
+    if (opts.sizes.length === 0) {
+      chosenSize = null;
+    } else if (chosenColor && chosenSize && !opts.isCombinationAvailable(chosenColor, chosenSize)) {
       const firstAvail = opts.sizes.find((s) =>
         opts.isCombinationAvailable(chosenColor, s)
       );
@@ -941,11 +1185,14 @@ export function CustomerLiveView({
             (i.selectedSize || "none") === (chosenSize || "none")) ||
           (i.name.toLowerCase().trim() === product.name.toLowerCase().trim() &&
             (i.selectedColor || "none") === (chosenColor || "none") &&
-            (i.selectedSize || "none") === (chosenSize || "none"))
+            (i.selectedSize || "none") === (chosenSize || "none")) ||
+          (i.productId === product.id && !opts.hasColorAndSize)
       );
       if (idx > -1) {
         const next = [...prev];
-        const newQty = Math.min(itemStock, next[idx].quantity + quantity);
+        const newQty = replaceQuantity
+          ? Math.min(itemStock, quantity)
+          : Math.min(itemStock, next[idx].quantity + quantity);
         next[idx] = {
           ...next[idx],
           id: itemId,
@@ -987,7 +1234,7 @@ export function CustomerLiveView({
     setCartToastMessage(
       `Đã thêm ${product.name} (${variantText || itemDisplayCode}) - SL: ${quantity} cái vào giỏ hàng cá nhân!`
     );
-  }, [products]);
+  }, [products, setPersonalCart, setCartToastMessage]);
 
   // Lắng nghe sự kiện AI chốt đơn được broadcast từ backend SQS/IVS Chat
   useEffect(() => {
@@ -1000,44 +1247,80 @@ export function CustomerLiveView({
       const customerNameLower = (attr.customerName || "").toLowerCase().trim();
       const viewerNameLower = (currentViewerUsername || "").toLowerCase().trim();
       const currentNameLower = (customerName || "").toLowerCase().trim();
-      const userFullNameLower = (currentUser?.full_name || "").toLowerCase().trim();
 
-      const hasMatchingRecentComment = recentSentCommentsRef.current.some((c) => {
+      // Kiểm tra bình luận gần đây khớp đúng mã hoặc STT sản phẩm (không match bừa theo thời gian <60s)
+      const hasMatchingRecentCommentForProduct = recentSentCommentsRef.current.some((c) => {
         if (now - c.time > 120000) return false;
-        // Gần nhất trong 60 giây thì chắc chắn là người xem này
-        if (now - c.time < 60000) return true;
-        // Hoặc nội dung bình luận có chứa mã/tên sản phẩm tương ứng
         const text = c.text;
+        const normText = removeDiacritics(text).toLowerCase();
         const code = (attr.displayCode || attr.productCode || "").toLowerCase();
+        const normCode = removeDiacritics(code).toLowerCase();
         const idx = attr.displayIndex;
         return (
           (code && text.includes(code)) ||
-          (idx && (text.includes(`mã ${idx}`) || text.includes(`sp0${idx}`) || text.includes(`sp${idx}`)))
+          (normCode && normText.includes(normCode)) ||
+          (idx &&
+            (text.includes(`mã ${idx}`) ||
+              normText.includes(`ma ${idx}`) ||
+              text.includes(`sp0${idx}`) ||
+              text.includes(`sp${idx}`)))
         );
       });
 
-      const isCurrent =
-        // 1. Khớp ID người dùng
-        (currentUser?.id && attr.customerId === currentUser.id) ||
-        (currentViewerUserId && attr.customerId === currentViewerUserId) ||
-        // 2. Khách vãng lai chuẩn sàn
-        attr.customerId === "c0000000-0000-0000-0000-000000000001" ||
-        (!attr.customerId && !attr.customerName) ||
-        // 3. Khớp tên tài khoản / tên người xem (bao gồm Minh Hằng & Khách hàng)
-        (customerNameLower &&
-          (customerNameLower === "minh hằng" ||
-            customerNameLower === "khách hàng" ||
-            customerNameLower === "bạn" ||
-            customerNameLower === "khách" ||
-            customerNameLower === "khách chốt đơn")) ||
-        (viewerNameLower &&
-          (customerNameLower.includes(viewerNameLower) || viewerNameLower.includes(customerNameLower))) ||
-        (userFullNameLower &&
-          (customerNameLower.includes(userFullNameLower) || userFullNameLower.includes(customerNameLower))) ||
-        (currentNameLower &&
-          (customerNameLower.includes(currentNameLower) || currentNameLower.includes(customerNameLower))) ||
-        // 4. Có bình luận gửi đi gần đây
-        hasMatchingRecentComment;
+      const eventTargetId = attr.rawCustomerId || attr.userId;
+      const eventCustomerId = attr.customerId;
+      const myId = currentUser?.id
+        ? String(currentUser.id)
+        : currentViewerUserId && currentViewerUserId !== "guest-buyer"
+        ? String(currentViewerUserId)
+        : undefined;
+
+      const isMySentComment = isCommentSentInThisTab(attr.commentId);
+
+      let isCurrent = false;
+
+      if (myId) {
+        // 1. TÀI KHOẢN ĐÃ ĐĂNG NHẬP:
+        // Tuyệt đối không nhận đơn của tài khoản khác.
+        // Chỉ nhận khi targetId/customerId khớp chính xác ID của mình HOẶC chính tab này vừa gửi commentId đó.
+        if (eventTargetId && eventTargetId !== "guest-buyer") {
+          isCurrent = String(eventTargetId) === myId || isMySentComment;
+        } else if (
+          eventCustomerId &&
+          eventCustomerId !== "guest-buyer" &&
+          eventCustomerId !== "c0000000-0000-0000-0000-000000000001"
+        ) {
+          isCurrent = String(eventCustomerId) === myId || isMySentComment;
+        } else {
+          isCurrent = isMySentComment;
+        }
+      } else {
+        // 2. KHÁCH VÃNG LAI (CHƯA ĐĂNG NHẬP):
+        // Tuyệt đối không cướp đơn của tài khoản đăng nhập (có numeric user ID).
+        const isRegisteredOrder = Boolean(
+          eventTargetId &&
+          eventTargetId !== "guest-buyer" &&
+          eventTargetId !== "c0000000-0000-0000-0000-000000000001"
+        );
+
+        if (!isRegisteredOrder) {
+          if (isMySentComment) {
+            isCurrent = true;
+          } else {
+            const guestName = viewerNameLower || currentNameLower;
+            const customerNorm = removeDiacritics(customerNameLower);
+            const viewerNorm = removeDiacritics(guestName);
+            const isNameExact =
+              Boolean(customerNameLower) &&
+              !["khách", "bạn", "khách chốt đơn", "khách hàng"].includes(customerNameLower) &&
+              (customerNameLower === guestName || (Boolean(customerNorm && viewerNorm) && customerNorm === viewerNorm));
+
+            if (isNameExact && hasMatchingRecentCommentForProduct) {
+              isCurrent = true;
+            }
+          }
+        }
+      }
 
       if (isCurrent) {
         // Bỏ qua sự kiện từ modal thêm giỏ hàng vì đã gọi handleAddToCart trực tiếp
@@ -1046,28 +1329,35 @@ export function CustomerLiveView({
         }
 
         // Chặn trùng lặp sự kiện AI chốt đơn theo từng bình luận
+        const buyerId = attr.rawCustomerId || attr.customerId || currentUser?.id || "buyer";
+        const prodId = attr.productId || attr.productCode || attr.displayIndex || "";
+        const commentSignature = `order-sig:${buyerId}:${prodId}:${attr.commentId || ""}`;
+
+        const isDuplicate = attr.commentId
+          ? processedOrderEventsRef.current.has(`comment-${attr.commentId}`)
+          : attr.orderId
+          ? processedOrderEventsRef.current.has(`order-${attr.orderId}`)
+          : processedOrderEventsRef.current.has(commentSignature);
+
+        if (isDuplicate) {
+          return;
+        }
+
         const orderKey = attr.commentId
           ? `comment-${attr.commentId}`
           : attr.orderId
           ? `order-${attr.orderId}`
           : `evt-${Date.now()}-${attr.productCode || ""}-${attr.quantity || 1}`;
 
-        if (
-          processedOrderEventsRef.current.has(orderKey) ||
-          (attr.commentId && processedOrderEventsRef.current.has(`comment-${attr.commentId}`))
-        ) {
-          return;
-        }
         processedOrderEventsRef.current.add(orderKey);
-        if (attr.commentId) {
-          processedOrderEventsRef.current.add(`comment-${attr.commentId}`);
-        }
+        if (attr.commentId) processedOrderEventsRef.current.add(`comment-${attr.commentId}`);
+        processedOrderEventsRef.current.add(commentSignature);
+
         setTimeout(() => {
           processedOrderEventsRef.current.delete(orderKey);
-          if (attr.commentId) {
-            processedOrderEventsRef.current.delete(`comment-${attr.commentId}`);
-          }
-        }, 60_000);
+          if (attr.commentId) processedOrderEventsRef.current.delete(`comment-${attr.commentId}`);
+          processedOrderEventsRef.current.delete(commentSignature);
+        }, 15_000);
 
         // Play pleasant chime so user notices stock hold immediately
         playOrderSuccessChime();
@@ -1179,6 +1469,7 @@ export function CustomerLiveView({
               color: attr.color,
               size: attr.size,
               quantity: quantity,
+              replaceQuantity: true,
             },
             quantity
           );
@@ -1243,14 +1534,22 @@ export function CustomerLiveView({
       const currentBuyer =
         currentUser?.full_name || customerName || currentViewerUsername;
       const isForMe =
-        !detail.customerName ||
-        detail.customerName === "Khách" ||
-        detail.customerName === "Bạn" ||
-        detail.customerName === "Khách chốt đơn" ||
-        detail.customerName === "Minh Hằng" ||
-        detail.customerName === "Khách hàng" ||
-        (currentUser && detail.customerId === currentUser.id) ||
-        (currentBuyer && detail.customerName.toLowerCase().includes(currentBuyer.toLowerCase()));
+        (currentUser && (
+          String(detail.rawCustomerId) === String(currentUser.id) ||
+          String(detail.userId) === String(currentUser.id) ||
+          String(detail.customerId) === String(currentUser.id)
+        )) ||
+        (!currentUser && !customerName && !currentViewerUsername && (
+          !detail.customerName ||
+          detail.customerName === "Khách" ||
+          detail.customerName === "Bạn" ||
+          detail.customerName === "Khách chốt đơn" ||
+          detail.customerName === "Khách hàng"
+        )) ||
+        (currentBuyer && detail.customerName &&
+          !["khách", "bạn", "khách chốt đơn", "khách hàng"].includes(detail.customerName.toLowerCase()) &&
+          (detail.customerName.toLowerCase().includes(currentBuyer.toLowerCase()) ||
+            currentBuyer.toLowerCase().includes(detail.customerName.toLowerCase())));
 
       if (isForMe) {
         // Đóng/xóa dữ liệu modal AI chốt đơn nếu trùng sản phẩm cần làm rõ (không xoá nếu chỉ là thao tác quá nhanh)
@@ -1287,11 +1586,47 @@ export function CustomerLiveView({
       // ignore
     }
     setCurrentUser(null);
+    setCustomerName("");
+    setCustomerPhone("");
+    setCustomerAddress("");
+    setCustomerNote("");
+
+    // Chuyển giỏ hàng sang giỏ của khách vãng lai và làm sạch giỏ hiển thị
+    const guestKey = getLiveCartStorageKey(livestreamId, null, guestViewerId);
+    const guestItems = loadCartFromStorage(guestKey, products);
+    loadedCartKeyRef.current = guestKey;
+    setPersonalCart(guestItems);
   };
 
   const handleLoginSuccess = (user: CustomerAuthUser) => {
     setCurrentUser(user);
     setCustomerName(user.full_name);
+
+    // Tải giỏ hàng của tài khoản người dùng vừa đăng nhập
+    const userKey = getLiveCartStorageKey(livestreamId, user, guestViewerId);
+    const userItems = loadCartFromStorage(userKey, products, legacyCartStorageKey);
+
+    // Nếu trước đó khách vãng lai có nhặt hàng vào giỏ trong phiên này, gộp (merge) vào giỏ tài khoản
+    const guestKey = getLiveCartStorageKey(livestreamId, null, guestViewerId);
+    const guestItems = loadCartFromStorage(guestKey, products);
+
+    let mergedItems = userItems;
+    if (guestItems.length > 0) {
+      mergedItems = mergeCartItems(userItems, guestItems);
+      try {
+        localStorage.removeItem(guestKey);
+      } catch {
+        // ignore
+      }
+    }
+
+    loadedCartKeyRef.current = userKey;
+    setPersonalCart(mergedItems);
+    try {
+      localStorage.setItem(userKey, JSON.stringify(mergedItems));
+    } catch {
+      // ignore
+    }
   };
 
   const handleOpenDetailModal = (
@@ -1703,6 +2038,9 @@ export function CustomerLiveView({
           if (isCancelled) return;
 
           setActiveLivestreamId(detail.id);
+          if (detail.shopName) {
+            setShopName(detail.shopName);
+          }
           // Ưu tiên playbackUrl được truyền trực tiếp (từ query param hoặc tham số)
           if (playbackUrl) {
             setActivePlaybackUrl(playbackUrl);
@@ -1743,6 +2081,9 @@ export function CustomerLiveView({
           ) {
             const currentLive = liveList.rawItems[0];
             setActiveLivestreamId(currentLive.id);
+            if (currentLive.shopName) {
+              setShopName(currentLive.shopName);
+            }
             if (currentLive.playbackUrl) {
               setActivePlaybackUrl(currentLive.playbackUrl);
             }
@@ -1754,6 +2095,9 @@ export function CustomerLiveView({
             // Fetch detail for products if available
             try {
               const liveDetail = await getLivestreamDetail(currentLive.id);
+              if (liveDetail.shopName) {
+                setShopName(liveDetail.shopName);
+              }
               if (
                 !isCancelled &&
                 liveDetail.products &&
@@ -1789,6 +2133,9 @@ export function CustomerLiveView({
     const syncInterval = setInterval(async () => {
       try {
         const detail = await getLivestreamDetail(livestreamId);
+        if (detail.shopName) {
+          setShopName((prev) => (prev !== detail.shopName ? detail.shopName! : prev));
+        }
         if (detail.products && detail.products.length > 0) {
           setProducts((prev) => {
             const mapped = detail.products.map(mapBackendProductToLiveItem);
@@ -1840,58 +2187,11 @@ export function CustomerLiveView({
       if (recentSentCommentsRef.current.length > 10) {
         recentSentCommentsRef.current.shift();
       }
+      // Gửi bình luận lên Backend Commerce -> SQS -> AI Worker để xử lý theo đúng luồng hệ thống.
+      // Tuyệt đối không tự ý chốt đơn lạc quan ở Client khi chưa có kết quả xác nhận tồn kho từ Server/AI Worker.
       await sendMessage(content);
-
-      // AI Purchase Intent detection simulation (chỉ chạy riêng cho Playwright E2E tests môi trường mock không có backend)
-      const isE2E =
-        typeof window !== "undefined" &&
-        Boolean(
-          (window as unknown as { __IS_E2E__?: boolean }).__IS_E2E__ ||
-          localStorage.getItem("is_e2e_test") === "1"
-        );
-
-      if (!isE2E || isRealLiveSession || isValidUuid(activeLivestreamId)) {
-        return;
-      }
-
-      const buyMatch = content.match(/\b(A001|DM02|QJ02|PL03|mã\s*\d+|sp\d+)\b/i);
-      if (buyMatch) {
-        let code = buyMatch[1].toUpperCase();
-        let found = products.find((p) => p.code.toUpperCase() === code || p.displayCode?.toUpperCase() === code);
-        if (!found) {
-          const numMatch = code.match(/(?:mã\s*|#)?(\d+)/i);
-          if (numMatch) {
-            const idx = parseInt(numMatch[1], 10);
-            if (idx >= 1 && idx <= products.length) {
-              found = products[idx - 1];
-              code = found.displayCode || found.code;
-            }
-          }
-        }
-        const qty = extractCommentQuantity(content);
-        setTimeout(() => {
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("liveorder:order_detected", {
-                detail: {
-                  orderId: `ord-${Date.now()}`,
-                  orderCode: code,
-                  productCode: code,
-                  productName: found?.name || "Áo sơ mi Linen",
-                  quantity: String(qty),
-                  price: String(found?.price || 199000),
-                  totalAmount: String((found?.price || 199000) * qty),
-                  customerName: currentUser?.full_name || customerName || "Minh Hằng",
-                  customerId: currentUser?.id,
-                  holdExpiresAt: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
-                },
-              })
-            );
-          }
-        }, 100);
-      }
     },
-    [sendMessage, products, currentUser, customerName]
+    [sendMessage]
   );
 
   // #9 Smooth scroll & highlight input when syntax selected
@@ -1911,22 +2211,28 @@ export function CustomerLiveView({
   };
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col overflow-x-hidden lg:overflow-hidden bg-background text-on-surface antialiased relative">
+    <div className="h-screen h-[100dvh] flex flex-col overflow-hidden bg-background text-on-surface antialiased relative">
       {/* 1. TOP NAVIGATION BAR */}
       <CustomerLiveHeader
         shopName={shopName}
         isVerified={true}
-        cartCount={personalCart.reduce((sum, item) => sum + item.quantity, 0)}
+        cartCount={daGan ? personalCart.reduce((sum, item) => sum + item.quantity, 0) : 0}
         onOpenCart={() => setIsPersonalCartOpen(true)}
-        currentUser={currentUser}
+        currentUser={daGan ? currentUser : null}
         onRequestLogin={() => setIsAuthDialogOpen(true)}
         onSignOut={handleSignOut}
       />
 
       {/* 2. MAIN VIEWPORT (SPLIT LAYOUT ON DESKTOP, NATURAL STACK ON MOBILE) */}
-      <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden pb-16 lg:pb-0">
+      <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
         {/* LEFT & CENTER: VIDEO CANVAS + PINNED & LIVE PRODUCTS */}
-        <section className="w-full lg:flex-1 min-h-0 min-w-0 bg-background lg:border-r border-outline-variant/30 lg:overflow-y-auto custom-scrollbar flex flex-col">
+        <section
+          className={`w-full lg:flex-1 min-h-0 min-w-0 bg-background lg:border-r border-outline-variant/30 flex flex-col ${
+            mobileViewTab === "products"
+              ? "flex-1 overflow-y-auto custom-scrollbar pb-16"
+              : "flex-none lg:flex-1 lg:overflow-y-auto lg:custom-scrollbar"
+          }`}
+        >
           {/* Video Player with Floating Pinned Product Card & Fullscreen Cart/Chat */}
           <CustomerLivePlayer
             title={sessionTitle}
@@ -1948,24 +2254,93 @@ export function CustomerLiveView({
             chatMessages={chatMessages}
             onSendMessage={handleCustomerSendMessage}
             availableCodes={availableCodes}
+            currentUser={currentUser}
+            onRequestLogin={() => setIsAuthDialogOpen(true)}
+            onFullscreenChange={setIsPlayerFullscreen}
+            aiHoldOrder={aiOrderModalData}
+            aiCountdownSeconds={aiCountdownSeconds}
+            onCloseAiHoldOrder={() => setAiOrderModalData(null)}
+            onOpenCartFromHold={() => {
+              setAiOrderModalData(null);
+              setIsPersonalCartOpen(true);
+            }}
+            onOpenCheckoutFromHold={() => {
+              if (!aiOrderModalData) return;
+              const targetCode = aiOrderModalData.productCode;
+              const found =
+                products.find((p) => p.code.toUpperCase() === targetCode.toUpperCase()) ||
+                products.find((p) => p.name.toLowerCase().includes(aiOrderModalData.productName.toLowerCase())) ||
+                products[0];
+
+              if (found) {
+                handleOpenCheckout(found, {
+                  quantity: aiOrderModalData.quantity,
+                  variantLabel: aiOrderModalData.variantName,
+                  color: aiOrderModalData.color,
+                  size: aiOrderModalData.size,
+                  customerName: aiOrderModalData.customerName,
+                  customerPhone: aiOrderModalData.customerPhone,
+                  customerAddress: aiOrderModalData.customerAddress,
+                });
+              } else {
+                setIsPersonalCartOpen(true);
+              }
+            }}
           />
 
-          {/* Pinned & Catalog Products */}
-          <CustomerLiveProducts
-            products={products}
-            pinnedProduct={heroProduct || undefined}
-            onSelectSyntax={handleSelectSyntax}
-            onViewProductDetails={handleOpenDetailModal}
-            onQuickOrder={handleOpenCheckout}
-            onAddToCart={handleAddToCart}
-            onOpenCart={() => setIsOuterCartOpen(true)}
-          />
+          {/* Mobile Tab Switcher between Products and Chat (Screens < 1024px) */}
+          <div className="lg:hidden flex items-center bg-surface-container-lowest border-y border-outline-variant/40 text-[11px] sm:text-xs shrink-0 sticky top-0 z-20 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setMobileViewTab("products")}
+              className={`flex-1 py-2 sm:py-2.5 text-center font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer ${
+                mobileViewTab === "products"
+                  ? "text-primary border-b-2 border-primary bg-primary/5"
+                  : "text-outline hover:text-on-surface"
+              }`}
+            >
+              <ShoppingBag className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <span>Sản phẩm ({products.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileViewTab("chat")}
+              className={`flex-1 py-2 sm:py-2.5 text-center font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer ${
+                mobileViewTab === "chat"
+                  ? "text-primary border-b-2 border-primary bg-primary/5"
+                  : "text-outline hover:text-on-surface"
+              }`}
+            >
+              <MessageSquare className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <span>Bình luận & Chốt đơn</span>
+              {chatMessages && chatMessages.length > 0 && (
+                <span className="text-[9px] sm:text-[10px] bg-primary/10 text-primary px-1.5 py-0.2 rounded-full font-bold">
+                  {chatMessages.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Pinned & Catalog Products: visible on desktop, or on mobile when mobileViewTab === "products" */}
+          <div className={mobileViewTab === "products" ? "block" : "hidden lg:block"}>
+            <CustomerLiveProducts
+              products={products}
+              pinnedProduct={heroProduct || undefined}
+              onSelectSyntax={handleSelectSyntax}
+              onViewProductDetails={handleOpenDetailModal}
+              onQuickOrder={handleOpenCheckout}
+              onAddToCart={handleAddToCart}
+              onOpenCart={() => setIsOuterCartOpen(true)}
+            />
+          </div>
         </section>
 
-        {/* RIGHT AREA: REALTIME LIVE CHAT & AI INTENT DETECTION */}
+        {/* RIGHT AREA: REALTIME LIVE CHAT & AI INTENT DETECTION: visible on desktop, or on mobile when mobileViewTab === "chat" */}
         <div
           ref={chatSectionRef}
-          className="w-full lg:w-[380px] xl:w-[420px] lg:h-full flex-none flex flex-col border-t lg:border-t-0 border-outline-variant/30 min-h-[560px] lg:min-h-0 bg-surface-container-lowest"
+          className={`w-full lg:w-[380px] xl:w-[420px] lg:h-full flex-col border-t lg:border-t-0 border-outline-variant/30 bg-surface-container-lowest min-h-0 overflow-hidden ${
+            mobileViewTab === "chat" ? "flex flex-1" : "hidden lg:flex"
+          }`}
         >
           <CustomerLiveChat
             messages={chatMessages}
@@ -2032,8 +2407,8 @@ export function CustomerLiveView({
         </div>
       </main>
 
-      {/* #3 MOBILE STICKY PRODUCT BAR */}
-      {heroProduct && (
+      {/* #3 MOBILE STICKY PRODUCT BAR (chỉ hiển thị khi đang duyệt tab sản phẩm trên mobile) */}
+      {heroProduct && mobileViewTab === "products" && (
         <MobileStickyProductBar
           product={heroProduct}
           onBuyNow={() => handleSelectSyntax(`Chốt ${heroProduct.displayCode || heroProduct.code} x1`)}
@@ -2277,7 +2652,7 @@ export function CustomerLiveView({
                               totalAmount: String(
                                 (activeDetailVariant?.price || selectedProduct.price) * detailModalQuantity
                               ),
-                              customerName: currentUser?.full_name || customerName || "Minh Hằng",
+                              customerName: currentUser?.full_name || customerName || "Khách hàng",
                               customerId: currentUser?.id,
                               holdExpiresAt: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
                             },
@@ -3328,43 +3703,54 @@ export function CustomerLiveView({
         </div>
       )}
 
-      {/* 9. AI ORDER DETECTED & STOCK HOLD FLOATING NOTIFICATION PILL (HIỂN THỊ TRÊN MOBILE KHI CHAT ẨN) */}
-      {aiOrderModalData && !checkoutProduct && !orderSuccessInfo && (
+      {/* 9. LIGHT-THEMED FLOATING HOLD CARD FOR PRODUCTS TAB (Matching web theme, Draggable) */}
+      {!isPlayerFullscreen && mobileViewTab !== "chat" && aiOrderModalData && !checkoutProduct && !orderSuccessInfo && (
         <div
+          ref={tabHoldCardElRef}
+          onPointerDown={handleTabHoldCardPointerDown}
+          onPointerMove={handleTabHoldCardPointerMove}
+          onPointerUp={handleTabHoldCardPointerUp}
+          onPointerCancel={handleTabHoldCardPointerUp}
           role="status"
           aria-live="polite"
+          style={{
+            transform: `translate3d(${tabHoldCardOffset.x}px, ${tabHoldCardOffset.y}px, 0)`,
+            touchAction: "none",
+          }}
           className={[
-            "fixed bottom-20 left-4 right-4 sm:right-auto sm:max-w-md z-40 lg:hidden text-white rounded-2xl p-3 shadow-2xl backdrop-blur-md flex flex-col gap-2.5 animate-in fade-in slide-in-from-bottom-3 duration-200",
-            aiCountdownSeconds > 0
-              ? "bg-slate-950/95 border border-amber-400/50"
-              : "bg-slate-950/95 border border-rose-500/50",
+            "fixed bottom-20 left-3 sm:bottom-6 sm:left-6 z-40 lg:hidden rounded-xl sm:rounded-2xl p-2 sm:p-2.5 shadow-xl backdrop-blur-md flex flex-col gap-1.5 sm:gap-2 animate-in fade-in slide-in-from-bottom-3 duration-200 bg-white border border-primary/25 border-l-4 border-l-primary shadow-primary/10 text-on-surface cursor-grab active:cursor-grabbing select-none transition-shadow w-[275px] xs:w-[295px] sm:w-[340px] max-w-[calc(100vw-20px)]",
+            aiCountdownSeconds <= 0 && "border-l-rose-500 border-rose-200",
           ].join(" ")}
         >
+          {/* Subtle drag handle pill at top */}
+          <div className="flex items-center justify-center -mt-0.5 -mb-0.5 opacity-40 hover:opacity-80 transition-opacity">
+            <div className="w-8 h-1 rounded-full bg-slate-300" />
+          </div>
           {aiCountdownSeconds > 0 ? (
             <>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-none font-bold shadow-xs">
-                    <Sparkles className="w-4 h-4 animate-pulse" />
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-none font-bold shadow-xs border border-primary/20">
+                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 animate-pulse" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-xs text-white truncate">
-                        AI đã giữ kho: {aiOrderModalData.quantity}x {aiOrderModalData.productName}
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="font-bold text-[11px] sm:text-xs text-on-surface truncate max-w-[150px] xs:max-w-[170px] sm:max-w-[210px]">
+                        AI giữ kho: {aiOrderModalData.quantity}x {aiOrderModalData.productName}
                       </span>
-                      <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-400/20 px-1.5 py-0.2 rounded border border-amber-400/30">
+                      <span className="text-[9px] font-mono font-bold text-primary bg-primary/10 px-1 py-0.2 rounded border border-primary/20 shrink-0">
                         #{aiOrderModalData.orderCode || "DRAFT"}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-300 mt-0.5">
+                    <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-on-surface-variant mt-0.2">
                       {aiOrderModalData.variantName && (
-                        <span className="truncate text-amber-200 font-medium">
+                        <span className="truncate text-primary font-semibold max-w-[70px] xs:max-w-[90px]">
                           {aiOrderModalData.variantName}
                         </span>
                       )}
-                      <span className="text-slate-400">•</span>
-                      <span className="font-mono text-rose-400 font-extrabold flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-rose-400 animate-pulse" />
+                      <span className="text-outline-variant">•</span>
+                      <span className="font-mono text-rose-600 font-extrabold flex items-center gap-0.5 shrink-0">
+                        <Clock className="w-2.5 h-2.5 text-rose-500 animate-pulse" />
                         Giữ kho: {Math.floor(aiCountdownSeconds / 60)}:
                         {String(aiCountdownSeconds % 60).padStart(2, "0")}
                       </span>
@@ -3376,13 +3762,13 @@ export function CustomerLiveView({
                   type="button"
                   onClick={() => setAiOrderModalData(null)}
                   aria-label="Đóng thông báo giữ kho"
-                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors flex-none cursor-pointer"
+                  className="p-1 rounded-md text-outline hover:text-on-surface hover:bg-surface-container transition-colors flex-none cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 pt-1 border-t border-white/10">
+              <div className="flex items-center gap-1.5 pt-1 border-t border-outline-variant/30">
                 <Button
                   type="button"
                   variant="secondary"
@@ -3390,10 +3776,10 @@ export function CustomerLiveView({
                     setAiOrderModalData(null);
                     setIsPersonalCartOpen(true);
                   }}
-                  className="flex-1 py-1.5 px-3 text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white rounded-xl border border-white/15 h-8"
+                  className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-semibold bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg border border-outline-variant/60 h-7 sm:h-7.5 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <ShoppingCart className="w-3 h-3 mr-1" />
-                  <span>Xem giỏ ({personalCart.length})</span>
+                  <ShoppingCart className="w-3 h-3" />
+                  <span>Xem giỏ</span>
                 </Button>
 
                 <Button
@@ -3423,29 +3809,29 @@ export function CustomerLiveView({
                       setIsPersonalCartOpen(true);
                     }
                   }}
-                  className="flex-1 py-1.5 px-3 text-[11px] font-extrabold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 rounded-xl h-8 flex items-center justify-center gap-1 shadow-md active:scale-95"
+                  className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-extrabold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 rounded-lg h-7 sm:h-7.5 flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer transition-all whitespace-nowrap"
                 >
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
-                  <span>Điền thông tin chốt ngay</span>
+                  <Check className="w-3 h-3 stroke-[3]" />
+                  <span>Chốt đơn ngay</span>
                 </Button>
               </div>
             </>
           ) : (
             <>
-              {/* Expired state */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center flex-none font-bold border border-rose-500/30">
-                    <Clock className="w-4 h-4 text-rose-400" />
+              {/* Expired state in Products Tab */}
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center flex-none font-bold border border-rose-200">
+                    <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-500" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-xs text-rose-300 truncate">
-                        Hết 2 phút giữ chỗ: {aiOrderModalData.productName}
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="font-bold text-[11px] sm:text-xs text-rose-600 truncate max-w-[170px] sm:max-w-[210px]">
+                        Hết 2p giữ kho: {aiOrderModalData.productName}
                       </span>
                     </div>
-                    <p className="text-[10.5px] text-slate-300 mt-0.5 truncate">
-                      Tồn kho đã hoàn trả. Bạn có thể nhấn Chốt lại bên dưới.
+                    <p className="text-[9.5px] sm:text-[10px] text-on-surface-variant mt-0.2 truncate">
+                      Tồn kho đã hoàn lại. Bạn có thể nhấn Chốt lại.
                     </p>
                   </div>
                 </div>
@@ -3454,13 +3840,13 @@ export function CustomerLiveView({
                   type="button"
                   onClick={() => setAiOrderModalData(null)}
                   aria-label="Đóng thông báo"
-                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors flex-none cursor-pointer"
+                  className="p-1 rounded-md text-outline hover:text-on-surface hover:bg-surface-container transition-colors flex-none cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 pt-1 border-t border-white/10">
+              <div className="flex items-center gap-1.5 pt-1 border-t border-outline-variant/30">
                 <Button
                   type="button"
                   variant="secondary"
@@ -3468,10 +3854,10 @@ export function CustomerLiveView({
                     setAiOrderModalData(null);
                     setIsPersonalCartOpen(true);
                   }}
-                  className="flex-1 py-1.5 px-3 text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white rounded-xl border border-white/15 h-8"
+                  className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-semibold bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg border border-outline-variant/60 h-7 sm:h-7.5 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <ShoppingCart className="w-3 h-3 mr-1" />
-                  <span>Xem giỏ ({personalCart.length})</span>
+                  <ShoppingCart className="w-3 h-3" />
+                  <span>Xem giỏ</span>
                 </Button>
 
                 <Button
@@ -3499,9 +3885,9 @@ export function CustomerLiveView({
                       });
                     }
                   }}
-                  className="flex-1 py-1.5 px-3 text-[11px] font-extrabold bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white rounded-xl h-8 flex items-center justify-center gap-1 shadow-md active:scale-95"
+                  className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-extrabold bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white rounded-lg h-7 sm:h-7.5 flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer transition-all whitespace-nowrap"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <RotateCcw className="w-3 h-3 stroke-[2.5]" />
                   <span>Chốt lại ngay</span>
                 </Button>
               </div>

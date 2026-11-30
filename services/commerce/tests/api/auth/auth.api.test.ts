@@ -30,7 +30,7 @@ class InMemoryAuthRepository implements IAuthRepository {
     { invitation: ShopInvitation; tokenHash: string | null }
   >();
   readonly shops: Array<{ ownerUserId: number; name: string }> = [];
-  readonly sessions: RefreshSession[] = [];
+  readonly sessions: Array<RefreshSession & { userId: number; revokedAt: Date | null }> = [];
 
   async findActiveUserByEmail(email: string): Promise<AuthUser | null> {
     const user = this.users.get(email);
@@ -224,13 +224,41 @@ class InMemoryAuthRepository implements IAuthRepository {
     };
     const session = createSession(user);
     this.users.set(user.email, user);
-    this.sessions.push(session);
+    this.sessions.push({ ...session, userId: user.id, revokedAt: null });
 
     return { user, refreshToken: session.refreshToken };
   }
 
-  async createSession(_userId: number, session: RefreshSession): Promise<void> {
-    this.sessions.push(session);
+  async createSession(userId: number, session: RefreshSession): Promise<void> {
+    this.sessions.push({ ...session, userId, revokedAt: null });
+  }
+
+  async findSessionByToken(
+    token: string
+  ): Promise<{ userId: number; expiresAt: Date; revokedAt: Date | null } | null> {
+    const s = this.sessions.find((candidate) => candidate.refreshToken === token);
+    if (!s) return null;
+    return {
+      userId: s.userId,
+      expiresAt: s.expiresAt,
+      revokedAt: s.revokedAt,
+    };
+  }
+
+  async rotateSession(
+    oldToken: string,
+    newSession: RefreshSession,
+    userId: number
+  ): Promise<void> {
+    const s = this.sessions.find((candidate) => candidate.refreshToken === oldToken);
+    if (s) {
+      s.revokedAt = new Date();
+    }
+    this.sessions.push({
+      ...newSession,
+      userId,
+      revokedAt: null,
+    });
   }
 
   async listPermissions(): Promise<Permission[]> {
@@ -672,5 +700,42 @@ describe("Auth API", () => {
       });
     expect(updateRes.status).toBe(200);
     expect(updateRes.body.role.permissions).toEqual(["livestream:view", "orders:view"]);
+  });
+
+  it("AUTH-007 - refreshes session using valid refresh token and rotates token", async () => {
+    const repository = new InMemoryAuthRepository();
+    const app = createApp(undefined, undefined, undefined, undefined, repository);
+
+    // 1. Register a user
+    const regRes = await request(app).post("/api/auth/register").send({
+      full_name: "Token Refresh User",
+      email: "refresh-user@example.com",
+      password: "password123",
+    });
+    expect(regRes.status).toBe(201);
+    const oldRefreshToken = regRes.body.refresh_token;
+    expect(oldRefreshToken).toBeDefined();
+
+    // 2. Call /api/auth/refresh with valid token
+    const refreshRes = await request(app).post("/api/auth/refresh").send({
+      refresh_token: oldRefreshToken,
+    });
+    expect(refreshRes.status).toBe(200);
+    expect(refreshRes.body.access_token).toBeDefined();
+    expect(refreshRes.body.refresh_token).toBeDefined();
+    expect(refreshRes.body.refresh_token).not.toBe(oldRefreshToken);
+    expect(refreshRes.body.user.email).toBe("refresh-user@example.com");
+
+    // 3. Old refresh token was rotated and should now be rejected
+    const reuseRes = await request(app).post("/api/auth/refresh").send({
+      refresh_token: oldRefreshToken,
+    });
+    expect(reuseRes.status).toBe(401);
+
+    // 4. Invalid refresh token should be rejected
+    const invalidRes = await request(app).post("/api/auth/refresh").send({
+      refresh_token: "invalid.jwt.token",
+    });
+    expect(invalidRes.status).toBe(401);
   });
 });

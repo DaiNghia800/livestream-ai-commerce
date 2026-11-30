@@ -10,6 +10,8 @@ declare global {
       auth?: {
         userId: number;
         role: UserRole;
+        merchantId?: string | null;
+        shopName?: string | null;
       };
     }
   }
@@ -85,10 +87,41 @@ export function authenticate(repository: IAuthRepository) {
         });
         return;
       }
-      req.auth = { userId: user.id, role: user.role };
+      req.auth = {
+        userId: user.id,
+        role: user.role,
+        merchantId: user.merchantId || null,
+        shopName: user.shopName || null,
+      };
       next();
     } catch (error) {
       next(error);
+    }
+  };
+}
+
+export function optionalAuthenticate(repository: IAuthRepository) {
+  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    const authorization = req.get("authorization");
+    const match = authorization?.match(/^Bearer ([^\s]+)$/i);
+    const payload = match ? parseAccessToken(match[1]) : null;
+    if (!payload) {
+      return next();
+    }
+
+    try {
+      const user = await repository.findActiveUserById(Number(payload.sub));
+      if (user) {
+        req.auth = {
+          userId: user.id,
+          role: user.role,
+          merchantId: user.merchantId || null,
+          shopName: user.shopName || null,
+        };
+      }
+      next();
+    } catch {
+      next();
     }
   };
 }

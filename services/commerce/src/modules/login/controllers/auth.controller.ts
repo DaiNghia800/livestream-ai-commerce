@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import {
   AcceptShopInvitationSchema,
   LoginRequestSchema,
+  RefreshTokenRequestSchema,
   RegisterRequestSchema,
 } from "../schemas/auth.schema.js";
 import { hashPassword } from "../services/password.service.js";
@@ -126,6 +127,29 @@ export class AuthController {
       res.status(500).json({
         detail: "Không thể kích hoạt tài khoản shop. Vui lòng thử lại.",
       });
+    }
+  };
+
+  refresh = async (req: Request, res: Response): Promise<void> => {
+    const parsed = RefreshTokenRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      respondWithValidationError(res, parsed.error);
+      return;
+    }
+
+    try {
+      const result = await this.authService.refreshSession(
+        parsed.data.refresh_token,
+        requestMetadata(req)
+      );
+      if (!result) {
+        res.status(401).json({ detail: "Refresh token không hợp lệ hoặc đã hết hạn" });
+        return;
+      }
+      res.status(200).json(result);
+    } catch (error) {
+      console.error("[AuthController] Refresh token failed:", error);
+      res.status(500).json({ detail: "Không thể làm mới phiên đăng nhập." });
     }
   };
 }

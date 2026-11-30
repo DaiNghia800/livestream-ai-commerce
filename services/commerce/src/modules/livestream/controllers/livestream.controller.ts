@@ -27,8 +27,18 @@ export class LivestreamController {
       // 1. Validate payload with strict Zod schema
       const validatedInput = CreateLivestreamRequestSchema.parse(req.body);
 
-      // 2. Merchant ID is guaranteed by requireMerchantHeader middleware
-      const merchantId = req.merchantId!;
+      // 2. Merchant ID is guaranteed by requireMerchantHeader middleware or body for admin
+      let merchantId = req.merchantId;
+      if (!merchantId && req.auth?.role === "admin" && (req.body as any)?.merchantId) {
+        merchantId = (req.body as any).merchantId;
+      }
+      if (!merchantId) {
+        res.status(400).json({
+          error: "BadRequest",
+          message: "Merchant ID is required to create a livestream session",
+        });
+        return;
+      }
 
       // 3. Create livestream via business service
       const livestream = await this.livestreamService.createLivestream({
@@ -90,10 +100,28 @@ export class LivestreamController {
   list = async (req: Request, res: Response): Promise<void> => {
     try {
       const validatedQuery = ListLivestreamsQuerySchema.parse(req.query);
-      const merchantId = req.merchantId!;
+
+      // Determine effective merchantId:
+      // If admin, they can pass merchantId query param or header, or leave undefined to list all shops
+      let effectiveMerchantId = req.merchantId;
+      if (req.auth?.role === "admin") {
+        if (validatedQuery.merchantId && validatedQuery.merchantId !== "ALL") {
+          effectiveMerchantId = validatedQuery.merchantId;
+        } else if (req.merchantId && req.merchantId !== "ALL") {
+          effectiveMerchantId = req.merchantId;
+        } else {
+          effectiveMerchantId = undefined;
+        }
+      } else if (!effectiveMerchantId) {
+        res.status(400).json({
+          error: "BadRequest",
+          message: "X-Merchant-Id header is required",
+        });
+        return;
+      }
 
       const result = await this.livestreamService.listLivestreams({
-        merchantId,
+        merchantId: effectiveMerchantId,
         status: validatedQuery.status,
         search: validatedQuery.search,
         fromDate: validatedQuery.fromDate,
@@ -337,9 +365,10 @@ export class LivestreamController {
   delete = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id } = GetLivestreamParamSchema.parse(req.params);
-      const merchantId = req.merchantId!;
+      const merchantId = req.merchantId || "";
+      const isAdmin = req.auth?.role === "admin";
 
-      await this.livestreamService.deleteLivestream({ id, merchantId });
+      await this.livestreamService.deleteLivestream({ id, merchantId, isAdmin });
 
       res.status(200).json({
         message: "Livestream session deleted successfully",

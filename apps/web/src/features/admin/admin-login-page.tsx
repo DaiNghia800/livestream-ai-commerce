@@ -51,6 +51,8 @@ function AdminLoginForm() {
           email: data.user.email,
           full_name: data.user.full_name,
           role: data.user.role,
+          merchant_id: (data.user as { merchant_id?: string }).merchant_id || null,
+          shop_name: (data.user as { shop_name?: string }).shop_name || null,
         });
         localStorage.setItem("auth_user", userJson);
         localStorage.setItem("admin_auth_user", userJson);

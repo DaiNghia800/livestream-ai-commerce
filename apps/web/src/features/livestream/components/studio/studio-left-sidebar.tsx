@@ -92,7 +92,7 @@ export function StudioLeftSidebar({
 
   return (
     <aside
-      className={`w-64 xl:w-72 2xl:w-80 shrink-0 bg-surface-container-lowest border-r border-outline-variant/40 flex flex-col select-none text-on-surface transition-all duration-300 overflow-hidden ${className}`}
+      className={`w-full h-full shrink-0 bg-surface-container-lowest border-r border-outline-variant/40 flex flex-col select-none text-on-surface overflow-hidden ${className}`}
       aria-label="Thanh công cụ nguồn phát và cảnh TikTok Studio"
     >
       {/* 1. Header Sidebar */}

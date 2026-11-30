@@ -123,6 +123,12 @@ export async function postLivestreamCommentWithReceipt(
   }
 
   try {
+    const sanitizedPayload = {
+      ...payload,
+      userId: String(payload.userId || ""),
+      username: String(payload.username || "Khách hàng"),
+    };
+
     const res = await fetch(
       `${COMMERCE_API_BASE_URL}/api/livestreams/${livestreamId}/comments`,
       {
@@ -130,11 +136,13 @@ export async function postLivestreamCommentWithReceipt(
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(sanitizedPayload),
       }
     );
 
     if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      console.warn(`[postLivestreamComment] Server responded with HTTP ${res.status}:`, errData);
       return null;
     }
 
@@ -178,3 +186,23 @@ export async function getCommentConfirmation(
   if (!response.ok) throw new Error(`Không thể tải trạng thái đơn (HTTP ${response.status})`);
   return response.json();
 }
+
+/**
+ * Theo dõi tập hợp các comment_id được gửi từ chính tab/cửa sổ trình duyệt này.
+ * Giúp nhận diện chính xác 100% đơn hàng thuộc về tab người gửi, ngăn chặn rò rỉ đơn chéo tài khoản.
+ */
+export function trackSentCommentId(commentId?: string): void {
+  if (typeof window === "undefined" || !commentId) return;
+  const w = window as unknown as { __liveorder_sent_comment_ids?: Set<string> };
+  if (!w.__liveorder_sent_comment_ids) {
+    w.__liveorder_sent_comment_ids = new Set<string>();
+  }
+  w.__liveorder_sent_comment_ids.add(commentId);
+}
+
+export function isCommentSentInThisTab(commentId?: string): boolean {
+  if (typeof window === "undefined" || !commentId) return false;
+  const w = window as unknown as { __liveorder_sent_comment_ids?: Set<string> };
+  return Boolean(w.__liveorder_sent_comment_ids && w.__liveorder_sent_comment_ids.has(commentId));
+}
+

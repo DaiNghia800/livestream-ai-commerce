@@ -4,7 +4,11 @@ import type { SQSClient } from "@aws-sdk/client-sqs";
 import { AiResultsConsumerJob } from "../../../src/modules/order/jobs/ai-results-consumer.job.js";
 import type { DraftOrderService } from "../../../src/modules/order/services/draft-order.service.js";
 import type { IIvsChatService } from "../../../src/shared/ivs/ivs-chat.service.js";
-import { AllLinesOutOfStockError } from "../../../src/shared/errors/domain.errors.js";
+import {
+  AllLinesOutOfStockError,
+  LivestreamNotOpenError,
+  IdempotencyKeyReusedError,
+} from "../../../src/shared/errors/domain.errors.js";
 
 describe("AiResultsConsumerJob - Unit Tests", () => {
   let mockPool: any;
@@ -903,6 +907,78 @@ describe("AiResultsConsumerJob - Unit Tests", () => {
     );
   });
 
+  it("tự động chọn biến thể khả dụng và tạo đơn khi SQS trả về purchase_candidate mà khách không ghi size/màu", async () => {
+    const sessionId = "a1111111-1111-4111-8111-111111111111";
+    const customerId = "c0000000-0000-0000-0000-000000000004";
+    const chatRoomArn = "arn:room";
+
+    mockPool.query
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: sessionId, merchant_id: "m-1", chat_room_arn: chatRoomArn, status: "live" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "p-2", code: "JEAN-02", name: "Quần Jean ống suông" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 3,
+        rows: [
+          { id: "sku-1", product_id: "p-2", sku_code: "JEAN-DEN-M", variant_name: "Đen khói · M", price: 299000, stock: 10 },
+          { id: "sku-2", product_id: "p-2", sku_code: "JEAN-XANH-S", variant_name: "Xanh nhạt · S", price: 299000, stock: 10 },
+          { id: "sku-3", product_id: "p-2", sku_code: "JEAN-XANH-M", variant_name: "Xanh nhạt · M", price: 299000, stock: 10 },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ total: "0" }],
+      });
+
+    mockDraftOrderService.createDraftOrder.mockResolvedValueOnce({
+      id: "draft-777",
+      orderCode: "ORD-777",
+      heldUntil: new Date().toISOString(),
+      confirmToken: "token-777",
+    });
+
+    const job = new AiResultsConsumerJob(
+      mockPool as unknown as Pool,
+      mockDraftOrderService as unknown as DraftOrderService,
+      mockIvsChatService,
+      {
+        queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+        customClient: mockSqsClient as unknown as SQSClient,
+      }
+    );
+
+    await job.processSingleMessage({
+      session_id: sessionId,
+      customer_id: customerId,
+      username: "Bùi Đại Nghĩa",
+      content: "Chốt Mã 2 1 cái",
+      intent: {
+        has_intent: true,
+        decision: "purchase_candidate",
+        product_code: "Mã 2",
+        quantity: 1,
+      },
+    });
+
+    expect(mockDraftOrderService.createDraftOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lines: [{ skuId: "sku-1", quantity: 1 }],
+      }),
+      expect.any(String)
+    );
+    expect(mockIvsChatService.sendEvent).toHaveBeenCalledWith(
+      chatRoomArn,
+      "app:order_detected",
+      expect.objectContaining({
+        productName: "Quần Jean ống suông",
+        customerName: "Bùi Đại Nghĩa",
+      })
+    );
+  });
+
   it("xử lý AllLinesOutOfStockError khi createDraftOrder báo hết hàng trong kho", async () => {
     const sessionId = "a1111111-1111-4111-8111-111111111111";
     const customerId = "c0000000-0000-0000-0000-000000000005";
@@ -1171,7 +1247,8 @@ describe("AiResultsConsumerJob - Unit Tests", () => {
       chatRoomArn,
       "app:order_needs_clarification",
       expect.objectContaining({
-        customerId: "user-real-999",
+        rawCustomerId: "user-real-999",
+        userId: "user-real-999",
         customerName: "Nguyễn Văn A",
         message: expect.stringContaining("@Nguyễn Văn A ơi, bạn muốn chốt số lượng mấy cái ạ?"),
       })
@@ -1533,5 +1610,635 @@ describe("AiResultsConsumerJob - Unit Tests", () => {
         },
       })
     ).resolves.not.toThrow();
+  });
+
+  it("thông báo rõ khi createDraftOrder ném LivestreamNotOpenError thay vì vứt bỏ tin nhắn trong im lặng", async () => {
+    const sessionId = "a1111111-1111-4111-8111-111111111111";
+    const customerId = "c0000000-0000-0000-0000-000000000005";
+    const chatRoomArn = "arn:room-livestream";
+
+    mockPool.query
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: sessionId, merchant_id: "m-1", chat_room_arn: chatRoomArn, status: "live" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "p-1", code: "AO01", name: "Áo Thun" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "sku-1", product_id: "p-1", sku_code: "AO01-M", variant_name: "Đen - M", price: 100000 }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ total: "0" }],
+      });
+
+    mockDraftOrderService.createDraftOrder.mockRejectedValueOnce(
+      new LivestreamNotOpenError("Livestream is closed")
+    );
+
+    const job = new AiResultsConsumerJob(
+      mockPool as unknown as Pool,
+      mockDraftOrderService as unknown as DraftOrderService,
+      mockIvsChatService,
+      {
+        queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+        customClient: mockSqsClient as unknown as SQSClient,
+      }
+    );
+
+    await job.processSingleMessage({
+      session_id: sessionId,
+      customer_id: customerId,
+      username: "Anh Tuấn",
+      content: "chốt mã 1 1 cái",
+      intent: {
+        has_intent: true,
+        decision: "purchase_candidate",
+        product_code: "AO01",
+        quantity: 1,
+      },
+    });
+
+    expect(mockIvsChatService.sendEvent).toHaveBeenCalledWith(
+      chatRoomArn,
+      "app:order_needs_clarification",
+      expect.objectContaining({
+        reviewReason: expect.stringContaining("Phiên live chưa mở / đã kết thúc"),
+      })
+    );
+  });
+
+  it("thông báo rõ khi createDraftOrder ném IdempotencyKeyReusedError", async () => {
+    const sessionId = "a1111111-1111-4111-8111-111111111111";
+    const customerId = "c0000000-0000-0000-0000-000000000006";
+    const chatRoomArn = "arn:room-livestream";
+
+    mockPool.query
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: sessionId, merchant_id: "m-1", chat_room_arn: chatRoomArn, status: "live" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "p-1", code: "AO01", name: "Áo Thun" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "sku-1", product_id: "p-1", sku_code: "AO01-M", variant_name: "Đen - M", price: 100000 }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ total: "0" }],
+      });
+
+    mockDraftOrderService.createDraftOrder.mockRejectedValueOnce(
+      new IdempotencyKeyReusedError("Duplicate order key")
+    );
+
+    const job = new AiResultsConsumerJob(
+      mockPool as unknown as Pool,
+      mockDraftOrderService as unknown as DraftOrderService,
+      mockIvsChatService,
+      {
+        queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+        customClient: mockSqsClient as unknown as SQSClient,
+      }
+    );
+
+    await job.processSingleMessage({
+      session_id: sessionId,
+      customer_id: customerId,
+      username: "Anh Tuấn",
+      content: "chốt mã 1 1 cái",
+      intent: {
+        has_intent: true,
+        decision: "purchase_candidate",
+        product_code: "AO01",
+        quantity: 1,
+      },
+    });
+
+    expect(mockIvsChatService.sendEvent).toHaveBeenCalledWith(
+      chatRoomArn,
+      "app:order_needs_clarification",
+      expect.objectContaining({
+        reviewReason: expect.stringContaining("Đơn đã được ghi nhận trước đó"),
+      })
+    );
+  });
+
+  it("thông báo nhẹ nhàng khi createDraftOrder gặp lỗi bất ngờ thay vì vứt bỏ tin nhắn", async () => {
+    const sessionId = "a1111111-1111-4111-8111-111111111111";
+    const customerId = "c0000000-0000-0000-0000-000000000007";
+    const chatRoomArn = "arn:room-livestream";
+
+    mockPool.query
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: sessionId, merchant_id: "m-1", chat_room_arn: chatRoomArn, status: "live" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "p-1", code: "AO01", name: "Áo Thun" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "sku-1", product_id: "p-1", sku_code: "AO01-M", variant_name: "Đen - M", price: 100000 }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ total: "0" }],
+      });
+
+    mockDraftOrderService.createDraftOrder.mockRejectedValueOnce(
+      new Error("Unexpected DB constraint or network error")
+    );
+
+    const job = new AiResultsConsumerJob(
+      mockPool as unknown as Pool,
+      mockDraftOrderService as unknown as DraftOrderService,
+      mockIvsChatService,
+      {
+        queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+        customClient: mockSqsClient as unknown as SQSClient,
+      }
+    );
+
+    await job.processSingleMessage({
+      session_id: sessionId,
+      customer_id: customerId,
+      username: "Anh Tuấn",
+      content: "chốt mã 1 1 cái",
+      intent: {
+        has_intent: true,
+        decision: "purchase_candidate",
+        product_code: "AO01",
+        quantity: 1,
+      },
+    });
+
+    expect(mockIvsChatService.sendEvent).toHaveBeenCalledWith(
+      chatRoomArn,
+      "app:order_needs_clarification",
+      expect.objectContaining({
+        reviewReason: expect.stringContaining("Lỗi xử lý đơn hàng"),
+      })
+    );
+  });
+
+  it("broadcasts accumulated cumulative quantity from draft.items when customer comments multiple times", async () => {
+    const sessionId = "a1111111-1111-1111-1111-111111111111";
+    const customerId = "b2222222-2222-2222-2222-222222222222";
+    const merchantId = "m3333333-3333-3333-3333-333333333333";
+    const chatRoomArn = "arn:aws:ivschat:ap-northeast-1:123:room/room1";
+
+    mockPool.query
+      // 1. Livestream lookup
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [
+          {
+            id: sessionId,
+            merchant_id: merchantId,
+            chat_room_arn: chatRoomArn,
+            status: "live",
+          },
+        ],
+      })
+      // 2. Product lookup
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "101", name: "Áo Thun Cotton", code: "AO01" }],
+      })
+      // 3. SKU lookup
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [
+          {
+            id: "sku-501",
+            sku_code: "AO01-DEN-M",
+            variant_name: "Đen - M",
+            price: 150000,
+          },
+        ],
+      });
+
+    // Draft order already has 2 items from previous comments; this comment adds 1, making total 3
+    mockDraftOrderService.createDraftOrder.mockResolvedValueOnce({
+      id: "ord-999",
+      orderCode: "LIVE-20261028-0001",
+      confirmToken: "tok-test",
+      heldUntil: "2026-10-28T16:00:00.000Z",
+      totalAmount: "450000",
+      status: "DRAFT",
+      items: [
+        {
+          id: "item-1",
+          skuId: "sku-501",
+          quantity: 3,
+          requestedQty: 3,
+          isPartial: false,
+          unitPrice: "150000",
+        },
+      ],
+    });
+
+    const job = new AiResultsConsumerJob(
+      mockPool as unknown as Pool,
+      mockDraftOrderService as unknown as DraftOrderService,
+      mockIvsChatService,
+      {
+        queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+        customClient: mockSqsClient as unknown as SQSClient,
+      }
+    );
+
+    await job.processSingleMessage({
+      session_id: sessionId,
+      customer_id: customerId,
+      username: "Mai Phương",
+      content: "chốt AO01 size M 1 cái",
+      intent: {
+        has_intent: true,
+        confidence: "high",
+        decision: "purchase_candidate",
+        product_code: "AO01",
+        quantity: 1,
+        color: "đen",
+        size: "M",
+      },
+    });
+
+    // Verify broadcast received the cumulative quantity (3) from draft.items instead of delta (1)
+    expect(mockIvsChatService.sendEvent).toHaveBeenCalledWith(
+      chatRoomArn,
+      "app:order_detected",
+      expect.objectContaining({
+        orderCode: "LIVE-20261028-0001",
+        productCode: "AO01",
+        quantity: "3",
+        deltaQuantity: "1",
+        totalAmount: "450000",
+        customerName: "Mai Phương",
+        confirmToken: "tok-test",
+      })
+    );
+  });
+
+  it("resolves integer user IDs into distinct deterministic UUIDs for different customers", async () => {
+    const sessionId = "a1111111-1111-1111-1111-111111111111";
+    const merchantId = "m3333333-3333-3333-3333-333333333333";
+    const chatRoomArn = "arn:aws:ivschat:ap-northeast-1:123:room/room1";
+
+    const job = new AiResultsConsumerJob(
+      mockPool as unknown as Pool,
+      mockDraftOrderService as unknown as DraftOrderService,
+      mockIvsChatService
+    );
+
+    // Mocks for Customer 1 (user ID "16", Nghĩa)
+    mockPool.query
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: sessionId, merchant_id: merchantId, chat_room_arn: chatRoomArn, status: "live" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "prod-1", name: "Túi xách", code: "TUI-01" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "sku-1", sku_code: "TUI-01-DEN", variant_name: "Đen tuyền", price: 269000, stock: 10 }],
+      });
+
+    mockDraftOrderService.createDraftOrder.mockResolvedValueOnce({
+      id: "ord-1",
+      orderCode: "LIVE-001",
+      totalAmount: 269000,
+      confirmToken: "tok-1",
+      heldUntil: new Date().toISOString(),
+      items: [{ skuId: "sku-1", quantity: 1 }],
+    });
+
+    await job.processSingleMessage({
+      session_id: sessionId,
+      customer_id: "16",
+      username: "Nghĩa",
+      content: "Chốt Mã 1 x1",
+      intent: {
+        has_intent: true,
+        confidence: "high",
+        decision: "purchase_candidate",
+        product_code: "TUI-01",
+        quantity: 1,
+      },
+    });
+
+    const call1CustomerId = mockDraftOrderService.createDraftOrder.mock.calls[0][0].customerId;
+    expect(call1CustomerId).not.toBe("c0000000-0000-0000-0000-000000000001");
+    expect(call1CustomerId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+
+    // Mocks for Customer 2 (user ID "15", Nguyễn Anh Nguyên)
+    mockPool.query
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: sessionId, merchant_id: merchantId, chat_room_arn: chatRoomArn, status: "live" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "prod-2", name: "Quần Jean", code: "JEAN-02" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: "sku-2", sku_code: "JEAN-02-XANH", variant_name: "Xanh nhạt · S", price: 299000, stock: 10 }],
+      });
+
+    mockDraftOrderService.createDraftOrder.mockResolvedValueOnce({
+      id: "ord-2",
+      orderCode: "LIVE-002",
+      totalAmount: 299000,
+      confirmToken: "tok-2",
+      heldUntil: new Date().toISOString(),
+      items: [{ skuId: "sku-2", quantity: 1 }],
+    });
+
+    await job.processSingleMessage({
+      session_id: sessionId,
+      customer_id: "15",
+      username: "Nguyễn Anh Nguyên",
+      content: "Chốt Mã 2 x1",
+      intent: {
+        has_intent: true,
+        confidence: "high",
+        decision: "purchase_candidate",
+        product_code: "JEAN-02",
+        quantity: 1,
+      },
+    });
+
+    const call2CustomerId = mockDraftOrderService.createDraftOrder.mock.calls[1][0].customerId;
+    expect(call2CustomerId).not.toBe("c0000000-0000-0000-0000-000000000001");
+    expect(call2CustomerId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    expect(call1CustomerId).not.toBe(call2CustomerId);
+
+    expect(mockIvsChatService.sendEvent).toHaveBeenLastCalledWith(
+      chatRoomArn,
+      "app:order_detected",
+      expect.objectContaining({
+        rawCustomerId: "15",
+        userId: "15",
+        customerName: "Nguyễn Anh Nguyên",
+      })
+    );
+  });
+
+  describe("Background Reconciler (Zero-Drop Guarantee)", () => {
+    it("recovers missing order for valid purchase comment and marks idempotency key", async () => {
+      const sessionId = "a1111111-1111-1111-1111-111111111111";
+      const commentId = "cm-reconcile-001";
+
+      mockPool.query
+        // 1. SELECT lc.id, ... FROM livestream_comments
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              id: commentId,
+              livestream_id: sessionId,
+              user_id: "user-88",
+              username: "Đoàn Thu Hà",
+              content: "Chốt Mã 1 x2 cái",
+              created_at: new Date().toISOString(),
+            },
+          ],
+        })
+        // 2. INSERT INTO order_idempotency_keys for comment
+        .mockResolvedValueOnce({ rowCount: 1 })
+        // 3. SELECT id, merchant_id, ... FROM livestreams WHERE id = $1
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              id: sessionId,
+              merchant_id: "merch-1",
+              chat_room_arn: "arn:aws:ivschat:room-rec",
+              status: "live",
+            },
+          ],
+        })
+        // 4. SELECT p.id, p.name, ... FROM products p (direct code or offset lookup)
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [{ id: "prod-rec-1", name: "Đầm Dự Tiệc", code: "DAM-01" }],
+        })
+        // 5. SELECT id, sku_code, ... FROM product_skus WHERE product_id = $1
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              id: "sku-rec-1",
+              sku_code: "DAM-01-FREE",
+              variant_name: "Freesize",
+              price: 350000,
+              stock: 15,
+            },
+          ],
+        });
+
+      mockDraftOrderService.createDraftOrder.mockResolvedValueOnce({
+        id: "ord-rec-1",
+        orderCode: "LIVE-REC-01",
+        totalAmount: 700000,
+        confirmToken: "tok-rec-1",
+        heldUntil: new Date(Date.now() + 120000).toISOString(),
+        items: [{ skuId: "sku-rec-1", quantity: 2 }],
+      });
+
+      const job = new AiResultsConsumerJob(
+        mockPool as unknown as Pool,
+        mockDraftOrderService as unknown as DraftOrderService,
+        mockIvsChatService,
+        {
+          queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+          customClient: mockSqsClient as unknown as SQSClient,
+        }
+      );
+
+      await job.reconcileMissingOrders();
+
+      // Verified: draft order was created for recovered comment
+      expect(mockDraftOrderService.createDraftOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lines: [expect.objectContaining({ quantity: 2 })],
+        }),
+        `ai-comment-${commentId}`
+      );
+
+      // Verified: IVS chat event was broadcasted
+      expect(mockIvsChatService.sendEvent).toHaveBeenCalledWith(
+        "arn:aws:ivschat:room-rec",
+        "app:order_detected",
+        expect.objectContaining({
+          commentId,
+          orderCode: "LIVE-REC-01",
+        })
+      );
+    });
+
+    it("skips negative and non-purchase comments but records idempotency key to prevent infinite reprocessing", async () => {
+      const sessionId = "a1111111-1111-1111-1111-111111111111";
+
+      mockPool.query
+        // 1. SELECT lc.id, ... FROM livestream_comments
+        .mockResolvedValueOnce({
+          rowCount: 2,
+          rows: [
+            {
+              id: "cm-neg-001",
+              livestream_id: sessionId,
+              user_id: "user-99",
+              username: "Khách 1",
+              content: "em không chốt mã 1 nữa nha shop",
+              created_at: new Date().toISOString(),
+            },
+            {
+              id: "cm-info-002",
+              livestream_id: sessionId,
+              user_id: "user-100",
+              username: "Khách 2",
+              content: "chất vải này là cotton hay lụa vậy shop?",
+              created_at: new Date().toISOString(),
+            },
+          ],
+        })
+        // 2. INSERT INTO order_idempotency_keys for cm-neg-001
+        .mockResolvedValueOnce({ rowCount: 1 })
+        // 3. INSERT INTO order_idempotency_keys for cm-info-002
+        .mockResolvedValueOnce({ rowCount: 1 });
+
+      const job = new AiResultsConsumerJob(
+        mockPool as unknown as Pool,
+        mockDraftOrderService as unknown as DraftOrderService,
+        mockIvsChatService,
+        {
+          queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+          customClient: mockSqsClient as unknown as SQSClient,
+        }
+      );
+
+      await job.reconcileMissingOrders();
+
+      // No draft order should be created for non-purchase or negative intent
+      expect(mockDraftOrderService.createDraftOrder).not.toHaveBeenCalled();
+    });
+
+    it("recovers purchase candidate with alphanumeric code and custom quantity pattern", async () => {
+      const sessionId = "a1111111-1111-1111-1111-111111111111";
+
+      mockPool.query
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              id: "cm-alpha-001",
+              livestream_id: sessionId,
+              user_id: "user-101",
+              username: "Minh Trang",
+              content: "Lấy SP02 sl: 3 cái",
+              created_at: new Date().toISOString(),
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ rowCount: 1 })
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              id: sessionId,
+              merchant_id: "merch-1",
+              chat_room_arn: "arn:aws:ivschat:room-alpha",
+              status: "live",
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [{ id: "prod-alpha-1", name: "Chân Váy Jean", code: "SP02" }],
+        })
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              id: "sku-alpha-1",
+              sku_code: "SP02-S",
+              variant_name: "Size S",
+              price: 180000,
+              stock: 10,
+            },
+          ],
+        });
+
+      mockDraftOrderService.createDraftOrder.mockResolvedValueOnce({
+        id: "ord-alpha-1",
+        orderCode: "LIVE-ALPHA-01",
+        totalAmount: 540000,
+        confirmToken: "tok-alpha-1",
+        heldUntil: new Date().toISOString(),
+        items: [{ skuId: "sku-alpha-1", quantity: 3 }],
+      });
+
+      const job = new AiResultsConsumerJob(
+        mockPool as unknown as Pool,
+        mockDraftOrderService as unknown as DraftOrderService,
+        mockIvsChatService,
+        {
+          queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+          customClient: mockSqsClient as unknown as SQSClient,
+        }
+      );
+
+      await job.reconcileMissingOrders();
+
+      expect(mockDraftOrderService.createDraftOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lines: [expect.objectContaining({ quantity: 3 })],
+        }),
+        "ai-comment-cm-alpha-001"
+      );
+    });
+
+    it("handles database query errors in reconciler cycle gracefully", async () => {
+      mockPool.query.mockRejectedValueOnce(new Error("Database disconnected"));
+
+      const job = new AiResultsConsumerJob(
+        mockPool as unknown as Pool,
+        mockDraftOrderService as unknown as DraftOrderService,
+        mockIvsChatService,
+        {
+          queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+          customClient: mockSqsClient as unknown as SQSClient,
+        }
+      );
+
+      await expect(job.reconcileMissingOrders()).resolves.not.toThrow();
+    });
+
+    it("starts and stops the reconciler timer cleanly", () => {
+      const job = new AiResultsConsumerJob(
+        mockPool as unknown as Pool,
+        mockDraftOrderService as unknown as DraftOrderService,
+        mockIvsChatService,
+        {
+          queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
+          customClient: mockSqsClient as unknown as SQSClient,
+        }
+      );
+
+      job.start();
+      expect((job as any).reconcilerTimer).not.toBeNull();
+
+      job.stop();
+      expect((job as any).reconcilerTimer).toBeNull();
+    });
   });
 });

@@ -1,16 +1,20 @@
-﻿"use client";
+"use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
   Calendar,
+  Eye,
   FileEdit,
   Layers,
   MessageSquare,
   Package,
   Radio,
+  ShieldAlert,
+  X,
 } from "lucide-react";
 import { getMonitoringContextBySessionId } from "../../mocks/monitoring.mock";
 import { mockLivestreams } from "../../mocks/livestream.mock";
@@ -19,6 +23,7 @@ import {
   getLivestreamReport,
   mapBackendLivestreamToFrontend,
   isValidUuid,
+  updateLivestreamStatus,
 } from "../../api/get-livestreams";
 import { getLivestreamProducts } from "../../api/livestream-products";
 import { useIvsChat } from "../../hooks/use-ivs-chat";
@@ -48,10 +53,51 @@ export interface LiveMonitoringProps {
 type MobileTab = "chat" | "products" | "monitoring";
 
 export function LiveMonitoring({ livestreamId }: LiveMonitoringProps) {
+  const pathname = usePathname();
+  const isAdmin = pathname.startsWith("/admin");
+
   const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
   const rightColRef = useRef<HTMLDivElement>(null);
 
   const isUuid = isValidUuid(livestreamId);
+
+  // Admin Moderation: Emergency Stop / Kill Switch Modal state
+  const [isKillModalOpen, setIsKillModalOpen] = useState(false);
+  const [killReason, setKillReason] = useState(
+    "Bán hàng giả, hàng nhái hoặc hàng cấm quy định"
+  );
+  const [killNote, setKillNote] = useState("");
+  const [isTerminating, setIsTerminating] = useState(false);
+  const [terminateError, setTerminateError] = useState<string | null>(null);
+  const [terminateSuccess, setTerminateSuccess] = useState<string | null>(null);
+
+  const handleEmergencyStop = async () => {
+    if (isTerminating) return;
+    setIsTerminating(true);
+    setTerminateError(null);
+    try {
+      if (isValidUuid(livestreamId)) {
+        await updateLivestreamStatus(livestreamId, "ended");
+      }
+      setSession((prev) => (prev ? { ...prev, status: "ENDED" } : null));
+      setTerminateSuccess(
+        "Đã cưỡng chế dừng và khóa phiên livestream thành công do vi phạm chính sách."
+      );
+      setTimeout(() => {
+        setIsKillModalOpen(false);
+        setTerminateSuccess(null);
+      }, 1500);
+    } catch (err: unknown) {
+      console.error("[LiveMonitoring] Emergency stop error:", err);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Không thể dừng phiên livestream. Vui lòng thử lại.";
+      setTerminateError(msg);
+    } finally {
+      setIsTerminating(false);
+    }
+  };
 
   // 1. Session state
   const [session, setSession] = useState<Livestream | null>(() => {
@@ -625,7 +671,7 @@ export function LiveMonitoring({ livestreamId }: LiveMonitoringProps) {
             </p>
           </div>
           <Link
-            href="/admin/livestream"
+            href={isAdmin ? "/admin/livestream" : "/shop/livestream"}
             className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm hover:bg-primary/90 transition"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -655,6 +701,9 @@ export function LiveMonitoring({ livestreamId }: LiveMonitoringProps) {
         duration={activeDuration}
         viewers={liveViewerCount}
         channelName={channelName}
+        shopName={session?.shopName || undefined}
+        isAdmin={isAdmin}
+        onEmergencyStop={() => setIsKillModalOpen(true)}
       />
 
       {/* Draft/Scheduled Notification Banner if not LIVE */}
@@ -681,13 +730,23 @@ export function LiveMonitoring({ livestreamId }: LiveMonitoringProps) {
               phát sóng.
             </span>
           </div>
-          <Link
-            href={`/shop/livestream/${livestreamId}/studio`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 text-white font-semibold text-[11px] hover:bg-blue-700 transition shrink-0"
-          >
-            <Radio className="h-3 w-3" aria-hidden="true" />
-            <span>Vào Studio</span>
-          </Link>
+          {isAdmin ? (
+            <Link
+              href={`/admin/livestream/${livestreamId}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-700 text-white font-semibold text-[11px] hover:bg-slate-800 transition shrink-0"
+            >
+              <Eye className="h-3 w-3" aria-hidden="true" />
+              <span>Xem chi tiết phiên</span>
+            </Link>
+          ) : (
+            <Link
+              href={`/shop/livestream/${livestreamId}/studio`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 text-white font-semibold text-[11px] hover:bg-blue-700 transition shrink-0"
+            >
+              <Radio className="h-3 w-3" aria-hidden="true" />
+              <span>Vào Studio</span>
+            </Link>
+          )}
         </div>
       )}
 
@@ -798,6 +857,131 @@ export function LiveMonitoring({ livestreamId }: LiveMonitoringProps) {
           )}
         </div>
       </main>
+
+      {/* Admin Moderation: Emergency Stop / Kill Switch Modal */}
+      {isKillModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-lg w-full border border-red-200 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="px-5 py-4 bg-red-50 border-b border-red-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 text-red-700">
+                <div className="w-9 h-9 rounded-xl bg-red-100 flex items-center justify-center shrink-0">
+                  <ShieldAlert className="h-5 w-5 text-red-600" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-red-950 font-headline-md leading-snug">
+                    Cưỡng chế dừng phiên Livestream
+                  </h3>
+                  <p className="text-[11px] text-red-700">
+                    Hành động khẩn cấp dành cho Quản trị viên sàn TMĐT
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isTerminating) setIsKillModalOpen(false);
+                }}
+                disabled={isTerminating}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 space-y-4">
+              <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed">
+                <strong>Cảnh báo:</strong> Thao tác này sẽ ngắt luồng phát sóng của Shop ngay lập tức, chuyển trạng thái phiên sang <strong>ĐÃ KẾT THÚC</strong> và khóa khả năng đặt hàng AI trên luồng live.
+              </div>
+
+              {terminateError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+                  {terminateError}
+                </div>
+              )}
+
+              {terminateSuccess && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold">
+                  {terminateSuccess}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-800">
+                  Lý do dừng &amp; khóa phiên <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={killReason}
+                  onChange={(e) => setKillReason(e.target.value)}
+                  disabled={isTerminating}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500 font-medium"
+                >
+                  <option value="Bán hàng giả, hàng nhái hoặc hàng cấm quy định">
+                    Bán hàng giả, hàng nhái hoặc hàng cấm quy định
+                  </option>
+                  <option value="Nội dung phản cảm, kích động hoặc 18+">
+                    Nội dung phản cảm, kích động bạo lực hoặc 18+
+                  </option>
+                  <option value="Gian lận thương mại / Khiếu nại lừa đảo đơn hàng">
+                    Gian lận thương mại / Khiếu nại lừa đảo đơn hàng
+                  </option>
+                  <option value="Vi phạm bản quyền hình ảnh, âm thanh hoặc nhãn hiệu">
+                    Vi phạm bản quyền hình ảnh, âm thanh hoặc nhãn hiệu
+                  </option>
+                  <option value="Khác (Ghi rõ lý do kiểm duyệt bên dưới)">
+                    Khác (Ghi rõ lý do kiểm duyệt bên dưới)
+                  </option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-800">
+                  Ghi chú biên bản kiểm duyệt (Tùy chọn)
+                </label>
+                <textarea
+                  rows={3}
+                  value={killNote}
+                  onChange={(e) => setKillNote(e.target.value)}
+                  disabled={isTerminating}
+                  placeholder="Ghi chú chi tiết hành vi vi phạm hoặc bằng chứng (được lưu vào nhật ký sàn)..."
+                  className="w-full text-xs border border-slate-300 rounded-lg p-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsKillModalOpen(false)}
+                disabled={isTerminating}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                onClick={handleEmergencyStop}
+                disabled={isTerminating}
+                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition active:scale-95 shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {isTerminating ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Đang ngắt luồng...</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    <span>Xác nhận Dừng &amp; Khóa</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

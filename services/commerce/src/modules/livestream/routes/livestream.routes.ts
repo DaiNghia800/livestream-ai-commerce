@@ -3,6 +3,11 @@ import { LivestreamController } from "../controllers/livestream.controller.js";
 import { LivestreamProductController } from "../controllers/livestream-product.controller.js";
 import { LivestreamCommentController } from "../controllers/livestream-comment.controller.js";
 import { requireMerchantHeader } from "../../../shared/middleware/merchant.middleware.js";
+import { optionalAuthenticate } from "../../../shared/auth/auth.middleware.js";
+import {
+  IAuthRepository,
+  PostgresAuthRepository,
+} from "../../login/repositories/auth.repository.js";
 import {
   ILivestreamRepository,
   PostgresLivestreamRepository,
@@ -47,10 +52,13 @@ export function createLivestreamRouter(
   customIvsChatService?: IIvsChatService,
   customCommentRepository?: ILivestreamCommentRepository,
   customSqsService?: ISqsService,
-  customRedisService?: IRedisService
+  customRedisService?: IRedisService,
+  customAuthRepository?: IAuthRepository
 ): Router {
   const router = Router();
   const repo = customRepository || new PostgresLivestreamRepository();
+  const authRepo = customAuthRepository || new PostgresAuthRepository();
+  const optAuth = optionalAuthenticate(authRepo);
   const productRepo =
     customProductRepository || new PostgresLivestreamProductRepository();
   const commentRepo =
@@ -101,8 +109,8 @@ export function createLivestreamRouter(
       res.status(500).json({ error: "InternalServerError" });
     }
   });
-  router.post("/", requireMerchantHeader, controller.create);
-  router.get("/", requireMerchantHeader, controller.list);
+  router.post("/", optAuth, requireMerchantHeader, controller.create);
+  router.get("/", optAuth, requireMerchantHeader, controller.list);
   router.get("/:id", controller.getById);
   router.get("/:id/report", controller.getReport);
   router.patch("/:id", requireMerchantHeader, controller.update);
