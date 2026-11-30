@@ -358,7 +358,7 @@ input[type="radio"] {
   box-sizing: border-box !important;
   min-height: 2.5rem !important;
   height: 2.5rem !important;
-  padding: 0.45rem 0.875rem !important;
+  padding: 0.45rem 0.875rem;
   font-size: 0.8125rem !important;
   border-radius: 0.625rem !important;
   border: 1.5px solid #d1d5db !important;
@@ -367,6 +367,20 @@ input[type="radio"] {
   outline: none !important;
   box-shadow: none !important;
   transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.dialog-input.has-left-icon,
+.dialog-input.pl-icon,
+.dialog-input.pl-9,
+.dialog-input.pl-10 {
+  padding-left: 2.5rem !important;
+}
+
+.dialog-input.has-right-icon,
+.dialog-input.pr-icon,
+.dialog-input.pr-9,
+.dialog-input.pr-10 {
+  padding-right: 2.5rem !important;
 }
 
 .dialog-input:focus {
@@ -421,6 +435,31 @@ input.studio-chat-input::placeholder {
 input.studio-chat-input:focus {
   outline: none !important;
   box-shadow: none !important;
+}
+
+/* Live video player overlay chat input — overrides global white input background and dimensions */
+input.live-player-chat-input {
+  min-height: unset !important;
+  height: 1.75rem !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 9999px !important;
+  padding: 0 0.5rem !important;
+  color: #ffffff !important;
+  width: 100% !important;
+}
+
+input.live-player-chat-input::placeholder {
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+
+input.live-player-chat-input:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 .field-error {
@@ -2019,17 +2058,17 @@ dialog::backdrop {
   }
 }
 
-/* ── Modern Sleek Custom Scrollbars ── */
+/* ── Modern Sleek Custom Scrollbars (Siêu mỏng và mờ) ── */
 .studio-scrollbar,
 .custom-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
 }
 
 .studio-scrollbar::-webkit-scrollbar,
 .custom-scrollbar::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
 }
 
 .studio-scrollbar::-webkit-scrollbar-track,
@@ -2039,19 +2078,30 @@ dialog::backdrop {
 
 .studio-scrollbar::-webkit-scrollbar-thumb,
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.2);
   border-radius: 9999px;
   transition: background-color 0.2s ease;
 }
 
 .studio-scrollbar:hover::-webkit-scrollbar-thumb,
 .custom-scrollbar:hover::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.5);
+  background: rgba(148, 163, 184, 0.4);
 }
 
 .studio-scrollbar::-webkit-scrollbar-thumb:hover,
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.7);
+  background: rgba(148, 163, 184, 0.6);
+}
+
+/* Ẩn hoàn toàn thanh cuộn nhưng vẫn cho phép cuộn nội dung */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Tự động ẩn thanh cuộn khi không rê chuột (Auto-hide scrollbar) */

@@ -23,11 +23,52 @@ import {
   X,
   Send,
   FlipHorizontal,
+  Sparkles,
+  Clock,
+  RotateCcw,
+  GripHorizontal,
 } from "lucide-react";
 import { formatMoney } from "@/lib/format";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
+import { LiveOrderTicker } from "./live-order-ticker";
 import type { CustomerLiveProductItem } from "./customer-live-products";
 import type { StudioChatMessage } from "../../types/studio";
+import type { CustomerAuthUser } from "../../types/customer-auth";
+import { isCommentSentInThisTab } from "../../api/livestream-comments";
+
+function removeDiacritics(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D");
+}
+
+export interface AiClarificationNotice {
+  id: string;
+  message: string;
+  reviewReason?: string;
+  displayCode?: string;
+  isInvalidCode?: boolean;
+}
+
+export interface AiHoldOrderData {
+  orderId?: string;
+  orderCode?: string;
+  confirmToken?: string;
+  productCode: string;
+  productName: string;
+  variantName?: string;
+  color?: string;
+  size?: string;
+  quantity: number;
+  price: number;
+  totalAmount?: number;
+  holdExpiresAt?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+}
 
 interface CustomerLivePlayerProps {
   title?: string;
@@ -52,6 +93,14 @@ interface CustomerLivePlayerProps {
   onSendMessage?: (content: string) => Promise<void> | void;
   availableCodes?: string[];
   defaultMirrored?: boolean;
+  currentUser?: CustomerAuthUser | null;
+  onRequestLogin?: () => void;
+  onFullscreenChange?: (isFullscreen: boolean) => void;
+  aiHoldOrder?: AiHoldOrderData | null;
+  aiCountdownSeconds?: number;
+  onCloseAiHoldOrder?: () => void;
+  onOpenCheckoutFromHold?: () => void;
+  onOpenCartFromHold?: () => void;
 }
 
 interface FloatingHeartItem {
@@ -117,7 +166,7 @@ export function CustomerLivePlayer({
   onSendLike,
   hostName = "ChicStyle Official Live",
   hostSubtitle = "Bộ sưu tập Linen Mùa Hè 2025 • Mở bán độc quyền",
-  hostAvatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200&auto=format&fit=crop",
+  hostAvatarUrl,
   initialLikes = 14200,
   pinnedProduct,
   onBuyPinnedProduct,
@@ -130,16 +179,28 @@ export function CustomerLivePlayer({
   onSendMessage,
   availableCodes = [],
   defaultMirrored = false,
+  currentUser = null,
+  onRequestLogin,
+  onFullscreenChange,
+  aiHoldOrder,
+  aiCountdownSeconds,
+  onCloseAiHoldOrder,
+  onOpenCheckoutFromHold,
+  onOpenCartFromHold,
 }: CustomerLivePlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const fsChatScrollRef = useRef<HTMLDivElement>(null);
+  const isFsNearBottomRef = useRef(true);
 
   // In-video Live Cart & Chat Overlay State
   const [showCartDrawer, setShowCartDrawer] = useState(false);
   const [isChatVisible, setIsChatVisible] = useState(true);
   const [fsChatInput, setFsChatInput] = useState("");
   const [fsOrderToast, setFsOrderToast] = useState<string | null>(null);
+  const [aiClarificationNotice, setAiClarificationNotice] = useState<AiClarificationNotice | null>(null);
+  const lastSentFsCommentRef = useRef<{ text: string; time: number } | null>(null);
+  const shownClarificationCommentIdsRef = useRef<Set<string>>(new Set());
 
   // Playback state & active URL
   const activeUrl = playbackUrl || null;
@@ -149,6 +210,10 @@ export function CustomerLivePlayer({
 
   const [isMuted, setIsMuted] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    onFullscreenChange?.(isFullscreen);
+  }, [isFullscreen, onFullscreenChange]);
   const [likes, setLikes] = useState(initialLikes);
   const displayLikes = typeof likesCount === "number" ? likesCount : likes;
   const [hasLiked, setHasLiked] = useState(false);
@@ -157,6 +222,14 @@ export function CustomerLivePlayer({
   const [isHoveringVideo, setIsHoveringVideo] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [isCardMinimized, setIsCardMinimized] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      queueMicrotask(() => {
+        setIsCardMinimized(true);
+      });
+    }
+  }, []);
 
   // Horizontal Mirror / Flip state (Sửa lỗi camera/chữ trên áo bị lật ngược)
   const [isMirrored, setIsMirrored] = useState(defaultMirrored);
@@ -190,26 +263,259 @@ export function CustomerLivePlayer({
 
   const [retryTrigger, setRetryTrigger] = useState(0);
 
-  // Auto-scroll fullscreen chat to bottom when messages update
+  // Handle user scrolling in fullscreen floating chat: track if user scrolled up
+  const handleFsChatScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const target = e.currentTarget;
+    const isNearBottom = target.scrollHeight - target.scrollTop - target.clientHeight < 80;
+    isFsNearBottomRef.current = isNearBottom;
+  }, []);
+
+  // Draggable state for Fullscreen AI Hold Order Banner
+  const [holdCardOffset, setHoldCardOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isDraggingHoldRef = useRef(false);
+  const dragStartRef = useRef<{ clientX: number; clientY: number; startOffsetX: number; startOffsetY: number }>({
+    clientX: 0,
+    clientY: 0,
+    startOffsetX: 0,
+    startOffsetY: 0,
+  });
+  const holdCardElRef = useRef<HTMLDivElement>(null);
+
+  // Reset offset when hold order changes or when exiting fullscreen
   useEffect(() => {
-    if (fsChatScrollRef.current) {
+    if (!aiHoldOrder || !isFullscreen) {
+      queueMicrotask(() => {
+        setHoldCardOffset({ x: 0, y: 0 });
+      });
+    }
+  }, [aiHoldOrder, isFullscreen]);
+
+  const handleHoldCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) {
+      return;
+    }
+    isDraggingHoldRef.current = true;
+    dragStartRef.current = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      startOffsetX: holdCardOffset.x,
+      startOffsetY: holdCardOffset.y,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleHoldCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingHoldRef.current) return;
+    const dx = e.clientX - dragStartRef.current.clientX;
+    const dy = e.clientY - dragStartRef.current.clientY;
+
+    let nextX = dragStartRef.current.startOffsetX + dx;
+    let nextY = dragStartRef.current.startOffsetY + dy;
+
+    if (containerRef.current && holdCardElRef.current) {
+      const containerRect = containerRef.current.getBoundingClientRect();
+      const cardRect = holdCardElRef.current.getBoundingClientRect();
+
+      const curLeft = cardRect.left - holdCardOffset.x;
+      const curTop = cardRect.top - holdCardOffset.y;
+
+      const minX = containerRect.left + 8 - curLeft;
+      const maxX = containerRect.right - 8 - (curLeft + cardRect.width);
+      const minY = containerRect.top + 8 - curTop;
+      const maxY = containerRect.bottom - 60 - (curTop + cardRect.height);
+
+      nextX = Math.max(minX, Math.min(maxX, nextX));
+      nextY = Math.max(minY, Math.min(maxY, nextY));
+    }
+
+    setHoldCardOffset({ x: nextX, y: nextY });
+  };
+
+  const handleHoldCardPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isDraggingHoldRef.current) {
+      isDraggingHoldRef.current = false;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  // Auto-scroll fullscreen chat to bottom when messages update ONLY if user is near bottom
+  useEffect(() => {
+    if (fsChatScrollRef.current && isFsNearBottomRef.current) {
       fsChatScrollRef.current.scrollTop = fsChatScrollRef.current.scrollHeight;
     }
   }, [chatMessages.length, isFullscreen]);
 
+  // Lắng nghe sự kiện AI yêu cầu làm rõ đơn hàng (thiếu màu/size, sai mã sản phẩm, sai cú pháp) trong Fullscreen
+  useEffect(() => {
+    const handleNeedsClarification = (e: Event) => {
+      const customEvt = e as CustomEvent<Record<string, string>>;
+      const attr = customEvt.detail;
+      if (!attr) return;
+
+      const customerNameClean = (attr.customerName || "").trim().toLowerCase();
+      const currentUserNameClean = (currentUser?.full_name || "").trim().toLowerCase();
+      const customerNorm = removeDiacritics(customerNameClean);
+      const userNorm = removeDiacritics(currentUserNameClean);
+
+      const eventTargetId = attr.rawCustomerId || attr.userId;
+      const eventCustomerId = attr.customerId;
+      const currentUserId = currentUser?.id ? String(currentUser.id) : undefined;
+      const isMySentComment = isCommentSentInThisTab(attr.commentId);
+
+      let isCurrentCustomer = false;
+
+      // 1. So khớp theo User ID tài khoản đăng nhập
+      if (currentUserId) {
+        if (eventTargetId && eventTargetId !== "guest-buyer" && String(eventTargetId) === currentUserId) {
+          isCurrentCustomer = true;
+        } else if (eventCustomerId && eventCustomerId !== "guest-buyer" && String(eventCustomerId) === currentUserId) {
+          isCurrentCustomer = true;
+        } else if (isMySentComment) {
+          isCurrentCustomer = true;
+        }
+      }
+
+      // 2. So khớp theo tên hiển thị
+      if (!isCurrentCustomer && Boolean(customerNameClean) && !["khách", "bạn", "khách chốt đơn", "khách hàng"].includes(customerNameClean)) {
+        if (
+          customerNameClean === currentUserNameClean ||
+          (Boolean(customerNorm && userNorm) && (customerNorm === userNorm || customerNorm.includes(userNorm) || userNorm.includes(customerNorm)))
+        ) {
+          isCurrentCustomer = true;
+        }
+      }
+
+      // 3. Fallback: Nếu tab này vừa gửi bình luận trong vòng 15 giây gần nhất
+      if (!isCurrentCustomer && lastSentFsCommentRef.current && Date.now() - lastSentFsCommentRef.current.time < 15000) {
+        if (!eventTargetId || eventTargetId === "guest-buyer" || (currentUserId && String(eventTargetId) === currentUserId)) {
+          isCurrentCustomer = true;
+        }
+      }
+
+      if (isCurrentCustomer) {
+        // Chống lặp thông báo: Nếu commentId này đã từng được hiển thị thông báo rồi, bỏ qua
+        if (attr.commentId) {
+          if (shownClarificationCommentIdsRef.current.has(attr.commentId)) {
+            return;
+          }
+          shownClarificationCommentIdsRef.current.add(attr.commentId);
+        }
+
+        const noticeId = `notice-fs-${Date.now()}`;
+        setFsOrderToast(null); // Tắt toast thông thường để ưu tiên hiển thị hướng dẫn AI
+        setAiClarificationNotice({
+          id: noticeId,
+          message: attr.message || "Vui lòng bình luận thêm thông tin để shop chốt đơn nhé!",
+          reviewReason: attr.reviewReason,
+          displayCode: attr.displayCode,
+          isInvalidCode: attr.isInvalidCode === "true" || attr.isInvalidProduct === "true",
+        });
+
+        // Tự động tắt thông báo sau 10 giây
+        setTimeout(() => {
+          setAiClarificationNotice((cur) => (cur?.id === noticeId ? null : cur));
+        }, 10000);
+      }
+    };
+
+    window.addEventListener("liveorder:order_needs_clarification", handleNeedsClarification);
+    return () => {
+      window.removeEventListener("liveorder:order_needs_clarification", handleNeedsClarification);
+    };
+  }, [currentUser]);
+
+  // Xử lý khi bấm nút "Chốt" nhanh trên thẻ ghim hoặc trong giỏ hàng Fullscreen (Gửi thẳng bình luận lên livestream)
+  const handleQuickBuySyntax = async (syntax: string) => {
+    if (!currentUser) {
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      onRequestLogin?.();
+      setFsOrderToast("Vui lòng đăng nhập Google để bình luận và chốt đơn!");
+      setTimeout(() => setFsOrderToast(null), 3500);
+      return;
+    }
+
+    lastSentFsCommentRef.current = { text: syntax, time: Date.now() };
+
+    try {
+      // 1. Gửi bình luận chốt đơn trực tiếp lên livestream chat
+      await onSendMessage?.(syntax);
+      setFsChatInput("");
+
+      // 2. Cuộn chat xuống dưới
+      isFsNearBottomRef.current = true;
+      if (fsChatScrollRef.current) {
+        fsChatScrollRef.current.scrollTop = fsChatScrollRef.current.scrollHeight;
+      }
+
+      // 3. Đồng bộ vào chatInput ngoài (nếu có)
+      onBuyPinnedProduct?.(syntax);
+    } catch {
+      // Ignore send errors
+    }
+  };
+
+  // Thoát Fullscreen HTML5 trước khi mở modal đặt hàng để modal không bị che khuất
+  const handleQuickOrderFs = (product: CustomerLiveProductItem) => {
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    onQuickOrder?.(product);
+  };
+
+  // Thoát Fullscreen HTML5 trước khi mở modal chi tiết sản phẩm
+  const handleViewDetailsFs = (product: CustomerLiveProductItem) => {
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    onViewPinnedProductDetails?.(product);
+  };
+
+  // Thêm vào giỏ hàng và hiện toast thông báo trong Fullscreen
+  const handleAddToCartFs = (product: CustomerLiveProductItem) => {
+    onAddToCart?.(product);
+    setFsOrderToast(`Đã thêm "${product.name}" vào giỏ hàng!`);
+    setTimeout(() => setFsOrderToast(null), 3000);
+  };
+
   // Handle Fullscreen Chat submit
   const handleSendFsChat = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!currentUser) {
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => { });
+      }
+      onRequestLogin?.();
+      setFsOrderToast("Vui lòng đăng nhập Google để bình luận và chốt đơn!");
+      setTimeout(() => setFsOrderToast(null), 3500);
+      return;
+    }
     const text = fsChatInput.trim();
     if (!text) return;
+    lastSentFsCommentRef.current = { text, time: Date.now() };
+
     try {
       await onSendMessage?.(text);
+      isFsNearBottomRef.current = true;
+      if (fsChatScrollRef.current) {
+        fsChatScrollRef.current.scrollTop = fsChatScrollRef.current.scrollHeight;
+      }
       const upper = text.toUpperCase();
+      const lower = text.toLowerCase();
+      const hasOrderKeyword = /\b(chốt|chot|lấy|lay|mua|order|nhận|nhan)\b/i.test(lower);
       const matched = availableCodes.find((c) => upper.includes(c.toUpperCase()));
-      if (matched) {
+
+      if (hasOrderKeyword && matched) {
         onBuyPinnedProduct?.(matched);
-        setFsOrderToast(`Đã ghi nhận cú pháp chốt ${matched}! Đang giữ chỗ đơn hàng...`);
-        setTimeout(() => setFsOrderToast(null), 3500);
       }
       setFsChatInput("");
     } catch {
@@ -355,7 +661,7 @@ export function CustomerLivePlayer({
           if (!isCancelled) setStreamState("standby");
         };
         video.addEventListener("error", onError);
-        video.play().catch(() => {});
+        video.play().catch(() => { });
         return;
       }
 
@@ -385,7 +691,7 @@ export function CustomerLivePlayer({
 
           hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
             if (!isCancelled) setStreamState("playing");
-            video.play().catch(() => {});
+            video.play().catch(() => { });
           });
 
           hlsInstance.on(Hls.Events.LEVEL_LOADED, () => {
@@ -422,12 +728,12 @@ export function CustomerLivePlayer({
       if (ivsPlayerInstance) {
         try {
           ivsPlayerInstance.delete();
-        } catch {}
+        } catch { }
       }
       if (hlsInstance) {
         try {
           hlsInstance.destroy();
-        } catch {}
+        } catch { }
       }
     };
   }, [activeUrl, retryTrigger]);
@@ -450,28 +756,38 @@ export function CustomerLivePlayer({
 
   // Toggle Fullscreen
   const toggleFullscreen = async () => {
-    if (!containerRef.current) return;
-
-    if (!document.fullscreenElement) {
-      try {
-        await containerRef.current.requestFullscreen();
-        setIsFullscreen(true);
-      } catch {
-        // Fullscreen not supported or blocked
+    if (!isFullscreen) {
+      setIsFullscreen(true);
+      if (typeof document !== "undefined" && !document.fullscreenElement && containerRef.current?.requestFullscreen) {
+        try {
+          await containerRef.current.requestFullscreen();
+        } catch {
+          // Fallback in-app fullscreen is active via isFullscreen state
+        }
       }
     } else {
-      await document.exitFullscreen();
       setIsFullscreen(false);
+      if (typeof document !== "undefined" && document.fullscreenElement && document.exitFullscreen) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // Ignore
+        }
+      }
     }
   };
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
     };
     document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", handleFullscreenChange);
     };
   }, []);
 
@@ -500,17 +816,21 @@ export function CustomerLivePlayer({
   };
 
   return (
-    <div className="p-4 lg:p-5 flex-none">
+    <div className="p-0 sm:p-4 lg:p-5 flex-none">
       {/* Video Canvas Container */}
       <div
         ref={containerRef}
         onMouseEnter={() => setIsHoveringVideo(true)}
         onMouseLeave={() => setIsHoveringVideo(false)}
         className={[
-          "relative w-full rounded-xl overflow-hidden shadow-md flex items-center justify-center group select-none transition-all duration-300",
-          isEffectiveVertical
-            ? "aspect-[9/16] max-h-[72vh] max-w-[420px] mx-auto bg-slate-950 ring-1 ring-white/10"
-            : "aspect-video bg-inverse-surface",
+          isFullscreen
+            ? "fixed inset-0 z-50 w-full h-full h-[100dvh] bg-black rounded-none flex items-center justify-center select-none"
+            : [
+                "relative w-full overflow-hidden shadow-md flex items-center justify-center group select-none transition-all duration-300 rounded-none sm:rounded-xl",
+                isEffectiveVertical
+                  ? "aspect-[9/16] max-h-[80vh] max-w-[440px] mx-auto bg-slate-950 ring-1 ring-white/10"
+                  : "aspect-video bg-inverse-surface",
+              ].join(" "),
         ].join(" ")}
       >
         {activeUrl ? (
@@ -592,26 +912,27 @@ export function CustomerLivePlayer({
         )}
 
         {/* Top Overlay: Live Status, Viewers, Quality & Controls */}
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-10">
+        <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-between pointer-events-none z-10 gap-1.5">
           {/* Top Left: Badges */}
-          <div className="flex items-center gap-2 pointer-events-auto">
+          <div className="flex items-center gap-1 sm:gap-2 pointer-events-auto min-w-0">
             {/* Radiant LIVE or ENDED Badge */}
             {sessionStatus === "ended" ? (
-              <div className="flex items-center gap-1.5 bg-slate-800/90 text-white px-2.5 py-1 rounded-md shadow-sm text-xs font-bold tracking-wider uppercase border border-white/15">
-                <span className="w-2 h-2 rounded-full bg-slate-400" />
-                <span>ĐÃ KẾT THÚC</span>
+              <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-800/90 text-white px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md shadow-sm text-[10px] sm:text-xs font-bold tracking-wider uppercase border border-white/15 shrink-0">
+                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-slate-400" />
+                <span>HẾT LIVE</span>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 bg-rose-600 text-white px-2.5 py-1 rounded-md shadow-sm text-xs font-bold tracking-wider uppercase">
-                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                <span>TRỰC TIẾP</span>
+              <div className="flex items-center gap-1 sm:gap-1.5 bg-rose-600 text-white px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md shadow-sm text-[10px] sm:text-xs font-bold tracking-wider uppercase shrink-0">
+                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-white animate-pulse" />
+                <span className="hidden xs:inline">TRỰC TIẾP</span>
+                <span className="xs:hidden">LIVE</span>
               </div>
             )}
 
             {/* Realtime Viewers Counter (Animated TikTok-style) */}
-            <div className="flex items-center gap-1.5 bg-black/60 backdrop-blur-md text-white px-2.5 py-1 rounded-md text-xs font-medium">
+            <div className="flex items-center gap-1 sm:gap-1.5 bg-black/60 backdrop-blur-md text-white px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-medium shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              <Eye className="w-3.5 h-3.5 text-rose-400" />
+              <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400" />
               <AnimatedCounter
                 value={viewerCount}
                 className="font-bold tracking-normal tabular-nums"
@@ -620,19 +941,58 @@ export function CustomerLivePlayer({
                 người xem
               </span>
             </div>
+
+            {/* TikTok-style Host Pill (Avatar + Shop Name + Follow) */}
+            <div className="flex items-center gap-1 sm:gap-2 bg-black/50 backdrop-blur-md text-white p-0.5 pr-1.5 sm:p-1 sm:pr-3 rounded-full border border-white/15 shadow-md pointer-events-auto min-w-0 shrink">
+              <div className="w-5 h-5 sm:w-7 sm:h-7 rounded-full overflow-hidden bg-gradient-to-tr from-amber-400 to-rose-500 text-slate-950 flex items-center justify-center text-[9px] sm:text-xs font-black ring-1 ring-white/60 flex-none shadow-xs">
+                {hostAvatarUrl && !avatarError ? (
+                  <img
+                    src={hostAvatarUrl}
+                    alt={hostName}
+                    onError={() => setAvatarError(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span>
+                    {hostName
+                      .trim()
+                      .split(/\s+/)
+                      .map((w) => w[0])
+                      .slice(0, 2)
+                      .join("")
+                      .toUpperCase() || "S"}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-col min-w-0 pr-0.5">
+                <span className="text-[10px] sm:text-xs font-bold leading-tight truncate max-w-[60px] xs:max-w-[85px] sm:max-w-[140px]">
+                  {hostName}
+                </span>
+                <span className="text-[9px] sm:text-[10px] text-white/70 leading-none truncate max-w-[140px] hidden sm:inline-block">
+                  {hostSubtitle}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFollowed(!isFollowed)}
+                className={`hidden xs:inline-flex text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full transition-all shrink-0 cursor-pointer ${isFollowed ? "bg-white/25 text-white" : "bg-rose-600 hover:bg-rose-500 text-white"
+                  }`}
+              >
+                {isFollowed ? "Đã theo dõi" : "+ Theo dõi"}
+              </button>
+            </div>
           </div>
 
           {/* Top Right: Player Controls */}
-          <div className="flex items-center gap-1.5 pointer-events-auto">
+          <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto shrink-0">
             {/* Toggle In-Video Live Chat (Only visible in fullscreen mode) */}
             {isFullscreen && (
               <button
                 onClick={() => setIsChatVisible((v) => !v)}
-                className={`p-1.5 backdrop-blur-md rounded-md transition-colors shadow-xs ${
-                  isChatVisible
-                    ? "bg-black/50 text-amber-300 hover:bg-black/75"
-                    : "bg-black/75 text-white/50 hover:text-white"
-                }`}
+                className={`p-1.5 backdrop-blur-md rounded-md transition-colors shadow-xs ${isChatVisible
+                  ? "bg-black/50 text-amber-300 hover:bg-black/75"
+                  : "bg-black/75 text-white/50 hover:text-white"
+                  }`}
                 title={isChatVisible ? "Ẩn bình luận trực tiếp" : "Hiện bình luận trực tiếp"}
                 type="button"
               >
@@ -644,14 +1004,14 @@ export function CustomerLivePlayer({
               </button>
             )}
 
-            {/* Aspect Ratio Switcher */}
+            {/* Aspect Ratio Switcher: Hidden on mobile (<sm) to prevent top bar crowding */}
             <button
               onClick={() => {
                 setAspectRatioMode((prev) =>
                   prev === "auto" ? "16:9" : prev === "16:9" ? "9:16" : "auto"
                 );
               }}
-              className="px-2 py-0.5 bg-black/50 hover:bg-black/75 backdrop-blur-md text-white rounded text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
+              className="hidden sm:flex px-2 py-0.5 bg-black/50 hover:bg-black/75 backdrop-blur-md text-white rounded text-[11px] font-mono font-bold items-center gap-1 cursor-pointer transition-colors shadow-xs"
               title={`Tỉ lệ khung hình: ${aspectRatioMode === "auto" ? "Tự động" : aspectRatioMode}. Nhấn để chuyển đổi giữa 16:9 và 9:16.`}
               type="button"
             >
@@ -664,14 +1024,13 @@ export function CustomerLivePlayer({
               </span>
             </button>
 
-            {/* Mirror / Flip Horizontal Toggle Button */}
+            {/* Mirror / Flip Horizontal Toggle Button: Hidden on mobile (<sm) */}
             <button
               onClick={toggleMirror}
-              className={`px-2 py-0.5 backdrop-blur-md rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-colors shadow-xs ${
-                isMirrored
-                  ? "bg-amber-400 text-slate-950 hover:bg-amber-300 font-bold"
-                  : "bg-black/50 hover:bg-black/75 text-white"
-              }`}
+              className={`hidden sm:flex px-2 py-0.5 backdrop-blur-md rounded text-[11px] font-medium items-center gap-1 cursor-pointer transition-colors shadow-xs ${isMirrored
+                ? "bg-amber-400 text-slate-950 hover:bg-amber-300 font-bold"
+                : "bg-black/50 hover:bg-black/75 text-white"
+                }`}
               title={
                 isMirrored
                   ? "Đang bật lật gương ngang. Nhấn để trở về góc quay gốc."
@@ -688,78 +1047,81 @@ export function CustomerLivePlayer({
             </span>
             <button
               onClick={toggleMute}
-              className="p-1.5 bg-black/50 hover:bg-black/75 backdrop-blur-md text-white rounded-md transition-colors shadow-xs"
+              className="p-1 sm:p-1.5 bg-black/50 hover:bg-black/75 backdrop-blur-md text-white rounded-md transition-colors shadow-xs"
               title={isMuted ? "Bật âm thanh" : "Tắt âm thanh"}
               type="button"
             >
               {isMuted ? (
-                <VolumeX className="w-4 h-4 text-rose-300" />
+                <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-300" />
               ) : (
-                <Volume2 className="w-4 h-4" />
+                <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               )}
             </button>
             <button
               onClick={toggleFullscreen}
-              className="p-1.5 bg-black/50 hover:bg-black/75 backdrop-blur-md text-white rounded-md transition-colors shadow-xs"
+              className="p-1 sm:p-1.5 bg-black/50 hover:bg-black/75 backdrop-blur-md text-white rounded-md transition-colors shadow-xs"
               title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
               type="button"
             >
               {isFullscreen ? (
-                <Minimize className="w-4 h-4" />
+                <Minimize className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               ) : (
-                <Maximize className="w-4 h-4" />
+                <Maximize className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               )}
             </button>
           </div>
         </div>
 
-        {/* Floating In-Video Pinned Product Card (Zero-Scroll Instant Purchase) */}
-        {pinnedProduct && (
-          <div className="absolute left-3 bottom-16 sm:bottom-20 z-20 pointer-events-auto">
+        {/* Floating In-Video Realtime Order Ticker (Only in Fullscreen) */}
+        {isFullscreen && <LiveOrderTicker />}
+
+        {/* Floating In-Video Pinned Product Card (Nằm ở phía trên đầu khung chat Fullscreen) */}
+        {isFullscreen && pinnedProduct && (
+          <div className="absolute left-2.5 sm:left-4 bottom-[138px] xs:bottom-[150px] sm:bottom-16 z-25 pointer-events-auto transition-all animate-in fade-in duration-200">
             {isCardMinimized ? (
               <button
                 type="button"
                 onClick={() => setIsCardMinimized(false)}
-                className="group bg-slate-950/85 hover:bg-slate-900/95 backdrop-blur-md border border-white/25 text-white rounded-full px-3 py-1.5 flex items-center gap-2 shadow-2xl transition-all active:scale-95 animate-in fade-in zoom-in-95 duration-200"
+                className="group bg-slate-950/90 hover:bg-slate-900/95 backdrop-blur-md border border-white/25 text-white rounded-full px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center gap-1.5 sm:gap-2 shadow-2xl transition-all active:scale-95 animate-in fade-in zoom-in-95 duration-200 text-[10px] sm:text-xs max-w-[155px] xs:max-w-[170px] sm:max-w-none cursor-pointer"
                 title="Mở rộng sản phẩm đang ghim"
                 aria-label="Mở rộng sản phẩm đang ghim"
               >
-                <span className="relative flex h-2 w-2">
+                <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 sm:h-2 sm:w-2 bg-rose-500" />
                 </span>
-                <ShoppingBag className="w-3.5 h-3.5 text-amber-300" />
-                <span className="text-xs font-mono font-bold text-amber-300">
-                  {products.findIndex((p) => p.id === pinnedProduct.id) >= 0 ? products.findIndex((p) => p.id === pinnedProduct.id) + 1 : 1}
+                <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300 shrink-0" />
+                <span className="text-[10px] sm:text-xs font-mono font-bold text-amber-300 shrink-0">
+                  Mã {products.findIndex((p) => p.id === pinnedProduct.id) >= 0 ? products.findIndex((p) => p.id === pinnedProduct.id) + 1 : 1}
                 </span>
-                <span className="text-xs font-bold text-white">
+                <span className="text-[10px] sm:text-xs font-bold text-white truncate max-w-[55px] xs:max-w-[70px] sm:max-w-none">
                   {formatMoney(pinnedProduct.price)}
                 </span>
-                <ChevronUp className="w-3.5 h-3.5 text-white/70 group-hover:text-white" />
+                <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white/70 group-hover:text-white shrink-0" />
               </button>
             ) : (
-              <div className="bg-slate-950/85 hover:bg-slate-900/95 backdrop-blur-md border border-white/25 text-white rounded-xl p-2.5 shadow-2xl transition-all w-[295px] sm:w-[325px] animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <div className="bg-slate-950/95 hover:bg-slate-900/95 backdrop-blur-md border border-white/25 text-white rounded-xl p-2 sm:p-2.5 shadow-2xl transition-all w-[275px] xs:w-[295px] sm:w-[330px] overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-200">
                 {/* Header row inside floating card */}
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <div className="flex items-center gap-1.5">
-                    <span className="bg-rose-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-sm flex items-center gap-1 uppercase tracking-wider shadow-2xs">
+                    <span className="bg-rose-600 text-white text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.5 rounded-xs flex items-center gap-1 uppercase tracking-wider shadow-2xs">
                       <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                       <span>Đang ghim</span>
                     </span>
-                    <span className="bg-white/15 text-white text-[10px] font-mono font-bold px-1.5 py-0.5 rounded">
+                    <span className="bg-white/15 text-white text-[9px] sm:text-[10px] font-mono font-bold px-1.5 py-0.5 rounded">
                       {pinnedProduct.displayIndex || (pinnedProduct.displayCode ? pinnedProduct.displayCode.replace(/^mã\s*/i, "") : "1")}
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
                     {pinnedProduct.stock <= 10 && (
-                      <span className="text-[10px] font-bold text-rose-300">
+                      <span className="text-[9px] sm:text-[10px] font-bold text-rose-300">
                         🔥 Còn {pinnedProduct.stock}
                       </span>
                     )}
                     <button
                       type="button"
                       onClick={() => setIsCardMinimized(true)}
-                      className="text-white/60 hover:text-white p-0.5 rounded transition-colors"
+                      className="text-white/60 hover:text-white p-1 rounded hover:bg-white/10 transition-colors cursor-pointer"
                       title="Thu nhỏ thẻ sản phẩm"
                       aria-label="Thu nhỏ thẻ sản phẩm"
                     >
@@ -769,9 +1131,9 @@ export function CustomerLivePlayer({
                 </div>
 
                 {/* Card Body */}
-                <div className="flex gap-2.5 items-center">
+                <div className="flex gap-2 sm:gap-2.5 items-center">
                   <div
-                    onClick={() => onViewPinnedProductDetails?.(pinnedProduct)}
+                    onClick={() => handleViewDetailsFs(pinnedProduct)}
                     className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden bg-white/10 flex-none border border-white/20 cursor-pointer hover:opacity-90 transition-opacity"
                     title="Bấm xem chi tiết sản phẩm"
                   >
@@ -783,11 +1145,11 @@ export function CustomerLivePlayer({
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
-                        <ShoppingBag className="w-5 h-5 text-white/50" />
+                        <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 text-white/50" />
                       </div>
                     )}
                     {pinnedProduct.discountPercent && (
-                      <span className="absolute bottom-0 inset-x-0 bg-rose-600/95 text-white text-[9px] font-extrabold text-center py-0.2">
+                      <span className="absolute bottom-0 inset-x-0 bg-rose-600/95 text-white text-[8px] sm:text-[9px] font-extrabold text-center py-0.2">
                         -{pinnedProduct.discountPercent}%
                       </span>
                     )}
@@ -795,8 +1157,8 @@ export function CustomerLivePlayer({
 
                   <div className="flex-1 min-w-0">
                     <h4
-                      onClick={() => onViewPinnedProductDetails?.(pinnedProduct)}
-                      className="text-xs font-bold text-white truncate hover:text-amber-300 cursor-pointer transition-colors leading-tight"
+                      onClick={() => handleViewDetailsFs(pinnedProduct)}
+                      className="text-[11px] sm:text-xs font-bold text-white truncate hover:text-amber-300 cursor-pointer transition-colors leading-tight"
                       title={pinnedProduct.name}
                     >
                       {pinnedProduct.name}
@@ -808,44 +1170,44 @@ export function CustomerLivePlayer({
                       </span>
                       {pinnedProduct.originalPrice &&
                         pinnedProduct.originalPrice > pinnedProduct.price && (
-                          <span className="text-[10px] text-white/50 line-through">
+                          <span className="text-[9px] sm:text-[10px] text-white/50 line-through">
                             {formatMoney(pinnedProduct.originalPrice)}
                           </span>
                         )}
                     </div>
 
-                    <div className="mt-2 flex items-center gap-1.5 w-full">
+                    <div className="mt-1.5 flex items-center gap-1 sm:gap-1.5 w-full">
                       {onAddToCart && (
                         <button
                           type="button"
-                          onClick={() => onAddToCart(pinnedProduct)}
-                          className="p-1.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
+                          onClick={() => handleAddToCartFs(pinnedProduct)}
+                          className="p-1 sm:p-1.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
                           title={`Thêm ${pinnedProduct.name} vào giỏ hàng`}
                           aria-label={`Thêm vào giỏ ${pinnedProduct.code}`}
                         >
-                          <ShoppingCart className="w-3.5 h-3.5 text-white" />
+                          <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white" />
                         </button>
                       )}
                       <button
                         type="button"
-                        onClick={() => onQuickOrder?.(pinnedProduct)}
-                        className="flex-1 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 text-[11px] font-extrabold py-1.5 px-2 rounded-lg flex items-center justify-center shadow-md transition-all cursor-pointer whitespace-nowrap"
+                        onClick={() => handleQuickOrderFs(pinnedProduct)}
+                        className="flex-1 min-w-0 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 text-[10px] sm:text-[11px] font-extrabold py-1 px-1.5 sm:px-2 rounded-lg flex items-center justify-center shadow-md transition-all cursor-pointer truncate"
                         title={`Đặt mua ngay ${pinnedProduct.name}`}
                       >
-                        <span>Đặt mua</span>
+                        <span className="truncate">Đặt mua</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           const buyCode = pinnedProduct.displayCode || pinnedProduct.code || "Mã 1";
-                          onBuyPinnedProduct?.(`Chốt ${buyCode} x1`);
+                          handleQuickBuySyntax(`Chốt ${buyCode} x1`);
                         }}
-                        className="bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-300 text-[11px] font-bold py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                        className="shrink-0 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-300 text-[10px] sm:text-[11px] font-bold py-1 px-1.5 sm:px-2 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
                         title={`Chốt ${pinnedProduct.displayCode || pinnedProduct.code || "Mã 1"}`}
                         aria-label={`Chốt ${pinnedProduct.displayCode || pinnedProduct.code || "Mã 1"}`}
                       >
-                        <Zap className="w-3 h-3 fill-amber-300 text-amber-300" />
-                        <span>Chốt {pinnedProduct.displayCode || pinnedProduct.code || "Mã 1"}</span>
+                        <Zap className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-amber-300 text-amber-300 shrink-0" />
+                        <span className="whitespace-nowrap">Chốt {pinnedProduct.displayCode || pinnedProduct.code || "Mã 1"}</span>
                       </button>
                     </div>
                   </div>
@@ -855,62 +1217,268 @@ export function CustomerLivePlayer({
           </div>
         )}
 
-        {/* Bottom Inside Video: Slim Host Info Bar (Auto-fades on idle to avoid covering products) */}
-        <div
-          className={`absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3 lg:p-4 flex items-end justify-between transition-opacity duration-300 ${isHoveringVideo ? "opacity-100" : "opacity-90"
-            }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0 pr-2">
-            {/* #7 Host Avatar: real host picture with gradient fallback & verified badge */}
-            <div className="relative w-10 h-10 rounded-full ring-2 ring-white/90 overflow-hidden bg-gradient-to-tr from-rose-500 via-primary to-amber-400 flex-none flex items-center justify-center text-white shadow-md">
-              {hostAvatarUrl && !avatarError ? (
-                <img
-                  src={hostAvatarUrl}
-                  alt={hostName}
-                  onError={() => setAvatarError(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="font-extrabold text-xs tracking-wider">
-                  {hostName
-                    .split(" ")
-                    .map((w) => w[0])
-                    .slice(0, 2)
-                    .join("")
-                    .toUpperCase()}
-                </span>
-              )}
-              {/* Verified badge */}
-              <span
-                className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-blue-500 rounded-full ring-1 ring-white flex items-center justify-center text-[8px] text-white font-bold shadow-xs"
-                title="Shop chính hãng đã xác thực"
-              >
-                ✓
-              </span>
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-white font-semibold text-xs lg:text-sm truncate">
-                  {hostName}
-                </h2>
-                <span className="bg-primary text-white text-[10px] font-bold px-1.5 py-0.2 rounded-xs flex-none">
-                  Host
-                </span>
+        {/* AI Clarification / Guidance Banner (Mobile: ngay trên ô chat; Desktop: ở chính giữa trên đỉnh màn hình) */}
+        {isFullscreen && aiClarificationNotice && (
+          <div className="absolute bottom-12 left-2.5 right-2.5 sm:bottom-auto sm:top-14 sm:left-1/2 sm:-translate-x-1/2 sm:right-auto sm:max-w-md w-auto sm:w-full z-45 sm:z-50 bg-slate-950/95 border border-amber-400/90 text-white rounded-xl sm:rounded-2xl p-2 sm:p-2.5 shadow-2xl backdrop-blur-md flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 sm:slide-in-from-top-3 duration-200 pointer-events-auto">
+            {/* Top row: Icon + Reason / Title + Close button */}
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <div className="w-5 h-5 rounded-md bg-gradient-to-tr from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-none font-bold shadow-xs">
+                  <Sparkles className="w-3 h-3 animate-pulse" />
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0 truncate">
+                  <span className="font-extrabold text-[11px] sm:text-xs text-amber-300 truncate">
+                    Trợ lý AI hướng dẫn
+                  </span>
+                  {aiClarificationNotice.reviewReason && (
+                    <span className="text-[9px] font-bold bg-amber-400/20 text-amber-200 border border-amber-400/30 px-1.5 py-0.2 rounded truncate max-w-[140px]">
+                      {aiClarificationNotice.reviewReason}
+                    </span>
+                  )}
+                </div>
               </div>
-              <p className="text-white/80 text-[11px] truncate mt-0.5">
-                {hostSubtitle}
-              </p>
-            </div>
-          </div>
 
-          {/* #8 Floating Hearts Canvas Overlay */}
+              <button
+                type="button"
+                onClick={() => setAiClarificationNotice(null)}
+                aria-label="Đóng hướng dẫn"
+                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition-colors flex-none cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <p className="text-[10px] sm:text-[10.5px] text-slate-200 leading-snug line-clamp-2">
+              {aiClarificationNotice.message}
+            </p>
+
+            {/* Quick Suggestion Chips for Fast Click (Hàng cuộn ngang 1 dòng gọn gàng) */}
+            {availableCodes && availableCodes.length > 0 && (
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 pt-1 border-t border-white/10">
+                <span className="text-[9.5px] text-amber-200/80 font-semibold flex-none mr-0.5">
+                  Chốt nhanh:
+                </span>
+                {availableCodes.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      handleQuickBuySyntax(`Chốt ${code} x1`);
+                      setAiClarificationNotice(null);
+                    }}
+                    className="px-2 py-0.5 rounded-md bg-amber-400/15 hover:bg-amber-400 text-amber-300 hover:text-slate-950 border border-amber-400/40 text-[9.5px] sm:text-[10px] font-mono font-bold transition-all active:scale-95 cursor-pointer whitespace-nowrap flex-none"
+                  >
+                    Chốt {code}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Floating In-Video AI Hold Order Banner (Draggable in Fullscreen - Compact TikTok Style) */}
+        {isFullscreen && aiHoldOrder && (
           <div
-            className={`absolute ${
-              isFullscreen && isChatVisible && !showCartDrawer
-                ? "right-2 sm:right-[380px]"
-                : "right-4"
-            } bottom-14 pointer-events-none z-30 w-20 h-44 overflow-hidden flex flex-col items-center justify-end transition-all duration-300`}
+            ref={holdCardElRef}
+            onPointerDown={handleHoldCardPointerDown}
+            onPointerMove={handleHoldCardPointerMove}
+            onPointerUp={handleHoldCardPointerUp}
+            onPointerCancel={handleHoldCardPointerUp}
+            role="status"
+            aria-live="polite"
+            style={{
+              transform: `translate3d(${holdCardOffset.x}px, ${holdCardOffset.y}px, 0)`,
+              touchAction: "none",
+            }}
+            className={[
+              "absolute top-14 left-2.5 sm:left-4 z-45 text-white rounded-xl sm:rounded-2xl p-2 sm:p-2.5 shadow-2xl backdrop-blur-md flex flex-col gap-1.5 sm:gap-2 pointer-events-auto cursor-grab active:cursor-grabbing select-none transition-shadow w-[275px] xs:w-[295px] sm:w-[340px] max-w-[calc(100vw-20px)]",
+              (aiCountdownSeconds ?? 1) > 0
+                ? "bg-slate-950/95 border border-amber-400/50 hover:border-amber-400/80 hover:shadow-amber-500/10"
+                : "bg-slate-950/95 border border-rose-500/50 hover:border-rose-500/80 hover:shadow-rose-500/10",
+            ].join(" ")}
           >
+            {/* Subtle drag handle pill at top */}
+            <div className="flex items-center justify-center -mt-0.5 -mb-0.5 opacity-40 hover:opacity-80 transition-opacity">
+              <div className="w-8 h-1 rounded-full bg-white/40" />
+            </div>
+
+            {(aiCountdownSeconds ?? 1) > 0 ? (
+              <>
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-gradient-to-tr from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-none font-bold shadow-xs">
+                      <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 animate-pulse" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <span className="font-bold text-[11px] sm:text-xs text-white truncate max-w-[150px] xs:max-w-[170px] sm:max-w-[210px]">
+                          AI giữ kho: {aiHoldOrder.quantity}x {aiHoldOrder.productName}
+                        </span>
+                        <span className="text-[9px] font-mono font-bold text-amber-300 bg-amber-400/20 px-1 py-0.2 rounded border border-amber-400/30 shrink-0">
+                          #{aiHoldOrder.orderCode || "DRAFT"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-300 mt-0.2">
+                        {aiHoldOrder.variantName && (
+                          <span className="truncate text-amber-200 font-medium max-w-[70px] xs:max-w-[90px]">
+                            {aiHoldOrder.variantName}
+                          </span>
+                        )}
+                        <span className="text-slate-500">•</span>
+                        <span className="font-mono text-rose-400 font-extrabold flex items-center gap-0.5 shrink-0">
+                          <Clock className="w-2.5 h-2.5 text-rose-400 animate-pulse" />
+                          Giữ kho: {Math.floor((aiCountdownSeconds ?? 120) / 60)}:
+                          {String((aiCountdownSeconds ?? 120) % 60).padStart(2, "0")}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onCloseAiHoldOrder}
+                    aria-label="Đóng thông báo giữ kho"
+                    className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition-colors flex-none cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-1 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof document !== "undefined" && document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      }
+                      onOpenCartFromHold?.();
+                    }}
+                    className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white rounded-lg border border-white/15 h-7 sm:h-7.5 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <ShoppingCart className="w-3 h-3" />
+                    <span>Xem giỏ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof document !== "undefined" && document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      }
+                      onOpenCheckoutFromHold?.();
+                    }}
+                    className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-extrabold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 rounded-lg h-7 sm:h-7.5 flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer transition-all whitespace-nowrap"
+                  >
+                    <Check className="w-3 h-3 stroke-[3]" />
+                    <span>Chốt đơn ngay</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Expired state in Fullscreen */}
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center flex-none font-bold border border-rose-500/30">
+                      <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <span className="font-bold text-[11px] sm:text-xs text-rose-300 truncate max-w-[170px] sm:max-w-[210px]">
+                          Hết 2p giữ kho: {aiHoldOrder.productName}
+                        </span>
+                      </div>
+                      <p className="text-[9.5px] sm:text-[10px] text-slate-400 truncate">
+                        Tồn kho đã hoàn lại. Bạn có thể nhấn Chốt lại.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onCloseAiHoldOrder}
+                    aria-label="Đóng thông báo"
+                    className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition-colors flex-none cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-1 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof document !== "undefined" && document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      }
+                      onOpenCartFromHold?.();
+                    }}
+                    className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white rounded-lg border border-white/15 h-7 sm:h-7.5 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <ShoppingCart className="w-3 h-3" />
+                    <span>Xem giỏ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof document !== "undefined" && document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      }
+                      onOpenCheckoutFromHold?.();
+                    }}
+                    className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-extrabold bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white rounded-lg h-7 sm:h-7.5 flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer transition-all whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3 h-3 stroke-[2.5]" />
+                    <span>Chốt lại ngay</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Realtime Floating Comments Stream (Nằm sát trên thanh input chat: Trái trên mobile chuẩn TikTok, Phải trên máy tính) */}
+        {isFullscreen && isChatVisible && !showCartDrawer && (
+          <div
+            ref={fsChatScrollRef}
+            onScroll={handleFsChatScroll}
+            className="absolute left-2.5 sm:left-auto sm:right-4 bottom-13 sm:bottom-16 z-20 w-[220px] xs:w-[250px] sm:w-[300px] md:w-[350px] max-h-[110px] xs:max-h-[125px] sm:max-h-[240px] md:max-h-[300px] overflow-y-auto custom-scrollbar flex flex-col items-stretch gap-1 sm:gap-1.5 pointer-events-auto transition-all duration-200 overscroll-contain pr-1 [mask-image:linear-gradient(to_bottom,transparent_0%,black_15%,black_100%)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,black_15%,black_100%)]"
+          >
+            {chatMessages && chatMessages.length > 0 ? (
+              chatMessages.slice(-50).map((msg) => {
+                const upperContent = msg.content.toUpperCase();
+                const hasOrderCode = availableCodes.some((c) =>
+                  upperContent.includes(c.toUpperCase())
+                );
+                return (
+                  <div
+                    key={msg.id}
+                    className={`pointer-events-auto rounded-lg sm:rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 text-white shadow-md border backdrop-blur-md w-full flex items-start gap-1 sm:gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150 shrink-0 text-left ${hasOrderCode
+                      ? "bg-amber-950/85 border-amber-500/60 text-amber-100"
+                      : "bg-black/60 hover:bg-black/75 border-white/10"
+                      }`}
+                  >
+                    <span className="font-bold text-amber-300 shrink-0 text-[10px] sm:text-[11px] select-none text-left">
+                      {msg.userName || "Khách"}:
+                    </span>
+                    <span className="leading-snug text-white/95 text-[10px] sm:text-[11px] break-words flex-1 text-left">
+                      {msg.content}
+                    </span>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="pointer-events-none rounded-lg px-2.5 py-1 text-white/50 text-[10px] sm:text-[11px] italic bg-black/40 backdrop-blur-md border border-white/10 text-left">
+                Chưa có bình luận nào
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Floating Hearts Canvas Overlay (Only visible in Fullscreen) */}
+        {isFullscreen && (
+          <div className="absolute right-1 sm:right-3 bottom-14 pointer-events-none z-30 w-12 sm:w-16 h-36 sm:h-48 overflow-hidden flex flex-col items-center justify-end">
             {floatingHearts.map((h) => (
               <div
                 key={h.id}
@@ -930,190 +1498,101 @@ export function CustomerLivePlayer({
               </div>
             ))}
           </div>
-
-          <div className="flex items-center gap-2 flex-none">
-            {/* Live Shopping Bag Button (Giỏ hàng trong Live - Only visible in fullscreen mode) */}
-            {isFullscreen && (
-              <button
-                onClick={() => setShowCartDrawer(true)}
-                className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 shadow-lg transition-all cursor-pointer"
-                type="button"
-                title="Mở giỏ hàng sản phẩm trong Live"
-              >
-                <ShoppingCart className="w-3.5 h-3.5 text-slate-950 stroke-[2.2]" />
-                <span>Giỏ hàng</span>
-                {products.length > 0 && (
-                  <span className="bg-slate-950 text-amber-300 text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full">
-                    {products.length}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {/* Follow Shop Button */}
-            <button
-              onClick={() => setIsFollowed(!isFollowed)}
-              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all active:scale-95 shadow-sm ${
-                isFollowed
-                  ? "bg-white/20 text-white backdrop-blur-md hover:bg-white/30"
-                  : "bg-white hover:bg-slate-100 text-slate-900"
-              }`}
-              type="button"
-            >
-              <Heart
-                className={`w-3.5 h-3.5 ${
-                  isFollowed ? "fill-rose-500 text-rose-500" : "text-rose-500"
-                }`}
-              />
-              <span className="hidden sm:inline">{isFollowed ? "Đang theo dõi" : "Theo dõi Shop"}</span>
-              <span className="sm:hidden">{isFollowed ? "Đã theo dõi" : "Theo dõi"}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Floating Order Success Toast */}
-        {fsOrderToast && (
-          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border-2 border-emerald-500 text-white px-4 py-2 rounded-xl shadow-2xl flex items-center gap-2 text-xs font-bold animate-in fade-in zoom-in-95 duration-200 pointer-events-none">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            <span>{fsOrderToast}</span>
-          </div>
         )}
 
-        {/* IN-FULLSCREEN FLOATING LIVE CHAT & QUICK COMMENT FORM (RIGHT SIDE) */}
-        {isFullscreen && isChatVisible && !showCartDrawer && (
-          <div className="absolute right-4 bottom-16 sm:bottom-20 z-25 w-[310px] sm:w-[360px] flex flex-col gap-2 pointer-events-auto animate-in fade-in slide-in-from-right-4 duration-200">
-            {/* Header: Chat live badge & Close button */}
-            <div className="flex items-center justify-between px-2.5 py-1.5 bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-xl text-white shadow-lg">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="text-xs font-bold text-slate-100">Bình luận trực tiếp</span>
-                {chatMessages && chatMessages.length > 0 && (
-                  <span className="text-[10px] text-slate-400 font-mono">({chatMessages.length})</span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsChatVisible(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer"
-                title="Ẩn bình luận (Bật lại bằng biểu tượng trên góc phải)"
-                aria-label="Ẩn bình luận"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Live Chat Comments Feed */}
-            <div
-              ref={fsChatScrollRef}
-              className="max-h-48 sm:max-h-56 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar text-xs"
+        {/* Bottom Interactive Bar (Only visible in Fullscreen: Dàn đều trên mobile, dồn góc phải trên máy tính) */}
+        {isFullscreen && (
+          <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-2 sm:p-2.5 md:p-3 flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 z-30 pointer-events-auto transition-opacity duration-200">
+            {/* Live Shopping Cart Button */}
+            <button
+              type="button"
+              onClick={() => setShowCartDrawer(true)}
+              className="relative flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 shadow-lg transition-all shrink-0 cursor-pointer"
+              title="Mở giỏ hàng sản phẩm trong Live"
             >
-              {(chatMessages && chatMessages.length > 0
-                ? chatMessages
-                : [
-                    { id: "dm-1", userName: "Ngọc Lan", content: "Chất vải Linen này mặc thoáng mát không shop?", timestamp: "Vừa xong" },
-                    { id: "dm-2", userName: "Hải Đăng", content: "A001 x1", timestamp: "Vừa xong" },
-                    { id: "dm-3", userName: "Thuỳ Tiên", content: "Shop ơi tư vấn size giúp em với", timestamp: "Vừa xong" },
-                    { id: "dm-4", userName: "Minh Anh", content: "A001 x1", timestamp: "Vừa xong" },
-                  ]
-              ).slice(-10).map((msg) => {
-                const upperContent = msg.content.toUpperCase();
-                const hasOrderCode = availableCodes.some((c) =>
-                  upperContent.includes(c.toUpperCase())
-                );
-                return (
-                  <div
-                    key={msg.id}
-                    className={`rounded-xl px-2.5 py-1.5 text-white shadow-md animate-in fade-in slide-in-from-bottom-2 duration-200 border ${
-                      hasOrderCode
-                        ? "bg-amber-950/90 border-amber-500/60 text-amber-100"
-                        : "bg-slate-950/75 backdrop-blur-md border-white/15"
-                    }`}
-                  >
-                    <span className="font-bold text-amber-300 mr-1.5">
-                      {msg.userName || "Khách hàng"}:
-                    </span>
-                    <span className="leading-tight text-white/95">{msg.content}</span>
-                  </div>
-                );
-              })}
-            </div>
+              <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-slate-950 stroke-[2.2]" />
+              {products.length > 0 && (
+                <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-[8px] sm:text-[9px] font-mono font-extrabold px-1 sm:px-1.5 py-0.2 rounded-full border border-black shadow-xs">
+                  {products.length}
+                </span>
+              )}
+            </button>
 
-            {/* Quick Syntax Pills */}
-            {availableCodes.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <span className="text-[10px] text-amber-300 font-bold flex-none pl-1">Chốt:</span>
-                {availableCodes.slice(0, 4).map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => {
-                      setFsChatInput(`Chốt ${code} x1`);
-                      onBuyPinnedProduct?.(`Chốt ${code} x1`);
-                    }}
-                    className="px-2.5 py-0.5 bg-black/60 hover:bg-amber-400 hover:text-slate-950 backdrop-blur-md border border-amber-400/40 rounded-full text-[11px] font-mono font-bold text-amber-300 transition-all flex-none cursor-pointer active:scale-95 shadow-xs"
-                  >
-                    Chốt {code} x1
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setFsChatInput("Freeship")}
-                  className="px-2.5 py-0.5 bg-emerald-950/80 hover:bg-emerald-400 hover:text-slate-950 backdrop-blur-md border border-emerald-400/40 rounded-full text-[11px] font-bold text-emerald-300 transition-all flex-none cursor-pointer active:scale-95 shadow-xs"
-                >
-                  Freeship
-                </button>
-              </div>
-            )}
-
-            {/* In-Fullscreen Chat Input Box (Unified Pill Design) */}
+            {/* Chat / Quick Comment Input Pill */}
             <form
               onSubmit={handleSendFsChat}
-              className="flex items-center bg-slate-950/80 hover:bg-slate-950/90 focus-within:bg-black backdrop-blur-xl border border-white/20 focus-within:border-amber-400 focus-within:ring-2 focus-within:ring-amber-400/25 rounded-full pl-3 pr-1 py-1 shadow-2xl transition-all"
+              className="flex-1 sm:flex-initial sm:w-[280px] md:w-[330px] flex items-center bg-black/60 hover:bg-black/75 focus-within:bg-black/90 backdrop-blur-md border border-white/20 focus-within:border-amber-400 rounded-full pl-2 sm:pl-3 pr-1 py-0.5 sm:py-1 transition-all"
             >
-              <MessageSquare className="w-3.5 h-3.5 text-slate-400 mr-2 shrink-0 pointer-events-none" />
               <input
                 type="text"
                 value={fsChatInput}
                 onChange={(e) => setFsChatInput(e.target.value)}
-                placeholder="Cú pháp: Chốt Mã 1 x1 hoặc Chốt A001 x1..."
-                className="flex-1 min-w-0 text-white placeholder-slate-400 text-xs"
+                onClick={() => {
+                  if (!currentUser) {
+                    if (typeof document !== "undefined" && document.fullscreenElement) {
+                      document.exitFullscreen().catch(() => { });
+                    }
+                    onRequestLogin?.();
+                  }
+                }}
+                placeholder={currentUser ? "Bình luận..." : "Đăng nhập..."}
+                className="live-player-chat-input flex-1 min-w-0 !bg-transparent !text-white placeholder-white/50 text-[11px] sm:text-xs !outline-none !border-none !shadow-none !h-6 sm:!h-7 !min-h-0 !p-0"
                 style={{
                   background: "transparent",
+                  backgroundColor: "transparent",
                   border: "none",
                   outline: "none",
                   boxShadow: "none",
                   color: "#ffffff",
+                  minHeight: "unset",
                 }}
               />
               <button
                 type="submit"
                 disabled={!fsChatInput.trim()}
-                className="h-7 px-3 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 disabled:opacity-30 disabled:scale-95 disabled:cursor-not-allowed text-slate-950 font-bold text-xs rounded-full transition-all flex items-center gap-1 cursor-pointer shrink-0 shadow-md ml-1"
-                title="Gửi bình luận"
+                className="h-6 sm:h-7 px-2 sm:px-2.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-30 disabled:scale-95 text-slate-950 font-bold text-[10px] sm:text-xs rounded-full transition-all flex items-center gap-0.5 sm:gap-1 shrink-0 ml-1 cursor-pointer"
               >
                 <span>Gửi</span>
-                <Send className="w-3 h-3 fill-slate-950" />
+                <Send className="w-2 h-2 sm:w-2.5 sm:h-2.5 fill-slate-950" />
               </button>
             </form>
+
+            {/* Like Heart Button with Floating Hearts (Nằm ở góc phải chuẩn TikTok) */}
+            <button
+              type="button"
+              onClick={handleLike}
+              className="relative flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/50 hover:bg-black/75 backdrop-blur-md border border-white/20 text-rose-500 active:scale-125 transition-transform shrink-0 cursor-pointer"
+              title="Thả tim cho phiên Live"
+            >
+              <Heart className={`w-3.5 h-3.5 sm:w-5 sm:h-5 ${hasLiked ? "fill-rose-500 text-rose-500" : "fill-rose-500/30 text-rose-500"}`} />
+              {displayLikes > 0 && (
+                <span className="absolute -top-1 -right-1 bg-slate-900/90 text-rose-400 font-mono font-bold text-[7px] sm:text-[8px] px-0.5 sm:px-1 rounded-full border border-rose-500/30">
+                  {displayLikes > 999 ? `${(displayLikes / 1000).toFixed(1)}k` : displayLikes}
+                </span>
+              )}
+            </button>
           </div>
         )}
 
-        {/* SLIDE-OVER LIVE CART DRAWER (ACCESSIBLE ONLY IN FULLSCREEN) */}
-        {isFullscreen && showCartDrawer && (
+        {/* SLIDE-OVER / BOTTOM SHEET LIVE CART DRAWER */}
+        {showCartDrawer && (
           <>
             {/* Backdrop */}
             <div
-              className="absolute inset-0 bg-black/50 backdrop-blur-2xs z-35 animate-in fade-in duration-200"
+              className="absolute inset-0 bg-black/60 backdrop-blur-2xs z-35 animate-in fade-in duration-200"
               onClick={() => setShowCartDrawer(false)}
             />
 
-            {/* Drawer Panel */}
-            <div className="absolute top-0 right-0 bottom-0 w-80 sm:w-96 bg-slate-950/95 backdrop-blur-xl border-l border-white/20 z-40 flex flex-col p-4 shadow-2xl animate-in slide-in-from-right duration-200 pointer-events-auto">
+            {/* Drawer Panel: Bottom Sheet on mobile (<sm), Right slide-over on desktop (sm+) */}
+            <div className="absolute inset-x-0 bottom-0 max-h-[78vh] w-full rounded-t-2xl border-t border-white/20 sm:inset-x-auto sm:top-0 sm:right-0 sm:bottom-0 sm:max-h-none sm:w-96 sm:rounded-none sm:border-t-0 sm:border-l bg-slate-950/95 backdrop-blur-xl z-40 flex flex-col p-3.5 sm:p-4 shadow-2xl animate-in slide-in-from-bottom sm:slide-in-from-right duration-200 pointer-events-auto">
+              {/* Mobile Drag Indicator */}
+              <div className="w-10 h-1 bg-white/30 rounded-full mx-auto mb-2 sm:hidden flex-none" />
+
               {/* Drawer Header */}
               <div className="flex items-center justify-between pb-3 border-b border-white/15 flex-none">
                 <div className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                    <ShoppingBag className="w-4 h-4 fill-amber-400" />
+                    <ShoppingCart className="w-4 h-4 fill-amber-400" />
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-white">Giỏ hàng Livestream</h3>
@@ -1155,7 +1634,7 @@ export function CustomerLivePlayer({
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-white/40">
-                            <ShoppingBag className="w-6 h-6" />
+                            <ShoppingCart className="w-6 h-6" />
                           </div>
                         )}
                         {p.discountPercent && (
@@ -1201,7 +1680,7 @@ export function CustomerLivePlayer({
                             <button
                               type="button"
                               onClick={() => {
-                                onAddToCart(p);
+                                handleAddToCartFs(p);
                                 setShowCartDrawer(false);
                               }}
                               className="p-1.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg transition-colors cursor-pointer active:scale-95"
@@ -1214,8 +1693,8 @@ export function CustomerLivePlayer({
                           <button
                             type="button"
                             onClick={() => {
-                              onQuickOrder?.(p);
                               setShowCartDrawer(false);
+                              handleQuickOrderFs(p);
                             }}
                             className="flex-1 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 text-xs font-extrabold py-1.5 px-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer"
                             title={`Đặt mua ngay ${p.name}`}
@@ -1227,7 +1706,7 @@ export function CustomerLivePlayer({
                             type="button"
                             onClick={() => {
                               setShowCartDrawer(false);
-                              onBuyPinnedProduct?.(`Chốt Mã ${idx + 1} x1`);
+                              handleQuickBuySyntax(`Chốt Mã ${idx + 1} x1`);
                             }}
                             className="px-2.5 py-1.5 bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-[11px] font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer active:scale-95"
                             title={`Gửi cú pháp Chốt Mã ${idx + 1} x1 qua chat`}
@@ -1237,7 +1716,10 @@ export function CustomerLivePlayer({
                           </button>
                           <button
                             type="button"
-                            onClick={() => onViewPinnedProductDetails?.(p)}
+                            onClick={() => {
+                              setShowCartDrawer(false);
+                              handleViewDetailsFs(p);
+                            }}
                             className="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors border border-white/15 cursor-pointer"
                             title="Xem chi tiết"
                             aria-label="Xem chi tiết"
@@ -1260,63 +1742,65 @@ export function CustomerLivePlayer({
         )}
       </div>
 
-      {/* Stream Title and Headline Bar */}
-      <div className="mt-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
-        <div className="min-w-0">
-          <h1 className="text-base lg:text-lg font-bold text-on-surface tracking-tight leading-snug">
-            {title}
-          </h1>
-          <p className="text-xs text-on-surface-variant mt-1 leading-relaxed">
-            Bấm <strong className="text-primary font-bold">Đặt Mua</strong> trực tiếp trên sản phẩm để đặt hàng nhanh, hoặc bình luận cú pháp{" "}
-            <span className="font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded-sm font-mono">
-              [Chốt Mã 1 x1] hoặc [Chốt Mã 2 x2]
-            </span>{" "}
-            để được trợ lý AI tự động giữ hàng ưu đãi Flash Sale.
-          </p>
-        </div>
+      {/* Stream Title and Headline Bar (Hidden in Fullscreen) */}
+      {!isFullscreen && (
+        <div className="mt-2 sm:mt-3 px-3 sm:px-0 flex flex-col md:flex-row md:items-center md:justify-between gap-1.5 sm:gap-2.5">
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base lg:text-lg font-bold text-on-surface tracking-tight leading-snug truncate sm:whitespace-normal">
+              {title}
+            </h1>
+            <p className="text-[11px] sm:text-xs text-on-surface-variant mt-0.5 sm:mt-1 leading-normal sm:leading-relaxed line-clamp-1 sm:line-clamp-2">
+              Bấm <strong className="text-primary font-bold">Đặt Mua</strong> trực tiếp trên sản phẩm để đặt hàng nhanh, hoặc bình luận cú pháp{" "}
+              <span className="font-semibold text-primary bg-primary/10 px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-xs font-mono text-[10px] sm:text-[11px]">
+                [Chốt Mã 1 x1]
+              </span>{" "}
+              để trợ lý AI tự động giữ hàng ưu đãi Flash Sale.
+            </p>
+          </div>
 
-        {/* Share & Likes Interaction Buttons */}
-        <div className="flex items-center gap-2 self-start md:self-auto flex-none">
-          <button
-            onClick={handleLike}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all active:scale-95 ${hasLiked
+          {/* Share & Likes Interaction Buttons */}
+          <div className="flex items-center gap-1.5 sm:gap-2 self-start md:self-auto flex-none">
+            <button
+              onClick={handleLike}
+              className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border text-[11px] sm:text-xs font-semibold transition-all active:scale-95 ${hasLiked
                 ? "border-rose-300 bg-rose-50 text-rose-600"
                 : "border-outline-variant/60 bg-surface-container-lowest hover:bg-surface-container text-on-surface"
-              }`}
-            type="button"
-            title="Thả tim cho livestream"
-            aria-label="Thả tim cho livestream"
-          >
-            <Heart
-              className={`w-4 h-4 text-rose-500 ${hasLiked ? "fill-rose-500" : ""
                 }`}
-            />
-            <AnimatedCounter
-              value={displayLikes}
-              className="font-bold tabular-nums"
-            />
-          </button>
+              type="button"
+              title="Thả tim cho livestream"
+              aria-label="Thả tim cho livestream"
+            >
+              <Heart
+                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-500 ${hasLiked ? "fill-rose-500" : ""
+                  }`}
+              />
+              <AnimatedCounter
+                value={displayLikes}
+                className="font-bold tabular-nums"
+              />
+            </button>
 
-          <button
-            onClick={handleShare}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant/60 bg-surface-container-lowest hover:bg-surface-container text-on-surface text-xs font-medium transition-colors"
-            type="button"
-            title="Chia sẻ liên kết phiên live"
-          >
-            {copiedShare ? (
-              <>
-                <Check className="w-4 h-4 text-emerald-600" />
-                <span className="text-emerald-700 font-semibold">Đã chép link</span>
-              </>
-            ) : (
-              <>
-                <Share2 className="w-4 h-4 text-primary" />
-                <span>Chia sẻ</span>
-              </>
-            )}
-          </button>
+            <button
+              onClick={handleShare}
+              className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border border-outline-variant/60 bg-surface-container-lowest hover:bg-surface-container text-on-surface text-[11px] sm:text-xs font-medium transition-colors"
+              type="button"
+              title="Chia sẻ liên kết phiên live"
+            >
+              {copiedShare ? (
+                <>
+                  <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600" />
+                  <span className="text-emerald-700 font-semibold">Đã chép</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Chia sẻ</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* #8 Keyframes style for Floating Hearts */}
       <style jsx global>{`

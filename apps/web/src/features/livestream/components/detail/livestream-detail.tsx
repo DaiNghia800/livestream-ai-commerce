@@ -9,6 +9,7 @@ import {
   getLivestreamReport,
   mapBackendLivestreamToFrontend,
 } from "../../api/get-livestreams";
+import { getActiveUserRole } from "../../api/create-livestream";
 import type { Livestream } from "../../types/livestream";
 import { DetailPageHeader } from "./detail-page-header";
 import { DetailSessionInfo } from "./detail-session-info";
@@ -20,10 +21,17 @@ interface LivestreamDetailProps {
 }
 
 export function LivestreamDetail({ livestreamId }: LivestreamDetailProps) {
+  const [isAdmin, setIsAdmin] = useState(false);
   const [session, setSession] = useState<Livestream | null>(() => {
     return mockLivestreams.find((item) => item.id === livestreamId) || null;
   });
   const [isLoading, setIsLoading] = useState(!session);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setIsAdmin(getActiveUserRole() === "admin");
+    });
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -106,16 +114,16 @@ export function LivestreamDetail({ livestreamId }: LivestreamDetailProps) {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-8">
       {/* 1. Header */}
-      <DetailPageHeader session={session} />
+      <DetailPageHeader session={session} isAdmin={isAdmin} />
 
       {/* 2. Thông tin phiên */}
-      <DetailSessionInfo session={session} />
+      <DetailSessionInfo session={session} isAdmin={isAdmin} />
 
       {/* 3. KPI tổng quan */}
       <DetailKpiGrid session={session} />
 
       {/* 4. Sản phẩm trong phiên */}
-      <DetailProducts session={session} />
+      <DetailProducts session={session} isAdmin={isAdmin} />
     </div>
   );
 }

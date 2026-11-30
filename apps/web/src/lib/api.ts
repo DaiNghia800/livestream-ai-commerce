@@ -1,3 +1,5 @@
+import { silentRefreshToken } from "../features/login/api/refresh-token";
+
 /**
  * Lớp gọi API của commerce service.
  *
@@ -67,6 +69,19 @@ async function call<T>(path: string, options: RequestOptions = {}): Promise<T> {
 
   const text = await response.text();
   const payload: unknown = text ? safeParse(text) : null;
+
+  if (response.status === 401 && !options.headers?.["x-is-retry"]) {
+    const refreshed = await silentRefreshToken();
+    if (refreshed) {
+      const token = layTokenKhach();
+      const updatedHeaders: Record<string, string> = {
+        ...(options.headers || {}),
+        "x-is-retry": "1",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+      return call<T>(path, { ...options, headers: updatedHeaders });
+    }
+  }
 
   if (!response.ok) {
     const message =

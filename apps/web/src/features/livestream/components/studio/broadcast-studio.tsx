@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
@@ -47,6 +47,7 @@ import {
   updateLivestreamProduct,
   removeLivestreamProduct,
 } from "../../api/livestream-products";
+import { getActiveMerchantId, getActiveUserRole } from "../../api/create-livestream";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,6 +60,15 @@ export interface BroadcastStudioProps {
 export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
   const router = useRouter();
   const isDemoSession = livestreamId === "LIVE-2025-08";
+
+  // Quản trị viên sàn (admin) chỉ có quyền Giám sát, không phát sóng thay shop.
+  // Nếu là admin, tự động chuyển sang trang Monitoring.
+  useEffect(() => {
+    const role = getActiveUserRole();
+    if (role === "admin") {
+      router.replace(`/admin/livestream/${livestreamId}/monitoring`);
+    }
+  }, [livestreamId, router]);
 
   // 0. Quản lý cảnh báo bảo vệ phiên Live khi rời trang
   const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
@@ -133,6 +143,137 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
   const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(false);
   const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(true);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+
+  // 2.3.0 Điều chỉnh độ rộng linh hoạt bằng kéo thả chuột cho Sidebar Nguồn & Cảnh (Left)
+  const [leftSidebarWidth, setLeftSidebarWidth] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("studio_left_sidebar_width");
+        if (saved) {
+          const parsed = parseInt(saved, 10);
+          if (!isNaN(parsed) && parsed >= 240 && parsed <= 500) {
+            return parsed;
+          }
+        }
+      } catch {}
+    }
+    return 280;
+  });
+  const [isResizingLeftSidebar, setIsResizingLeftSidebar] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("studio_left_sidebar_width", String(leftSidebarWidth));
+    } catch {}
+  }, [leftSidebarWidth]);
+
+  useEffect(() => {
+    if (!isResizingLeftSidebar) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const rect = workspaceRef.current?.getBoundingClientRect();
+      const leftOffset = rect ? rect.left : 0;
+      const newWidth = e.clientX - leftOffset;
+      const minWidth = 240;
+      const maxWidth = Math.min(460, Math.floor((rect ? rect.width : window.innerWidth) * 0.4));
+      const clampedWidth = Math.max(minWidth, Math.min(newWidth, maxWidth));
+      setLeftSidebarWidth(clampedWidth);
+    };
+
+    const handleMouseUp = () => {
+      setIsResizingLeftSidebar(false);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [isResizingLeftSidebar]);
+
+  const handleStartResizeLeftSidebar = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingLeftSidebar(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  };
+
+  // 2.3.1 Điều chỉnh độ rộng linh hoạt bằng kéo thả chuột cho Sidebar Bán hàng & Chat (Right)
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("studio_right_sidebar_width");
+        if (saved) {
+          const parsed = parseInt(saved, 10);
+          if (!isNaN(parsed) && parsed >= 360 && parsed <= 700) {
+            return parsed;
+          }
+        }
+      } catch {}
+    }
+    return 400;
+  });
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const [isMobileScreen, setIsMobileScreen] = useState(() => {
+    if (typeof window !== "undefined") {
+      return window.innerWidth < 1024;
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    const handleCheckScreen = () => {
+      setIsMobileScreen(window.innerWidth < 1024);
+    };
+    handleCheckScreen();
+    window.addEventListener("resize", handleCheckScreen);
+    return () => window.removeEventListener("resize", handleCheckScreen);
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("studio_right_sidebar_width", String(sidebarWidth));
+    } catch {}
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    if (!isResizingSidebar) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      // Tính toán chiều rộng từ mép phải của khung làm việc tới vị trí con trỏ chuột
+      const rect = workspaceRef.current?.getBoundingClientRect();
+      const rightEdge = rect ? rect.right : window.innerWidth;
+      const newWidth = rightEdge - e.clientX;
+      const minWidth = 360; // Ngưỡng an toàn chống co vỡ nội dung tab và bộ lọc
+      const maxWidth = Math.min(680, Math.floor((rect ? rect.width : window.innerWidth) * 0.55));
+      const clampedWidth = Math.max(minWidth, Math.min(newWidth, maxWidth));
+      setSidebarWidth(clampedWidth);
+    };
+
+    const handleMouseUp = () => {
+      setIsResizingSidebar(false);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [isResizingSidebar]);
+
+  const handleStartResizeSidebar = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingSidebar(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  };
 
   // 2.3.1 Thời lượng phát sóng trực tiếp thời gian thực
   const [liveElapsedSeconds, setLiveElapsedSeconds] = useState<number>(0);
@@ -301,19 +442,25 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
   // 4. Danh sách sản phẩm từ session
   const [allProducts, setAllProducts] = useState<StudioProductItem[]>(() => {
     const prods = session?.products || (isDemoSession ? mockLivestreams[0]?.products || [] : []);
-    return prods.map((p, index) => ({
-      id: p.id || `P-${index + 1}`,
-      name: p.name,
-      sku: p.sku,
-      price: p.price,
-      originalPrice: p.originalPrice,
-      stock: p.stock,
-      image: p.image,
-      liveProductId: p.liveProductId,
-      isPinned: Boolean(p.isPinned),
-      orderCode: p.id,
-      salesCount: p.chatOrders || 0,
-    }));
+    return prods.map((p, index) => {
+      const displayIndex = index + 1;
+      const displayCode = `Mã ${displayIndex}`;
+      return {
+        id: p.id || `P-${displayIndex}`,
+        name: p.name,
+        sku: p.sku || `SP0${displayIndex}`,
+        price: p.price,
+        originalPrice: p.originalPrice,
+        stock: p.stock,
+        image: p.image,
+        liveProductId: p.liveProductId,
+        isPinned: Boolean(p.isPinned),
+        displayIndex,
+        displayCode,
+        orderCode: displayCode,
+        salesCount: p.chatOrders || 0,
+      };
+    });
   });
 
   // Sản phẩm đang ghim (chỉ ghim khi có sản phẩm được đánh dấu isPinned: true, không tự động ghim)
@@ -329,26 +476,52 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
     getLivestreamProducts(livestreamId)
       .then(({ data }) => {
         if (!current) return;
-        const featured = data.find((item) => item.isFeatured);
-        const pinned = featured
-          ? allProducts.find(
-            (product) =>
-              getProductUuid(product.liveProductId ?? product.id) === featured.productId
-          ) ?? null
-          : null;
-        setPinnedProduct(pinned);
+        if (Array.isArray(data) && data.length > 0) {
+          const mapped: StudioProductItem[] = data.map((item, index) => {
+            const stock =
+              item.variants && item.variants.length > 0
+                ? item.variants.reduce(
+                    (sum, v) => sum + (v.availableStock || 0),
+                    0
+                  )
+                : 100;
+            const displayIndex =
+              typeof item.displayOrder === "number" && item.displayOrder > 0
+                ? item.displayOrder
+                : index + 1;
+            const displayCode = `Mã ${displayIndex}`;
+            return {
+              id: item.productId || item.id,
+              name: item.productName || `Sản phẩm #${item.productId}`,
+              sku: item.skuCode || item.productCode || item.productId,
+              price: typeof item.price === "number" ? item.price : 0,
+              originalPrice: undefined,
+              stock,
+              image: item.imageUrl || undefined,
+              liveProductId: item.id,
+              isPinned: Boolean(item.isFeatured),
+              displayIndex,
+              displayCode,
+              orderCode: displayCode,
+              salesCount: 0,
+            };
+          });
+          setAllProducts(mapped);
+          const featured = mapped.find((p) => p.isPinned);
+          setPinnedProduct(featured || null);
+        }
         setPinError("");
       })
       .catch((error: unknown) => {
         if (!current) return;
         setPinError(
-          error instanceof Error ? error.message : "Không thể tải trạng thái ghim livestream."
+          error instanceof Error ? error.message : "Không thể tải danh sách sản phẩm livestream."
         );
       });
     return () => {
       current = false;
     };
-  }, [allProducts, livestreamId]);
+  }, [livestreamId]);
 
   // Khóa khung nhìn 100vh không cuộn (No-scroll viewport lock) khi vào Studio mà KHÔNG sửa đổi layout chung MerchantShell
   useEffect(() => {
@@ -392,22 +565,30 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
   const [prevProductsRef, setPrevProductsRef] = useState(session?.products);
   if (session && session.products !== prevProductsRef) {
     setPrevProductsRef(session.products);
-    const prods = session.products || (isDemoSession ? mockLivestreams[0]?.products || [] : []);
-    const mapped = prods.map((p, index) => ({
-      id: p.id || `P-${index + 1}`,
-      name: p.name,
-      sku: p.sku,
-      price: p.price,
-      originalPrice: p.originalPrice,
-      stock: p.stock,
-      image: p.image,
-      isPinned: Boolean(p.isPinned),
-      orderCode: p.id,
-      salesCount: p.chatOrders || 0,
-    }));
-    setAllProducts(mapped);
-    const pinned = mapped.find((p) => p.isPinned);
-    setPinnedProduct(pinned || null);
+    if (session.products && session.products.length > 0) {
+      const mapped = session.products.map((p, index) => {
+        const displayIndex = index + 1;
+        const displayCode = `Mã ${displayIndex}`;
+        return {
+          id: p.id || `P-${displayIndex}`,
+          name: p.name,
+          sku: p.sku || `SP0${displayIndex}`,
+          price: p.price,
+          originalPrice: p.originalPrice,
+          stock: p.stock,
+          image: p.image,
+          liveProductId: (p as unknown as { liveProductId?: string }).liveProductId,
+          isPinned: Boolean(p.isPinned),
+          displayIndex,
+          displayCode,
+          orderCode: displayCode,
+          salesCount: (p as unknown as { chatOrders?: number }).chatOrders || 0,
+        };
+      });
+      setAllProducts(mapped);
+      const pinned = mapped.find((p) => p.isPinned);
+      setPinnedProduct(pinned || null);
+    }
   }
 
   // Danh sách sản phẩm chưa ghim
@@ -551,8 +732,9 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
       try {
         await updateLivestreamProduct(
           livestreamId,
-          product.liveProductId ?? product.id,
-          { isFeatured: true }
+          product.id,
+          { isFeatured: true },
+          session?.merchantId || getActiveMerchantId()
         );
       } catch (error) {
         setPinError(
@@ -571,8 +753,9 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
       try {
         await updateLivestreamProduct(
           livestreamId,
-          pinnedProduct.liveProductId ?? pinnedProduct.id,
-          { isFeatured: false }
+          pinnedProduct.id,
+          { isFeatured: false },
+          session?.merchantId || getActiveMerchantId()
         );
       } catch (error) {
         setPinError(
@@ -593,31 +776,43 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
   const handleAddProductsFromPicker = async (selectedCatalogItems: LiveProductItem[]) => {
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const isRealLive = UUID_REGEX.test(livestreamId);
+    const merchantId = session?.merchantId || getActiveMerchantId();
 
     const newStudioItems: StudioProductItem[] = [];
 
     for (const item of selectedCatalogItems) {
+      let liveProductId: string | undefined = undefined;
       if (isRealLive) {
         try {
-          await addLivestreamProduct(livestreamId, {
-            productId: item.id,
-            isFeatured: false,
-            displayOrder: allProducts.length + newStudioItems.length + 1,
-          });
+          const added = await addLivestreamProduct(
+            livestreamId,
+            {
+              productId: item.id,
+              isFeatured: false,
+              displayOrder: allProducts.length + newStudioItems.length + 1,
+            },
+            merchantId
+          );
+          liveProductId = added.id;
         } catch (err) {
           console.warn("[Studio] Error adding product to livestream:", err);
         }
       }
+      const displayIndex = allProducts.length + newStudioItems.length + 1;
+      const displayCode = `Mã ${displayIndex}`;
       newStudioItems.push({
         id: item.id,
         name: item.name,
-        sku: item.sku,
+        sku: item.sku || `SP0${displayIndex}`,
         price: item.price,
         originalPrice: item.originalPrice,
         stock: item.stock,
         image: item.image,
+        liveProductId,
         isPinned: false,
-        orderCode: item.id,
+        displayIndex,
+        displayCode,
+        orderCode: displayCode,
         salesCount: 0,
       });
     }
@@ -632,8 +827,47 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
       return merged;
     });
 
-    // Không tự động ghim sản phẩm: chỉ ghim khi người bán bấm nút Ghim
     setIsProductPickerOpen(false);
+
+    // Đồng bộ lại danh sách sản phẩm từ backend để đảm bảo dữ liệu mới nhất
+    if (isRealLive) {
+      getLivestreamProducts(livestreamId)
+        .then(({ data }) => {
+          if (Array.isArray(data) && data.length > 0) {
+            const mapped: StudioProductItem[] = data.map((item, index) => {
+              const stock =
+                item.variants && item.variants.length > 0
+                  ? item.variants.reduce(
+                      (sum, v) => sum + (v.availableStock || 0),
+                      0
+                    )
+                  : 100;
+              const displayIndex =
+                typeof item.displayOrder === "number" && item.displayOrder > 0
+                  ? item.displayOrder
+                  : index + 1;
+              const displayCode = `Mã ${displayIndex}`;
+              return {
+                id: item.productId || item.id,
+                name: item.productName || `Sản phẩm #${item.productId}`,
+                sku: item.skuCode || item.productCode || item.productId,
+                price: typeof item.price === "number" ? item.price : 0,
+                originalPrice: undefined,
+                stock,
+                image: item.imageUrl || undefined,
+                liveProductId: item.id,
+                isPinned: Boolean(item.isFeatured),
+                displayIndex,
+                displayCode,
+                orderCode: displayCode,
+                salesCount: 0,
+              };
+            });
+            setAllProducts(mapped);
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   // Bỏ sản phẩm ra khỏi phiên live
@@ -648,7 +882,11 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (UUID_REGEX.test(livestreamId)) {
       try {
-        await removeLivestreamProduct(livestreamId, product.id);
+        await removeLivestreamProduct(
+          livestreamId,
+          product.id,
+          session?.merchantId || getActiveMerchantId()
+        );
       } catch (err) {
         console.warn("[Studio] Error removing product from livestream:", err);
       }
@@ -1021,6 +1259,35 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
           display: flex !important;
           flex-direction: column !important;
         }
+
+        /* Tùy chỉnh thanh cuộn siêu mỏng (4px) và mờ cho toàn bộ Studio */
+        #broadcast-studio-root *::-webkit-scrollbar {
+          width: 4px;
+          height: 4px;
+        }
+        #broadcast-studio-root *::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        #broadcast-studio-root *::-webkit-scrollbar-thumb {
+          background: rgba(148, 163, 184, 0.2);
+          border-radius: 9999px;
+        }
+        #broadcast-studio-root *::-webkit-scrollbar-thumb:hover {
+          background: rgba(148, 163, 184, 0.45);
+        }
+        #broadcast-studio-root * {
+          scrollbar-width: thin;
+          scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
+        }
+        #broadcast-studio-root .no-scrollbar::-webkit-scrollbar {
+          display: none !important;
+          width: 0 !important;
+          height: 0 !important;
+        }
+        #broadcast-studio-root .no-scrollbar {
+          -ms-overflow-style: none !important;
+          scrollbar-width: none !important;
+        }
       `}</style>
       {/* Toast Notification khi Bắt đầu phát sóng */}
       {liveToastMessage && (
@@ -1192,14 +1459,33 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
       </div>
 
       {/* 3. Main Studio Workspace Area (3-Column Layout with Collapsible Sidebars) */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      <div ref={workspaceRef} className="flex-1 min-h-0 flex overflow-hidden">
         {/* ========================================================
             3.1 LEFT SIDEBAR: Nguồn phát & Cảnh (Sources & Scenes)
             ======================================================== */}
         <div
-          className={`${isLeftSidebarOpen ? "w-64 xl:w-72 2xl:w-80" : "w-0 overflow-hidden border-none"
-            } transition-all duration-300 ease-in-out shrink-0 ${mobileTab === "tools" ? "flex w-full" : "hidden lg:flex"
-            }`}
+          style={{
+            width: isLeftSidebarOpen
+              ? isMobileScreen
+                ? "100%"
+                : `${leftSidebarWidth}px`
+              : 0,
+            maxWidth: isLeftSidebarOpen && !isMobileScreen ? "460px" : undefined,
+            minWidth: isLeftSidebarOpen && !isMobileScreen ? "240px" : 0,
+          }}
+          className={`${
+            isLeftSidebarOpen
+              ? isMobileScreen
+                ? "w-full"
+                : ""
+              : "w-0 overflow-hidden border-none"
+          } ${
+            isResizingLeftSidebar
+              ? "transition-none select-none"
+              : "transition-[width] duration-300 ease-in-out"
+          } shrink-0 overflow-hidden ${
+            mobileTab === "tools" ? "flex w-full" : "hidden lg:flex"
+          }`}
         >
           <StudioLeftSidebar
             isOpen={isLeftSidebarOpen || mobileTab === "tools"}
@@ -1223,6 +1509,29 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
             className="w-full h-full"
           />
         </div>
+
+        {/* Resize Handle cho Left Sidebar (Nguồn & Cảnh) */}
+        {isLeftSidebarOpen && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Kéo để thay đổi độ rộng thanh Nguồn & Cảnh Studio"
+            onMouseDown={handleStartResizeLeftSidebar}
+            onDoubleClick={() => setLeftSidebarWidth(280)}
+            className={`hidden lg:flex items-center justify-center w-2 -ml-1 cursor-col-resize z-30 select-none hover:bg-primary/20 transition-colors shrink-0 group ${
+              isResizingLeftSidebar ? "bg-primary/30" : "bg-transparent"
+            }`}
+            title="Kéo sang trái/phải để thu nhỏ hoặc mở rộng thanh Nguồn & Cảnh (Nháy đúp để về 280px)"
+          >
+            <div
+              className={`w-0.5 h-8 rounded-full transition-colors ${
+                isResizingLeftSidebar
+                  ? "bg-primary"
+                  : "bg-outline-variant/60 group-hover:bg-primary"
+              }`}
+            />
+          </div>
+        )}
 
         {/* ========================================================
             3.2 CENTER STAGE: Khung Livestream chính
@@ -1341,12 +1650,52 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
             3.3 RIGHT SIDEBAR: Bán hàng & Tương tác (Sales & Chat Ops)
             Tự động gập mở mượt mà khi bấm nút
             ======================================================== */}
-        <div
-          className={`${isRightSidebarOpen
-              ? "w-full lg:w-[380px] xl:w-[420px] 2xl:w-[460px]"
-              : "w-0 overflow-hidden border-none"
-            } transition-all duration-300 ease-in-out shrink-0 ${mobileTab === "stage" || mobileTab === "tools" ? "hidden lg:flex" : "flex"
+        {/* Resize Handle cho Sidebar Bán hàng & Chat Live (chỉ hiển thị trên desktop khi mở sidebar) */}
+        {isRightSidebarOpen && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Kéo để thay đổi độ rộng thanh Bán hàng & Chat"
+            onMouseDown={handleStartResizeSidebar}
+            onDoubleClick={() => setSidebarWidth(400)}
+            className={`hidden lg:flex items-center justify-center w-2 -ml-1 cursor-col-resize z-30 select-none hover:bg-primary/20 transition-colors shrink-0 group ${
+              isResizingSidebar ? "bg-primary/30" : "bg-transparent"
             }`}
+            title="Kéo sang trái/phải để thu nhỏ hoặc mở rộng thanh Bán hàng (Nháy đúp để về 400px)"
+          >
+            <div
+              className={`w-0.5 h-8 rounded-full transition-colors ${
+                isResizingSidebar
+                  ? "bg-primary"
+                  : "bg-outline-variant/60 group-hover:bg-primary"
+              }`}
+            />
+          </div>
+        )}
+
+        <div
+          style={{
+            width: isRightSidebarOpen
+              ? isMobileScreen
+                ? "100%"
+                : `${sidebarWidth}px`
+              : 0,
+            maxWidth: isRightSidebarOpen && !isMobileScreen ? "680px" : undefined,
+            minWidth: isRightSidebarOpen && !isMobileScreen ? "360px" : 0,
+          }}
+          className={`${
+            isRightSidebarOpen
+              ? isMobileScreen
+                ? "w-full"
+                : ""
+              : "w-0 overflow-hidden border-none"
+          } ${
+            isResizingSidebar
+              ? "transition-none select-none"
+              : "transition-[width] duration-300 ease-in-out"
+          } shrink-0 overflow-hidden ${
+            mobileTab === "stage" || mobileTab === "tools" ? "hidden lg:flex" : "flex"
+          }`}
         >
           <StudioProductsPanel
             livestreamId={session.id}

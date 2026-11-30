@@ -8,12 +8,14 @@ import {
   Sparkles,
   FileText,
   Image as ImageIcon,
+  Store,
 } from "lucide-react";
 import type { Livestream } from "../../types/livestream";
 import { useNow } from "@/lib/use-now";
 
 interface DetailSessionInfoProps {
   session: Livestream;
+  isAdmin?: boolean;
 }
 
 /**
@@ -169,9 +171,17 @@ export function DetailSessionInfo({ session }: DetailSessionInfoProps) {
         <div className="lg:col-span-8 flex flex-col justify-between space-y-4">
           {/* Title & Description */}
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-primary mb-1">
-              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Thông tin phiên phát</span>
+            <div className="flex items-center gap-2 text-xs font-medium text-primary mb-1 flex-wrap">
+              <span className="inline-flex items-center gap-1">
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Thông tin phiên phát</span>
+              </span>
+              {session.shopName && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                  <Store className="h-3 w-3 text-purple-600" />
+                  Shop: {session.shopName}
+                </span>
+              )}
             </div>
             <h2 className="text-lg sm:text-xl font-bold text-on-surface tracking-tight font-headline-md">
               {session.title}

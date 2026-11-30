@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import type { ChatRoom, ChatMessage, ChatEvent } from "amazon-ivs-chat-messaging";
 import { getIvsChatToken, isValidUuid } from "../api/get-livestreams";
-import { postLivestreamComment, getLivestreamComments } from "../api/livestream-comments";
+import { postLivestreamComment, getLivestreamComments, trackSentCommentId } from "../api/livestream-comments";
 import type { StudioChatMessage } from "../types/studio";
 
 export type IvsChatConnectionState =
@@ -35,7 +35,12 @@ function getCachedChatMessages(livestreamId: string): StudioChatMessage[] {
     const raw = localStorage.getItem(`${LOCAL_CACHE_KEY_PREFIX}${livestreamId}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    // Với phiên thật có UUID, loại bỏ các tin nhắn tạm local-* còn sót lại trong cache
+    if (isValidUuid(livestreamId)) {
+      return parsed.filter((m) => m && m.id && !m.id.startsWith("local-") && !m.id.startsWith("msg-"));
+    }
+    return parsed;
   } catch {
     return [];
   }
@@ -50,6 +55,14 @@ function saveCachedChatMessages(livestreamId: string, messages: StudioChatMessag
   } catch {
     // Ignore quota errors
   }
+}
+
+function removeDiacritics(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D");
 }
 
 /**
@@ -81,21 +94,23 @@ function isCommentMatchingProduct(
   }
 
   if (targetNum === null && displayCode) {
-    const dispMatch = displayCode.match(/(?:mã\s*(?:số)?|sp|#)?\s*0*(\d+)/i);
+    const dispMatch = displayCode.match(/(?:mã|ma\s*(?:số|so)?|sp|#)?\s*0*(\d+)/i);
     if (dispMatch) {
       targetNum = parseInt(dispMatch[1], 10);
     }
   }
 
   if (targetNum === null && productCode) {
-    const numMatch = productCode.match(/(?:sp|mã\s*(?:số)?|số|#)?\s*0*(\d+)/i);
+    const numMatch = productCode.match(/(?:sp|mã|ma\s*(?:số|so)?|số|so|#)?\s*0*(\d+)/i);
     if (numMatch) {
       targetNum = parseInt(numMatch[1], 10);
     }
   }
 
-  // 3. Trích xuất số thứ tự mà khách bình luận nhắc tới (VD: "Chốt Mã 1", "Lấy sp 2", "Mã 3")
-  const commentNumMatch = content.match(/(?:mã\s*(?:số)?|sp|#)\s*0*(\d+)/i);
+  // 3. Trích xuất số thứ tự mà khách bình luận nhắc tới (VD: "Chốt Mã 1", "Lấy sp 2", "Mã 3", "Ma 1", "Chốt 1")
+  const commentNumMatch =
+    content.match(/(?:mã|ma\s*(?:số|so)?|sp|#|số|so)\s*0*(\d+)/i) ||
+    content.match(/(?:chot|cho|chốt|mua|lay|lấy|order)\s+0*(\d+)\b/i);
   const commentNum = commentNumMatch ? parseInt(commentNumMatch[1], 10) : null;
 
   if (commentNum !== null) {
@@ -140,6 +155,77 @@ function isCommentMatchingProduct(
   return false;
 }
 
+const dispatchedOrderIds = new Set<string>();
+
+/**
+ * Phát sự kiện chốt đơn AI lên trình duyệt khi phát hiện bình luận được chuyển đổi thành đơn hàng
+ */
+function dispatchOrderDetectedFromMsg(serverMsg: StudioChatMessage) {
+  if (typeof window === "undefined") return;
+
+  // Tránh phát lặp lại sự kiện cho cùng một bình luận
+  if (dispatchedOrderIds.has(serverMsg.id)) return;
+  dispatchedOrderIds.add(serverMsg.id);
+  setTimeout(() => {
+    dispatchedOrderIds.delete(serverMsg.id);
+  }, 120_000);
+
+  // Trích xuất mã sản phẩm từ nội dung bình luận (ví dụ "Chốt Mã 2 x1" -> displayIndex: 2)
+  const codeMatch = serverMsg.content.match(/(?:mã\s*(?:số)?|ma|#|sp)\s*0*(\d+)/i);
+  const displayIndex = codeMatch ? codeMatch[1] : "";
+  const qtyMatch = serverMsg.content.match(/[x×*]\s*(\d+)/i);
+  const quantity = serverMsg.extractedQuantity
+    ? String(serverMsg.extractedQuantity)
+    : qtyMatch
+      ? qtyMatch[1]
+      : "1";
+
+  // Trích xuất màu và size nếu khách có chỉ định trong bình luận
+  const cleanContent = serverMsg.content
+    .replace(/(?:mã\s*(?:số)?|ma\s*(?:so)?|sp|#)\s*\d+/gi, " ")
+    .replace(/\b(?:mã|ma)\b/gi, " ");
+
+  let detectedSize: string | undefined = undefined;
+  const sizeMatch = cleanContent.match(/(?:size|sz|cỡ)\s*([a-zA-Z0-9]+)\b/i);
+  if (sizeMatch) {
+    detectedSize = sizeMatch[1].toUpperCase();
+  } else {
+    const stdSizeMatch = cleanContent.match(
+      /(?:^|[^\p{L}\p{N}])(xs|s|m|l|xl|xxl|2xl|3xl|freesize|fs)(?=$|[^\p{L}\p{N}])/iu
+    );
+    if (stdSizeMatch) {
+      detectedSize = stdSizeMatch[1].toUpperCase();
+    }
+  }
+
+  let detectedColor: string | undefined = undefined;
+  const colorMatch = serverMsg.content.match(/(?:màu|mau)\s+([a-zA-Z\u00C0-\u1EF9]+)/i);
+  if (colorMatch) {
+    detectedColor = colorMatch[1].trim();
+  }
+
+  window.dispatchEvent(
+    new CustomEvent("liveorder:order_detected", {
+      detail: {
+        commentId: serverMsg.id,
+        orderId: serverMsg.orderId || `ord-${serverMsg.id}`,
+        customerId: serverMsg.userId,
+        rawCustomerId: serverMsg.userId,
+        userId: serverMsg.userId,
+        customerName: serverMsg.userName,
+        displayIndex: displayIndex,
+        displayCode: displayIndex ? `Mã ${displayIndex}` : "",
+        productCode: serverMsg.extractedSku || (displayIndex ? `Mã ${displayIndex}` : ""),
+        productName: serverMsg.extractedProductName || "",
+        color: detectedColor,
+        size: detectedSize,
+        quantity: quantity,
+        holdExpiresAt: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
+      },
+    })
+  );
+}
+
 export function useIvsChat({
   livestreamId,
   userId = "merchant-host",
@@ -150,12 +236,22 @@ export function useIvsChat({
 }: UseIvsChatOptions) {
   const [connectionState, setConnectionState] =
     useState<IvsChatConnectionState>("DISCONNECTED");
-  const [chatMessages, setChatMessages] = useState<StudioChatMessage[]>(() => {
-    return getCachedChatMessages(livestreamId);
-  });
+  // Khởi tạo mảng rỗng an toàn cho SSR; nạp cache qua useEffect sau khi mount trên Client
+  const [chatMessages, setChatMessages] = useState<StudioChatMessage[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
   const [isLoadingEarlier, setIsLoadingEarlier] = useState(false);
   const [hasMoreEarlier, setHasMoreEarlier] = useState(true);
+
+  // Nạp tin nhắn cache an toàn trên Client sau khi mount
+  useEffect(() => {
+    if (typeof window === "undefined" || !livestreamId) return;
+    const cached = getCachedChatMessages(livestreamId);
+    if (cached && cached.length > 0) {
+      queueMicrotask(() => {
+        setChatMessages((prev) => (prev.length === 0 ? cached : prev));
+      });
+    }
+  }, [livestreamId]);
 
   const roomRef = useRef<ChatRoom | null>(null);
   const isConnectingRef = useRef(false);
@@ -165,6 +261,18 @@ export function useIvsChat({
   const isManuallyDisconnectedRef = useRef(false);
   const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
   const connectRef = useRef<(() => Promise<void>) | null>(null);
+
+  // Lưu trữ thông tin định danh bằng ref để tránh việc effect kết nối bị teardown/reconnect
+  // mỗi khi currentUser tải xong từ localStorage hoặc cập nhật thông tin người xem
+  const userIdRef = useRef(userId);
+  const usernameRef = useRef(username);
+  const roleRef = useRef(role);
+
+  useEffect(() => {
+    userIdRef.current = userId;
+    usernameRef.current = username;
+    roleRef.current = role;
+  }, [userId, username, role]);
 
   // Đổi phiên live thì nạp cache của phiên mới ngay trong lượt render này
   // (mẫu "adjust state when a prop changes" của React) thay vì trong
@@ -208,22 +316,17 @@ export function useIvsChat({
         const chronological = historicalMsgs;
 
         setChatMessages((prev) => {
-          // Xây dựng map các tin nhắn đã có trong cache (lưu giữ nhãn chốt đơn, trạng thái duyệt)
+          // Xây dựng map các tin nhắn đã có trong cache CHỈ THEO ID DUY NHẤT
           const prevMapById = new Map<string, StudioChatMessage>();
-          const prevMapByFp = new Map<string, StudioChatMessage>();
           prev.forEach((m) => {
             prevMapById.set(m.id, m);
-            const fp = `${m.userId || "anon"}:${m.content.trim().toLowerCase()}`;
-            prevMapByFp.set(fp, m);
           });
 
           const mapById = new Map<string, StudioChatMessage>();
-          const seenFingerprints = new Set<string>();
 
-          // 1. Dữ liệu từ Server kết hợp với metadata đã lưu trong cache
+          // 1. Dữ liệu từ Server kết hợp với metadata đã lưu trong cache theo đúng ID duy nhất của tin nhắn
           chronological.forEach((serverMsg) => {
-            const fp = `${serverMsg.userId || "anon"}:${serverMsg.content.trim().toLowerCase()}`;
-            const cachedMsg = prevMapById.get(serverMsg.id) || prevMapByFp.get(fp);
+            const cachedMsg = prevMapById.get(serverMsg.id);
 
             const isOrder = Boolean(serverMsg.orderCreated || cachedMsg?.orderCreated);
             const isReview = (cachedMsg?.status === "NEEDS_REVIEW" || serverMsg.status === "NEEDS_REVIEW") && !isOrder;
@@ -249,15 +352,12 @@ export function useIvsChat({
             };
 
             mapById.set(serverMsg.id, mergedMsg);
-            seenFingerprints.add(fp);
           });
 
-          // 2. Chỉ giữ lại các tin local chưa kịp đồng bộ nếu chưa tồn tại trên server (loại bỏ duplicate)
+          // 2. Giữ lại tin nhắn tạm optimistic (local-*) chưa kịp nhận ID từ server
           prev.forEach((localMsg) => {
-            const fp = `${localMsg.userId || "anon"}:${localMsg.content.trim().toLowerCase()}`;
-            if (!mapById.has(localMsg.id) && !seenFingerprints.has(fp)) {
+            if (localMsg.id.startsWith("local-") && !mapById.has(localMsg.id)) {
               mapById.set(localMsg.id, localMsg);
-              seenFingerprints.add(fp);
             }
           });
 
@@ -281,6 +381,323 @@ export function useIvsChat({
       isMounted = false;
     };
   }, [livestreamId, role]);
+
+  /**
+   * 2b. Định kỳ đồng bộ bình luận từ Backend mỗi 3 giây
+   * Đảm bảo mọi bình luận lưu DB (từ khách xem, app di động, test) đều xuất hiện bên Shop Studio
+   * ngay cả khi AWS IVS WebSocket chưa kích hoạt hoặc bị ngắt kết nối.
+   */
+  useEffect(() => {
+    if (!livestreamId || !isValidUuid(livestreamId)) return;
+
+    let isMounted = true;
+    const interval = setInterval(() => {
+      const fetchLimit = role === "HOST" ? 50 : 20;
+      getLivestreamComments(livestreamId, { limit: fetchLimit })
+        .then((latestMsgs) => {
+          if (!isMounted || !latestMsgs || latestMsgs.length === 0) return;
+
+          setChatMessages((prev) => {
+            const prevMapById = new Map<string, StudioChatMessage>();
+            prev.forEach((m) => {
+              prevMapById.set(m.id, m);
+            });
+
+            let hasNew = false;
+            const updated = [...prev];
+
+            latestMsgs.forEach((serverMsg) => {
+              const cached = prevMapById.get(serverMsg.id);
+
+              if (!cached) {
+                // Kiểm tra xem có tin nhắn local nào tương ứng đang chờ cập nhật ID không
+                const localIdx = updated.findIndex(
+                  (m) =>
+                    (m.id.startsWith("local-") || m.id === serverMsg.id) &&
+                    (String(m.userId) === String(serverMsg.userId) ||
+                      (m.userName && serverMsg.userName && m.userName.toLowerCase().trim() === serverMsg.userName.toLowerCase().trim())) &&
+                    m.content.trim().toLowerCase() === serverMsg.content.trim().toLowerCase()
+                );
+                if (localIdx > -1) {
+                  const wasOrder = Boolean(updated[localIdx].orderCreated);
+                  const isOrder = Boolean(serverMsg.orderCreated || wasOrder);
+                  const isReview =
+                    (updated[localIdx].status === "NEEDS_REVIEW" || serverMsg.status === "NEEDS_REVIEW") && !isOrder;
+
+                  updated[localIdx] = {
+                    ...updated[localIdx],
+                    ...serverMsg,
+                    id: serverMsg.id,
+                    orderCreated: isOrder,
+                    badge: isOrder
+                      ? "AI Chốt Đơn"
+                      : isReview
+                        ? "Cần xử lý"
+                        : (serverMsg.badge || updated[localIdx].badge),
+                    status: isOrder
+                      ? "PENDING_CONFIRMATION"
+                      : isReview
+                        ? "NEEDS_REVIEW"
+                        : (serverMsg.status || updated[localIdx].status),
+                    orderId: updated[localIdx].orderId || serverMsg.orderId,
+                    extractedSku: updated[localIdx].extractedSku || serverMsg.extractedSku,
+                    extractedProductName: updated[localIdx].extractedProductName || serverMsg.extractedProductName,
+                    extractedQuantity: updated[localIdx].extractedQuantity || serverMsg.extractedQuantity,
+                  };
+                  prevMapById.set(serverMsg.id, updated[localIdx]);
+                  hasNew = true;
+                  // Khi Server / AI Worker xác nhận chốt đơn thành công trong DB, phát sự kiện chốt đơn
+                  if (serverMsg.orderCreated && !wasOrder) {
+                    dispatchOrderDetectedFromMsg(serverMsg);
+                  }
+                } else {
+                  updated.push(serverMsg);
+                  prevMapById.set(serverMsg.id, serverMsg);
+                  hasNew = true;
+                  onMessageReceivedRef.current?.(serverMsg);
+                  // Chỉ phát sự kiện chốt đơn với tin nhắn mới phát sinh trong 30 giây gần nhất,
+                  // tránh nạp lại các đơn cũ từ phiên trước hoặc từ các phút trước.
+                  const msgAgeMs = serverMsg.createdAt
+                    ? Date.now() - new Date(serverMsg.createdAt).getTime()
+                    : 0;
+                  const isRecentMsg = !serverMsg.createdAt || msgAgeMs < 30_000;
+                  if (serverMsg.orderCreated && isRecentMsg) {
+                    dispatchOrderDetectedFromMsg(serverMsg);
+                  }
+                }
+              } else {
+                // ĐÃ CÓ TRONG CACHE: Kiểm tra xem server có cập nhật trạng thái mới không (ví dụ: AI vừa chốt đơn)
+                const wasOrder = Boolean(cached.orderCreated);
+                const isNowOrder = Boolean(serverMsg.orderCreated && !wasOrder);
+                const isStatusChanged = serverMsg.status && serverMsg.status !== cached.status;
+                const isBadgeChanged = serverMsg.badge && serverMsg.badge !== cached.badge;
+
+                if (isNowOrder || isStatusChanged || isBadgeChanged) {
+                  const targetIdx = updated.findIndex((m) => m.id === serverMsg.id);
+                  if (targetIdx > -1) {
+                    const isOrder = Boolean(wasOrder || serverMsg.orderCreated);
+                    const isReview =
+                      (cached.status === "NEEDS_REVIEW" || serverMsg.status === "NEEDS_REVIEW") && !isOrder;
+
+                    updated[targetIdx] = {
+                      ...cached,
+                      ...serverMsg,
+                      orderCreated: isOrder,
+                      badge: isOrder
+                        ? "AI Chốt Đơn"
+                        : isReview
+                          ? "Cần xử lý"
+                          : (serverMsg.badge || cached.badge),
+                      status: isOrder
+                        ? "PENDING_CONFIRMATION"
+                        : isReview
+                          ? "NEEDS_REVIEW"
+                          : (serverMsg.status || cached.status),
+                      orderId: cached.orderId || serverMsg.orderId,
+                      extractedSku: cached.extractedSku || serverMsg.extractedSku,
+                      extractedProductName: cached.extractedProductName || serverMsg.extractedProductName,
+                      extractedQuantity: cached.extractedQuantity || serverMsg.extractedQuantity,
+                    };
+                    prevMapById.set(serverMsg.id, updated[targetIdx]);
+                    hasNew = true;
+
+                    if (isNowOrder) {
+                      const msgAgeMs = serverMsg.createdAt
+                        ? Date.now() - new Date(serverMsg.createdAt).getTime()
+                        : 0;
+                      const isRecentMsg = !serverMsg.createdAt || msgAgeMs < 30_000;
+                      if (isRecentMsg) {
+                        dispatchOrderDetectedFromMsg(serverMsg);
+                      }
+                    }
+                  }
+                }
+              }
+            });
+
+            if (hasNew) {
+              saveCachedChatMessages(livestreamId, updated);
+              return updated;
+            }
+            return prev;
+          });
+        })
+        .catch(() => {});
+    }, 3000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [livestreamId, role]);
+
+  /**
+   * 2c. Đồng bộ thời gian thực đa tab trên cùng trình duyệt (Shop Studio tab <-> Khách xem live tab)
+   * Sử dụng BroadcastChannel để tin nhắn xuất hiện tức thì giữa các tab cùng origin
+   */
+  useEffect(() => {
+    if (typeof window === "undefined" || !livestreamId) return;
+    // Với phiên thật (có UUID hợp lệ), AWS IVS Chat WebSocket là kênh truyền tin duy nhất.
+    // Tuyệt đối không dùng BroadcastChannel cho phiên thật để tránh nhân đôi tin nhắn giữa các tab mở cùng máy.
+    if (isValidUuid(livestreamId)) return;
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if ("BroadcastChannel" in window) {
+        channel = new BroadcastChannel(`liveorder_chat_channel_${livestreamId}`);
+        channel.onmessage = (event: MessageEvent<StudioChatMessage>) => {
+          const msg = event.data;
+          if (msg && msg.id && msg.content) {
+            setChatMessages((prev) => {
+              // Khớp chính xác theo ID tin nhắn (tránh ghi đè nhầm bình luận trùng nội dung)
+              const existingIdx = prev.findIndex((m) => m.id === msg.id);
+              if (existingIdx > -1) {
+                if (
+                  msg.orderCreated ||
+                  (msg.badge && msg.badge !== prev[existingIdx].badge) ||
+                  (msg.status && msg.status !== prev[existingIdx].status)
+                ) {
+                  const updated = [...prev];
+                  const isOrder = updated[existingIdx].orderCreated || msg.orderCreated;
+                  updated[existingIdx] = {
+                    ...updated[existingIdx],
+                    ...msg,
+                    orderCreated: isOrder,
+                    badge: isOrder
+                      ? "AI Chốt Đơn"
+                      : (msg.badge || updated[existingIdx].badge),
+                    status: isOrder
+                      ? "PENDING_CONFIRMATION"
+                      : (msg.status || updated[existingIdx].status),
+                  };
+                  saveCachedChatMessages(livestreamId, updated);
+                  return updated;
+                }
+                return prev;
+              }
+              const next = [...prev, msg];
+              saveCachedChatMessages(livestreamId, next);
+              return next;
+            });
+            onMessageReceivedRef.current?.(msg);
+          }
+        };
+      }
+    } catch {
+      // Ignore BroadcastChannel fallback
+    }
+
+    const handleOrderDetectedWindow = (e: Event) => {
+      const customEvt = e as CustomEvent<Record<string, string>>;
+      const attr = customEvt.detail;
+      if (!attr) return;
+
+      // Nếu sự kiện được phát ra từ WebSocket onEventReceived của chính hook này, bỏ qua để tránh gán nhãn lần 2
+      if (attr.__fromWebSocket === "true") return;
+
+      setChatMessages((prev) => {
+        const customerNameLower = (attr.customerName || "").toLowerCase().trim();
+        let matchedIndex = -1;
+        if (attr.commentId) {
+          matchedIndex = prev.findIndex((m) => m.id === attr.commentId);
+        }
+        if (matchedIndex === -1) {
+          const isGenericCustomer =
+            !customerNameLower ||
+            customerNameLower === "khách chốt đơn" ||
+            customerNameLower === "khách" ||
+            customerNameLower === "bạn" ||
+            customerNameLower === "khách hàng";
+
+          // Tìm theo thứ tự gửi (FIFO - từ cũ đến mới): Ưu tiên khớp bình luận sớm nhất của khách mà chưa được chốt đơn
+          for (let i = 0; i < prev.length; i++) {
+            const m = prev[i];
+            const targetUserId = attr.rawCustomerId || attr.userId;
+            const mUserId = m.userId;
+
+            let isUserMatch = false;
+            if (
+              targetUserId &&
+              mUserId &&
+              !mUserId.startsWith("local-") &&
+              mUserId !== "guest-buyer" &&
+              targetUserId !== "guest-buyer"
+            ) {
+              // 1. Khi có ID tài khoản: BẮT BUỘC khớp chính xác ID, không fallback sang tên
+              isUserMatch =
+                String(mUserId) === String(targetUserId) ||
+                (Boolean(attr.customerId) && String(mUserId) === String(attr.customerId));
+            } else if (isGenericCustomer) {
+              isUserMatch = true;
+            } else if (m.userName) {
+              // 2. So khớp tên CHÍNH XÁC, tuyệt đối không dùng substring includes()
+              const mName = m.userName.toLowerCase().trim();
+              const mNorm = removeDiacritics(mName);
+              const cNorm = removeDiacritics(customerNameLower);
+              isUserMatch =
+                mName === customerNameLower ||
+                (Boolean(mNorm && cNorm) && mNorm === cNorm);
+            }
+
+            if (
+              m.userId !== "ai-system" &&
+              !m.orderCreated &&
+              isUserMatch &&
+              !/(?:không|đừng|chưa|chẳng)/i.test(m.content) &&
+              isCommentMatchingProduct(
+                m.content,
+                attr.productCode,
+                attr.productName,
+                attr.displayCode,
+                attr.displayIndex
+              )
+            ) {
+              matchedIndex = i;
+              break;
+            }
+          }
+        }
+
+        if (matchedIndex === -1) return prev;
+
+        const updated = prev.map((m, idx) => {
+          if (idx === matchedIndex) {
+            return {
+              ...m,
+              status: "PENDING_CONFIRMATION" as const,
+              badge: "AI Chốt Đơn" as const,
+              orderCreated: true,
+              extractedSku: attr.productCode,
+              extractedProductName: attr.productName,
+              extractedQuantity: Number(attr.quantity) || 1,
+              orderId: attr.orderCode || attr.orderId,
+            };
+          }
+          return m;
+        });
+
+        saveCachedChatMessages(livestreamId, updated);
+
+        // Broadcast sang tab khác (ví dụ Shop Studio)
+        try {
+          if (channel) {
+            channel.postMessage(updated[matchedIndex]);
+          }
+        } catch {
+          // ignore
+        }
+
+        return updated;
+      });
+    };
+
+    window.addEventListener("liveorder:order_detected", handleOrderDetectedWindow);
+
+    return () => {
+      channel?.close();
+      window.removeEventListener("liveorder:order_detected", handleOrderDetectedWindow);
+    };
+  }, [livestreamId]);
 
   /**
    * Tải tiếp các tin nhắn cũ hơn khi người dùng cuộn lên trên xem lịch sử
@@ -325,7 +742,7 @@ export function useIvsChat({
   }, [livestreamId, isLoadingEarlier, hasMoreEarlier, chatMessages]);
 
   /**
-   * Kiểm tra tin nhắn trùng lặp (cùng người gửi + nội dung trong vòng 4s)
+   * Kiểm tra tin nhắn trùng lặp
    * Ngăn hiện tượng nhân đôi tin nhắn giữa WebSocket message và REST event broadcast
    */
   const isDuplicateMessage = useCallback((msg: StudioChatMessage): boolean => {
@@ -339,13 +756,22 @@ export function useIvsChat({
       }
     }
 
-    const key = `${msg.userId || "anon"}:${msg.content.trim().toLowerCase()}`;
-    const lastSeen = map.get(key);
-    if (lastSeen && now - lastSeen < 4000) {
+    // 1. Chống trùng theo ID duy nhất
+    if (msg.id && map.has(`id:${msg.id}`)) {
       return true;
     }
+    if (msg.id) {
+      map.set(`id:${msg.id}`, now);
+    }
 
-    map.set(key, now);
+    // 2. Chống hiện tượng nhân đôi giữa WebSocket message và REST event broadcast (trong vòng 1.5s)
+    const contentKey = `text:${msg.content.trim().toLowerCase()}`;
+    const lastContentTime = map.get(contentKey);
+    if (lastContentTime && now - lastContentTime < 1500) {
+      return true;
+    }
+    map.set(contentKey, now);
+
     return false;
   }, []);
 
@@ -379,9 +805,9 @@ export function useIvsChat({
       let initialToken;
       try {
         initialToken = await getIvsChatToken(livestreamId, {
-          userId,
-          username,
-          role,
+          userId: userIdRef.current,
+          username: usernameRef.current,
+          role: roleRef.current,
         });
       } catch {
         // Backend offline hoặc chưa có phòng chat -> fallback sang local chat
@@ -400,9 +826,9 @@ export function useIvsChat({
         tokenProvider: async () => {
           try {
             const res = await getIvsChatToken(livestreamId, {
-              userId,
-              username,
-              role,
+              userId: userIdRef.current,
+              username: usernameRef.current,
+              role: roleRef.current,
             });
 
             return {
@@ -481,22 +907,40 @@ export function useIvsChat({
             return prev;
           }
 
-          // Thay thế tin nhắn tạm local (nếu có) bằng tin nhắn thực từ IVS
-          const fp = `${studioMsg.userId || "anon"}:${studioMsg.content.trim().toLowerCase()}`;
-          const hasLocalOptimistic = prev.some(
+          // Thay thế duy nhất 1 tin nhắn tạm local (nếu có) bằng tin nhắn thực từ IVS
+          const localIdx = prev.findIndex(
             (m) =>
               (m.id.startsWith("local-") || m.id.startsWith("msg-")) &&
-              `${m.userId || "anon"}:${m.content.trim().toLowerCase()}` === fp
+              m.content.trim().toLowerCase() === studioMsg.content.trim().toLowerCase()
           );
 
           let updated: StudioChatMessage[];
-          if (hasLocalOptimistic) {
-            updated = prev.map((m) =>
-              (m.id.startsWith("local-") || m.id.startsWith("msg-")) &&
-                `${m.userId || "anon"}:${m.content.trim().toLowerCase()}` === fp
-                ? studioMsg
-                : m
-            );
+          if (localIdx > -1) {
+            updated = [...prev];
+            const prevMsg = prev[localIdx];
+            const isOrder = Boolean(prevMsg.orderCreated || studioMsg.orderCreated);
+            const isReview =
+              (prevMsg.status === "NEEDS_REVIEW" || studioMsg.status === "NEEDS_REVIEW") && !isOrder;
+
+            updated[localIdx] = {
+              ...studioMsg,
+              orderCreated: isOrder,
+              badge: isOrder
+                ? "AI Chốt Đơn"
+                : isReview
+                  ? "Cần xử lý"
+                  : (studioMsg.badge || prevMsg.badge),
+              status: isOrder
+                ? "PENDING_CONFIRMATION"
+                : isReview
+                  ? "NEEDS_REVIEW"
+                  : (studioMsg.status || prevMsg.status),
+              reviewReason: prevMsg.reviewReason || studioMsg.reviewReason,
+              orderId: prevMsg.orderId || studioMsg.orderId,
+              extractedSku: prevMsg.extractedSku || studioMsg.extractedSku,
+              extractedProductName: prevMsg.extractedProductName || studioMsg.extractedProductName,
+              extractedQuantity: prevMsg.extractedQuantity || studioMsg.extractedQuantity,
+            };
           } else {
             // Thứ tự tự nhiên: tin nhắn mới được THÊM VÀO CUỐI MẢNG
             updated = [...prev, studioMsg];
@@ -549,22 +993,40 @@ export function useIvsChat({
               return prev;
             }
 
-            // Thay thế tin nhắn tạm local nếu trùng khớp nội dung
-            const fp = `${studioMsg.userId || "anon"}:${studioMsg.content.trim().toLowerCase()}`;
-            const hasLocalOptimistic = prev.some(
+            // Thay thế duy nhất 1 tin nhắn tạm local (nếu có) bằng tin nhắn thực từ server
+            const localIdx = prev.findIndex(
               (m) =>
                 (m.id.startsWith("local-") || m.id.startsWith("msg-")) &&
-                `${m.userId || "anon"}:${m.content.trim().toLowerCase()}` === fp
+                m.content.trim().toLowerCase() === studioMsg.content.trim().toLowerCase()
             );
 
             let updated: StudioChatMessage[];
-            if (hasLocalOptimistic) {
-              updated = prev.map((m) =>
-                (m.id.startsWith("local-") || m.id.startsWith("msg-")) &&
-                  `${m.userId || "anon"}:${m.content.trim().toLowerCase()}` === fp
-                  ? studioMsg
-                  : m
-              );
+            if (localIdx > -1) {
+              updated = [...prev];
+              const prevMsg = prev[localIdx];
+              const isOrder = Boolean(prevMsg.orderCreated || studioMsg.orderCreated);
+              const isReview =
+                (prevMsg.status === "NEEDS_REVIEW" || studioMsg.status === "NEEDS_REVIEW") && !isOrder;
+
+              updated[localIdx] = {
+                ...studioMsg,
+                orderCreated: isOrder,
+                badge: isOrder
+                  ? "AI Chốt Đơn"
+                  : isReview
+                    ? "Cần xử lý"
+                    : (studioMsg.badge || prevMsg.badge),
+                status: isOrder
+                  ? "PENDING_CONFIRMATION"
+                  : isReview
+                    ? "NEEDS_REVIEW"
+                    : (studioMsg.status || prevMsg.status),
+                reviewReason: prevMsg.reviewReason || studioMsg.reviewReason,
+                orderId: prevMsg.orderId || studioMsg.orderId,
+                extractedSku: prevMsg.extractedSku || studioMsg.extractedSku,
+                extractedProductName: prevMsg.extractedProductName || studioMsg.extractedProductName,
+                extractedQuantity: prevMsg.extractedQuantity || studioMsg.extractedQuantity,
+              };
             } else {
               // Thứ tự tự nhiên: tin nhắn mới được THÊM VÀO CUỐI MẢNG
               updated = [...prev, studioMsg];
@@ -581,7 +1043,9 @@ export function useIvsChat({
           const attr = evt.attributes;
           if (typeof window !== "undefined") {
             window.dispatchEvent(
-              new CustomEvent("liveorder:order_detected", { detail: attr })
+              new CustomEvent("liveorder:order_detected", {
+                detail: { ...attr, __fromWebSocket: "true" },
+              })
             );
           }
 
@@ -603,6 +1067,23 @@ export function useIvsChat({
               matchedIndex = prev.findIndex((m) => m.id === attr.commentId);
             }
             if (matchedIndex === -1) {
+              const customerNameLower = (attr.customerName || "").toLowerCase().trim();
+              matchedIndex = prev.findIndex(
+                (m) =>
+                  (m.id.startsWith("local-") || m.id.startsWith("msg-")) &&
+                  !m.orderCreated &&
+                  (String(m.userId) === String(attr.rawCustomerId || attr.userId) ||
+                    (m.userName && m.userName.toLowerCase().trim() === customerNameLower)) &&
+                  isCommentMatchingProduct(
+                    m.content,
+                    attr.productCode,
+                    attr.productName,
+                    attr.displayCode,
+                    attr.displayIndex
+                  )
+              );
+            }
+            if (matchedIndex === -1) {
               const isGenericCustomer =
                 !customerNameLower ||
                 customerNameLower === "khách chốt đơn" ||
@@ -610,19 +1091,50 @@ export function useIvsChat({
                 customerNameLower === "bạn" ||
                 customerNameLower === "khách hàng";
 
-              // Tìm từ dưới lên: Phải khớp tên người mua VÀ nội dung bình luận phải nói đúng sản phẩm đó!
-              for (let i = prev.length - 1; i >= 0; i--) {
+              // Tìm theo thứ tự gửi (FIFO - từ cũ đến mới): Ưu tiên khớp bình luận sớm nhất của khách mà chưa được chốt đơn
+              for (let i = 0; i < prev.length; i++) {
                 const m = prev[i];
-                const isNameMatch =
-                  isGenericCustomer ||
-                  (m.userName &&
-                    (m.userName.toLowerCase().trim().includes(customerNameLower) ||
-                      customerNameLower.includes(m.userName.toLowerCase().trim())));
+                const targetUserId = attr.rawCustomerId || attr.userId;
+                const mUserId = m.userId;
+
+                let isUserMatch = false;
+                if (
+                  targetUserId &&
+                  mUserId &&
+                  !mUserId.startsWith("local-") &&
+                  mUserId !== "guest-buyer" &&
+                  targetUserId !== "guest-buyer"
+                ) {
+                  // 1. Khi có ID tài khoản: So khớp ID
+                  isUserMatch =
+                    String(mUserId) === String(targetUserId) ||
+                    (Boolean(attr.customerId) && String(mUserId) === String(attr.customerId));
+
+                  // Dự phòng: nếu targetUserId là UUID còn mUserId là số thô, khớp thêm tên chính xác
+                  if (!isUserMatch && m.userName && !isGenericCustomer) {
+                    const mName = m.userName.toLowerCase().trim();
+                    const mNorm = removeDiacritics(mName);
+                    const cNorm = removeDiacritics(customerNameLower);
+                    isUserMatch =
+                      mName === customerNameLower ||
+                      (Boolean(mNorm && cNorm) && mNorm === cNorm);
+                  }
+                } else if (isGenericCustomer) {
+                  isUserMatch = true;
+                } else if (m.userName) {
+                  // 2. So khớp tên CHÍNH XÁC, tuyệt đối không dùng substring includes()
+                  const mName = m.userName.toLowerCase().trim();
+                  const mNorm = removeDiacritics(mName);
+                  const cNorm = removeDiacritics(customerNameLower);
+                  isUserMatch =
+                    mName === customerNameLower ||
+                    (Boolean(mNorm && cNorm) && mNorm === cNorm);
+                }
 
                 if (
                   m.userId !== "ai-system" &&
                   !m.orderCreated &&
-                  isNameMatch &&
+                  isUserMatch &&
                   !/(?:không|đừng|chưa|chẳng)/i.test(m.content) &&
                   isCommentMatchingProduct(
                     m.content,
@@ -642,6 +1154,7 @@ export function useIvsChat({
               if (idx === matchedIndex) {
                 return {
                   ...m,
+                  id: attr.commentId || m.id,
                   status: "PENDING_CONFIRMATION" as const,
                   badge: "AI Chốt Đơn" as const,
                   orderCreated: true,
@@ -655,6 +1168,18 @@ export function useIvsChat({
             });
 
             saveCachedChatMessages(livestreamId, updated);
+
+            // Đồng bộ sang tab khác qua BroadcastChannel (Shop Studio, Customer Tab)
+            if (matchedIndex > -1 && typeof window !== "undefined" && "BroadcastChannel" in window) {
+              try {
+                const ch = new BroadcastChannel(`liveorder_chat_channel_${livestreamId}`);
+                ch.postMessage(updated[matchedIndex]);
+                ch.close();
+              } catch {
+                // ignore
+              }
+            }
+
             return updated;
           });
         }
@@ -715,6 +1240,30 @@ export function useIvsChat({
               matchedIndex = prev.findIndex((m) => m.id === attr.commentId);
             }
             if (matchedIndex === -1) {
+              const isCooldown =
+                attr.reviewReason?.includes("Cooldown") ||
+                attr.reviewReason?.includes("quá nhanh") ||
+                attr.reasonCodes?.includes("order_cooldown") ||
+                attr.reasonCodes?.includes("duplicate_flood");
+
+              // Ưu tiên tìm tin nhắn tạm local-... của người gửi khớp sản phẩm
+              matchedIndex = prev.findIndex(
+                (m) =>
+                  (m.id.startsWith("local-") || m.id.startsWith("msg-")) &&
+                  !m.orderCreated &&
+                  (String(m.userId) === String(attr.rawCustomerId || attr.userId) ||
+                    (m.userName && m.userName.toLowerCase().trim() === customerNameLower)) &&
+                  (isCooldown ||
+                    isCommentMatchingProduct(
+                      m.content,
+                      attr.productCode,
+                      undefined,
+                      attr.displayCode,
+                      attr.displayIndex
+                    ))
+              );
+            }
+            if (matchedIndex === -1) {
               const isGenericCustomer =
                 !customerNameLower ||
                 customerNameLower === "khách chốt đơn" ||
@@ -730,13 +1279,44 @@ export function useIvsChat({
 
               for (let i = prev.length - 1; i >= 0; i--) {
                 const m = prev[i];
-                const isNameMatch =
-                  isGenericCustomer ||
-                  (m.userName &&
-                    (m.userName.toLowerCase().trim().includes(customerNameLower) ||
-                      customerNameLower.includes(m.userName.toLowerCase().trim())));
+                const targetUserId = attr.rawCustomerId || attr.userId;
+                const mUserId = m.userId;
 
-                if (m.userId !== "ai-system" && !m.orderCreated && isNameMatch) {
+                let isUserMatch = false;
+                if (
+                  targetUserId &&
+                  mUserId &&
+                  !mUserId.startsWith("local-") &&
+                  mUserId !== "guest-buyer" &&
+                  targetUserId !== "guest-buyer"
+                ) {
+                  // 1. Khi có ID tài khoản: So khớp ID
+                  isUserMatch =
+                    String(mUserId) === String(targetUserId) ||
+                    (Boolean(attr.customerId) && String(mUserId) === String(attr.customerId));
+
+                  // Dự phòng: nếu targetUserId là UUID còn mUserId là số thô, khớp thêm tên chính xác
+                  if (!isUserMatch && m.userName && !isGenericCustomer) {
+                    const mName = m.userName.toLowerCase().trim();
+                    const mNorm = removeDiacritics(mName);
+                    const cNorm = removeDiacritics(customerNameLower);
+                    isUserMatch =
+                      mName === customerNameLower ||
+                      (Boolean(mNorm && cNorm) && mNorm === cNorm);
+                  }
+                } else if (isGenericCustomer) {
+                  isUserMatch = true;
+                } else if (m.userName) {
+                  // 2. So khớp tên CHÍNH XÁC, tuyệt đối không dùng substring includes()
+                  const mName = m.userName.toLowerCase().trim();
+                  const mNorm = removeDiacritics(mName);
+                  const cNorm = removeDiacritics(customerNameLower);
+                  isUserMatch =
+                    mName === customerNameLower ||
+                    (Boolean(mNorm && cNorm) && mNorm === cNorm);
+                }
+
+                if (m.userId !== "ai-system" && !m.orderCreated && isUserMatch) {
                   if (isCooldown) {
                     matchedIndex = i;
                     break;
@@ -761,6 +1341,7 @@ export function useIvsChat({
               if (idx === matchedIndex) {
                 return {
                   ...m,
+                  id: attr.commentId || m.id,
                   status: "NEEDS_REVIEW" as const,
                   badge: "Cần xử lý" as const,
                   reviewReason: attr.reviewReason || attr.message || "Cần bổ sung chi tiết",
@@ -784,7 +1365,7 @@ export function useIvsChat({
       setConnectionState("CONNECTED");
       isConnectingRef.current = false;
     }
-  }, [livestreamId, userId, username, role, isDuplicateMessage, autoConnect]);
+  }, [livestreamId, isDuplicateMessage, autoConnect]);
 
   useEffect(() => {
     connectRef.current = connect;
@@ -820,21 +1401,25 @@ export function useIvsChat({
       const cleanContent = content.trim();
       if (!cleanContent) return;
 
+      const currentUserId = userIdRef.current || userId;
+      const currentUsername = usernameRef.current || username;
+      const currentRole = roleRef.current || role;
+
       const now = Date.now();
-      const fp = `${userId || "anon"}:${cleanContent.toLowerCase()}`;
+      const fp = `${currentUserId || "anon"}:${cleanContent.toLowerCase()}`;
       const lastSentTime = recentSeenRef.current.get(fp);
       const isDuplicateFlood =
-        role !== "HOST" &&
-        role !== "MODERATOR" &&
+        currentRole !== "HOST" &&
+        currentRole !== "MODERATOR" &&
         lastSentTime !== undefined &&
-        now - lastSentTime < 5000;
+        now - lastSentTime < 2000;
 
       // 1. Hiển thị lạc quan (Optimistic UI) ngay lập tức trên tab người gửi
       const localMsg: StudioChatMessage = {
         id: `local-${now}`,
-        userId,
-        userName: username,
-        badge: role === "HOST" ? "Chủ shop" : isDuplicateFlood ? "Cần xử lý" : undefined,
+        userId: currentUserId,
+        userName: currentUsername,
+        badge: currentRole === "HOST" ? "Chủ shop" : isDuplicateFlood ? "Cần xử lý" : undefined,
         status: isDuplicateFlood ? "NEEDS_REVIEW" : undefined,
         reviewReason: isDuplicateFlood ? "Thao tác quá nhanh" : undefined,
         content: cleanContent,
@@ -844,12 +1429,28 @@ export function useIvsChat({
         }),
       };
 
+      // Đánh dấu ID bình luận được gửi từ tab này
+      trackSentCommentId(localMsg.id);
+
       setChatMessages((prev) => {
         const updated = [...prev, localMsg];
         saveCachedChatMessages(livestreamId, updated);
         return updated;
       });
       onMessageReceivedRef.current?.(localMsg);
+
+      // Chỉ phát sóng tức thì sang tab khác qua BroadcastChannel khi là phiên mock/demo (không có WebSocket thật)
+      if (!isValidUuid(livestreamId)) {
+        try {
+          if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+            const ch = new BroadcastChannel(`liveorder_chat_channel_${livestreamId}`);
+            ch.postMessage(localMsg);
+            ch.close();
+          }
+        } catch {
+          // Ignore BroadcastChannel error
+        }
+      }
 
       // Đánh dấu fingerprint để tránh hiển thị duplicate khi event app:comment dội về chính tab này
       recentSeenRef.current.set(fp, now);
@@ -859,10 +1460,10 @@ export function useIvsChat({
           new CustomEvent("liveorder:order_needs_clarification", {
             detail: {
               commentId: localMsg.id,
-              customerId: userId,
-              customerName: username,
-              message: `@${username || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 5 giây để hệ thống hoàn tất lượt chốt trước đó nhé!`,
-              reviewReason: "Thao tác quá nhanh (Trùng lặp 5s)",
+              customerId: currentUserId,
+              customerName: currentUsername,
+              message: `@${currentUsername || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 2 giây để hệ thống hoàn tất lượt chốt trước đó nhé!`,
+              reviewReason: "Thao tác quá nhanh (Trùng lặp 2s)",
               reasonCodes: "duplicate_flood,order_cooldown",
               isInvalidCode: "false",
             },
@@ -873,22 +1474,34 @@ export function useIvsChat({
       // 2. Gửi lên Commerce Backend để lưu DB/Redis, đẩy SQS và Backend broadcast app:comment tới tất cả người xem khác
       if (isValidUuid(livestreamId)) {
         void postLivestreamComment(livestreamId, {
-          userId,
-          username,
+          userId: String(currentUserId || "guest-buyer"),
+          username: String(currentUsername || "Khách hàng"),
           content: cleanContent,
-          role: role === "HOST" ? "host" : role === "MODERATOR" ? "moderator" : "buyer",
+          role: currentRole === "HOST" ? "host" : currentRole === "MODERATOR" ? "moderator" : "buyer",
           skipIvsBroadcast: false,
-        }).then((savedMsg) => {
+        }).then((res: unknown) => {
+          const savedMsg = (res && typeof res === "object" && "comment" in res ? res.comment : res) as StudioChatMessage | null;
           if (savedMsg?.id) {
+            trackSentCommentId(savedMsg.id);
             setChatMessages((prev) =>
               prev.map((m) => {
-                if (m.id === localMsg.id) {
+                if (m.id === localMsg.id || m.id === savedMsg.id) {
+                  const isOrder = Boolean(m.orderCreated || savedMsg.orderCreated);
                   return {
                     ...m,
                     id: savedMsg.id,
-                    status: savedMsg.status || m.status,
-                    badge: savedMsg.badge || m.badge,
+                    orderCreated: isOrder,
+                    status: isOrder
+                      ? "PENDING_CONFIRMATION"
+                      : (savedMsg.status || m.status),
+                    badge: isOrder
+                      ? "AI Chốt Đơn"
+                      : (savedMsg.badge || m.badge),
                     reviewReason: savedMsg.reviewReason || m.reviewReason,
+                    orderId: m.orderId || savedMsg.orderId,
+                    extractedSku: m.extractedSku || savedMsg.extractedSku,
+                    extractedProductName: m.extractedProductName || savedMsg.extractedProductName,
+                    extractedQuantity: m.extractedQuantity || savedMsg.extractedQuantity,
                   };
                 }
                 return m;
@@ -901,11 +1514,11 @@ export function useIvsChat({
                   new CustomEvent("liveorder:order_needs_clarification", {
                     detail: {
                       commentId: savedMsg.id,
-                      customerId: userId,
-                      customerName: username,
+                      customerId: currentUserId,
+                      customerName: currentUsername,
                       message: savedMsg.reviewReason?.includes("ơi")
                         ? savedMsg.reviewReason
-                        : `@${username || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 5 giây nhé!`,
+                        : `@${currentUsername || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 2 giây nhé!`,
                       reviewReason: savedMsg.reviewReason || "Thao tác quá nhanh",
                       reasonCodes: "duplicate_flood,order_cooldown",
                       isInvalidCode: "false",
@@ -918,20 +1531,11 @@ export function useIvsChat({
         });
       }
 
-      // 3. Nếu đang kết nối IVS room thật, vẫn thử gửi song song qua room.sendMessage (nếu fail thì Backend đã broadcast giúp)
-      if (roomRef.current && connectionStateRef.current === "CONNECTED") {
-        try {
-          const { SendMessageRequest } = await import(
-            "amazon-ivs-chat-messaging"
-          );
-          const req = new SendMessageRequest(cleanContent, attributes);
-          void roomRef.current.sendMessage(req).catch(() => { });
-        } catch {
-          // Bỏ qua lỗi gửi client WebSocket, Backend sendEvent đã đảm bảo đồng bộ
-        }
-      }
+      // Lưu ý: Bình luận đã được gửi tới Commerce Backend qua postLivestreamComment ở trên,
+      // Backend sẽ lưu DB, đẩy SQS cho AI và broadcast app:comment qua AWS IVS Chat.
+      // Không gọi thêm room.sendMessage song song ở đây để tránh bị nhận 2 tin nhắn trùng lặp.
     },
-    [livestreamId, userId, username, role]
+    [livestreamId]
   );
 
   useEffect(() => {
@@ -940,7 +1544,7 @@ export function useIvsChat({
     if (autoConnect && livestreamId) {
       const timer = setTimeout(() => {
         if (!isCancelled) {
-          void connect();
+          void connectRef.current?.();
         }
       }, 0);
 
@@ -954,7 +1558,7 @@ export function useIvsChat({
     return () => {
       disconnect();
     };
-  }, [autoConnect, livestreamId, connect, disconnect]);
+  }, [autoConnect, livestreamId, disconnect]);
 
   // Tự động hồi sinh kết nối khi trình duyệt phát hiện có mạng Internet trở lại
   useEffect(() => {

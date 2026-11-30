@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { AlertCircle, CheckCircle2, Info, Trash2, X } from "lucide-react";
 import { mockLivestreams } from "../../mocks/livestream.mock";
 import { getLivestreams, deleteLivestream } from "../../api/get-livestreams";
+import { getActiveUserRole } from "../../api/create-livestream";
 import type { Livestream } from "../../types/livestream";
 import { LivestreamFilters, type DatePreset } from "./livestream-filters";
 import { LivestreamKpiGrid } from "./livestream-kpi-grid";
@@ -54,6 +55,15 @@ export function LivestreamOverview() {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [selectedShop, setSelectedShop] = useState<string>("ALL");
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setIsAdmin(getActiveUserRole() === "admin");
+    });
+  }, []);
 
   // Real API state
   const [apiItems, setApiItems] = useState<Livestream[] | null>(null);
@@ -152,14 +162,17 @@ export function LivestreamOverview() {
 
     let isMounted = true;
 
-    getLivestreams({
-      status: selectedStatus,
-      search: debouncedSearch,
-      fromDate: dateRange.fromDate,
-      toDate: dateRange.toDate,
-      page: currentPage,
-      limit: pageSize,
-    })
+    getLivestreams(
+      {
+        status: selectedStatus,
+        search: debouncedSearch,
+        fromDate: dateRange.fromDate,
+        toDate: dateRange.toDate,
+        page: currentPage,
+        limit: pageSize,
+      },
+      selectedShop
+    )
       .then((res) => {
         if (!isMounted) return;
         setApiItems(res.items);
@@ -184,7 +197,7 @@ export function LivestreamOverview() {
     return () => {
       isMounted = false;
     };
-  }, [isApiEnabled, selectedStatus, debouncedSearch, dateRange, currentPage, pageSize, refreshTrigger]);
+  }, [isApiEnabled, selectedStatus, debouncedSearch, dateRange, currentPage, pageSize, refreshTrigger, selectedShop]);
 
   // 4. Fetch status counts / KPI base data once on mount or when refreshed
   useEffect(() => {
@@ -217,6 +230,24 @@ export function LivestreamOverview() {
       draft: dataSource.filter((i) => i.status === "DRAFT").length,
       ended: dataSource.filter((i) => i.status === "ENDED").length,
     };
+  }, [apiAllItems]);
+
+  // Danh sách các Shop phân biệt từ tất cả các phiên live cho Admin lọc
+  const shopOptions = useMemo(() => {
+    const list = apiAllItems || [];
+    const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
+    const options: { id: string; name: string }[] = [];
+    for (const item of list) {
+      if (item.merchantId && item.shopName) {
+        if (!seenIds.has(item.merchantId) && !seenNames.has(item.shopName)) {
+          seenIds.add(item.merchantId);
+          seenNames.add(item.shopName);
+          options.push({ id: item.merchantId, name: item.shopName });
+        }
+      }
+    }
+    return options;
   }, [apiAllItems]);
 
   // Filtered livestream list for mock fallback
@@ -440,7 +471,7 @@ export function LivestreamOverview() {
     for (const session of targets) {
       try {
         if (UUID_REGEX.test(session.id)) {
-          await deleteLivestream(session.id);
+          await deleteLivestream(session.id, session.merchantId || undefined);
         } else {
           // Fallback cho dữ liệu mẫu mockLivestreams
           const idx = mockLivestreams.findIndex((m) => m.id === session.id);
@@ -507,7 +538,10 @@ export function LivestreamOverview() {
   return (
     <div className="relative space-y-0">
       {/* 1. Page Header with Breadcrumb and Actions */}
-      <LivestreamPageHeader onOpenSchedule={() => setIsScheduleModalOpen(true)} />
+      <LivestreamPageHeader
+        onOpenSchedule={() => setIsScheduleModalOpen(true)}
+        isAdmin={isAdmin}
+      />
 
       {/* Toast Notification */}
       {toast && (
@@ -570,6 +604,13 @@ export function LivestreamOverview() {
         onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
         isSearching={isDebouncing || isTableFetching}
+        isAdmin={isAdmin}
+        selectedShop={selectedShop}
+        onShopChange={(shopId) => {
+          setSelectedShop(shopId);
+          setCurrentPage(1);
+        }}
+        shopOptions={shopOptions}
       />
 
       {/* 4 & 5. Livestream Table & Pagination */}
@@ -593,6 +634,7 @@ export function LivestreamOverview() {
           setSearchInput("");
           setDebouncedSearch("");
         }}
+        isAdmin={isAdmin}
       />
 
       {/* Floating Bulk Action Bar */}

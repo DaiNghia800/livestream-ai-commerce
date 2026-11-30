@@ -5,57 +5,24 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
   ShieldCheck,
-  CheckCircle2,
   Mail,
   User,
-  ArrowRight,
   Zap,
+  Lock,
+  Eye,
+  EyeOff,
+  LogIn,
+  AlertCircle,
+  UserCheck,
 } from "lucide-react";
 import type { CustomerAuthUser } from "../../types/customer-auth";
+import { COMMERCE_API_BASE_URL } from "../../api/create-livestream";
 
 interface CustomerLiveAuthDialogProps {
   open: boolean;
   onClose: () => void;
   onLoginSuccess: (user: CustomerAuthUser) => void;
   actionReason?: string;
-}
-
-const PRESET_GOOGLE_ACCOUNTS: CustomerAuthUser[] = [
-  {
-    id: "usr-minhhang-01",
-    full_name: "Minh Hằng",
-    email: "minhhang.live@gmail.com",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=faces",
-  },
-  {
-    id: "usr-hoanglong-02",
-    full_name: "Hoàng Long",
-    email: "hoanglong.buyer@gmail.com",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=faces",
-  },
-];
-
-function GoogleIcon({ className = "w-5 h-5" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none">
-      <path
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-        fill="#4285F4"
-      />
-      <path
-        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-        fill="#34A853"
-      />
-      <path
-        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-        fill="#FBBC05"
-      />
-      <path
-        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-        fill="#EA4335"
-      />
-    </svg>
-  );
 }
 
 function generateAccessToken(): string {
@@ -68,10 +35,71 @@ export function CustomerLiveAuthDialog({
   onLoginSuccess,
   actionReason = "Bắt buộc đăng nhập để bình luận & chốt đơn livestream",
 }: CustomerLiveAuthDialogProps) {
-  const [activeTab, setActiveTab] = useState<"google" | "custom">("google");
+  const [activeTab, setActiveTab] = useState<"account" | "custom">("account");
+  const [accountEmail, setAccountEmail] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
   const [customName, setCustomName] = useState("");
   const [customEmail, setCustomEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  const handleRealAccountLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accountEmail.trim() || !accountPassword) return;
+
+    setIsLoading(true);
+    setLoginError(null);
+
+    try {
+      const res = await fetch(`${COMMERCE_API_BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: accountEmail.trim().toLowerCase(),
+          password: accountPassword,
+        }),
+      });
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setLoginError(
+          body?.detail || body?.message || "Email hoặc mật khẩu không chính xác."
+        );
+        return;
+      }
+
+      const data = await res.json();
+      const realUser: CustomerAuthUser = {
+        id: String(data.user?.id ?? ""),
+        full_name: data.user?.full_name || data.user?.fullName || accountEmail.split("@")[0],
+        email: data.user?.email || accountEmail.trim().toLowerCase(),
+        role: data.user?.role || "customer",
+      };
+
+      try {
+        localStorage.setItem("auth_user", JSON.stringify(realUser));
+        localStorage.setItem("access_token", data.access_token);
+        if (data.refresh_token) {
+          localStorage.setItem("refresh_token", data.refresh_token);
+        }
+        if (realUser.role) {
+          localStorage.setItem("user_role", realUser.role);
+        }
+        window.dispatchEvent(new Event("storage"));
+      } catch {
+        // localStorage error fallback
+      }
+
+      onLoginSuccess(realUser);
+      onClose();
+    } catch {
+      setLoginError("Không thể kết nối đến máy chủ. Vui lòng thử lại.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleSaveAndFinish = (user: CustomerAuthUser) => {
     try {
@@ -85,15 +113,7 @@ export function CustomerLiveAuthDialog({
     onClose();
   };
 
-  const handleSelectPreset = (account: CustomerAuthUser) => {
-    setIsLoading(true);
-    setTimeout(() => {
-      handleSaveAndFinish(account);
-      setIsLoading(false);
-    }, 400);
-  };
-
-  const handleCustomGoogleSubmit = (e: React.FormEvent) => {
+  const handleCustomGuestSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customName.trim() || !customEmail.trim()) return;
     setIsLoading(true);
@@ -124,7 +144,7 @@ export function CustomerLiveAuthDialog({
             <div className="flex items-center gap-1.5 font-bold text-on-surface">
               <span>Quy chuẩn sàn TMĐT LiveOrder AI</span>
               <span className="bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.2 rounded font-semibold">
-                Xác thực 1 chạm
+                Xác thực tài khoản
               </span>
             </div>
             <p className="text-on-surface-variant text-[11px] mt-0.5 leading-relaxed">
@@ -133,89 +153,128 @@ export function CustomerLiveAuthDialog({
           </div>
         </div>
 
-        {/* Tab switchers: 1 Chạm Google vs Nhập tài khoản cá nhân */}
-        <div className="flex p-1 bg-surface-container-low rounded-xl border border-outline-variant/40 text-xs">
+        {/* Tab switchers: Đăng nhập tài khoản thật vs Khách vãng lai */}
+        <div className="flex p-1 bg-surface-container-low rounded-xl border border-outline-variant/40 text-xs gap-1">
           <button
             type="button"
-            onClick={() => setActiveTab("google")}
-            className={`flex-1 py-2 px-3 rounded-lg font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${activeTab === "google"
-              ? "bg-surface-container-lowest text-primary shadow-xs"
-              : "text-on-surface-variant hover:text-on-surface"
-              }`}
+            onClick={() => {
+              setActiveTab("account");
+              setLoginError(null);
+            }}
+            className={`flex-1 py-2 px-3 rounded-lg font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs ${
+              activeTab === "account"
+                ? "bg-surface-container-lowest text-primary shadow-xs"
+                : "text-on-surface-variant hover:text-on-surface"
+            }`}
           >
-            <GoogleIcon className="w-4 h-4" />
-            <span>Đăng nhập Google</span>
+            <LogIn className="w-4 h-4" />
+            <span>Đăng nhập tài khoản</span>
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("custom")}
-            className={`flex-1 py-2 px-3 rounded-lg font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${activeTab === "custom"
-              ? "bg-surface-container-lowest text-primary shadow-xs"
-              : "text-on-surface-variant hover:text-on-surface"
-              }`}
+            onClick={() => {
+              setActiveTab("custom");
+              setLoginError(null);
+            }}
+            className={`flex-1 py-2 px-3 rounded-lg font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs ${
+              activeTab === "custom"
+                ? "bg-surface-container-lowest text-primary shadow-xs"
+                : "text-on-surface-variant hover:text-on-surface"
+            }`}
           >
-            <User className="w-4 h-4" />
-            <span>Nhập Gmail của bạn</span>
+            <UserCheck className="w-4 h-4" />
+            <span>Khách vãng lai</span>
           </button>
         </div>
 
-        {activeTab === "google" ? (
-          <div className="space-y-3">
-            <div className="text-[11px] font-semibold text-outline-variant uppercase tracking-wider">
-              Chọn tài khoản Google:
+        {activeTab === "account" ? (
+          <form onSubmit={handleRealAccountLogin} className="space-y-3">
+            {loginError && (
+              <div
+                className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2"
+                role="alert"
+              >
+                <AlertCircle className="w-4 h-4 flex-none text-rose-600" />
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="auth-account-email"
+                className="block text-xs font-semibold text-on-surface mb-1"
+              >
+                Email đăng ký <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <input
+                  id="auth-account-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={accountEmail}
+                  onChange={(e) => setAccountEmail(e.target.value)}
+                  placeholder="VD: khachhang@gmail.com"
+                  className="dialog-input has-left-icon !pl-10"
+                />
+                <Mail className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
             </div>
 
-            <div className="space-y-2">
-              {PRESET_GOOGLE_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  disabled={isLoading}
-                  onClick={() => handleSelectPreset(acc)}
-                  className="w-full p-3 rounded-xl border border-outline-variant/60 hover:border-primary/80 bg-surface-container-lowest hover:bg-primary/5 transition-all text-left flex items-center justify-between group cursor-pointer shadow-xs active:scale-[0.99]"
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label
+                  htmlFor="auth-account-password"
+                  className="block text-xs font-semibold text-on-surface"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-full overflow-hidden bg-primary/10 border border-outline-variant/60 flex items-center justify-center text-primary font-bold flex-none">
-                      {acc.avatar ? (
-                        <img
-                          src={acc.avatar}
-                          alt={acc.full_name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        acc.full_name.charAt(0)
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-bold text-xs text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
-                        <span>{acc.full_name}</span>
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 inline" />
-                      </div>
-                      <div className="text-[11px] text-outline truncate mt-0.5">
-                        {acc.email}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs font-bold text-primary opacity-0 group-hover:opacity-100 transition-opacity">
-                    <span>Chọn</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </div>
+                  Mật khẩu <span className="text-rose-500">*</span>
+                </label>
+                <a
+                  href="/login"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] text-primary hover:underline font-medium"
+                >
+                  Chưa có tài khoản? Đăng ký
+                </a>
+              </div>
+              <div className="relative">
+                <input
+                  id="auth-account-password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={accountPassword}
+                  onChange={(e) => setAccountPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="dialog-input has-left-icon has-right-icon !pl-10 !pr-10"
+                />
+                <Lock className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface cursor-pointer p-0.5"
+                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
                 </button>
-              ))}
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => handleSelectPreset(PRESET_GOOGLE_ACCOUNTS[0])}
-              disabled={isLoading}
-              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-2.5 shadow-md shadow-blue-500/20 active:scale-98 transition-all cursor-pointer"
+            <Button
+              type="submit"
+              disabled={!accountEmail.trim() || !accountPassword || isLoading}
+              className="w-full mt-2"
             >
-              <GoogleIcon className="w-4 h-4 bg-white rounded-full p-0.5" />
-              <span>Tiếp tục bằng tài khoản Google</span>
-            </button>
-          </div>
+              {isLoading ? "Đang xác thực..." : "Đăng nhập & Bắt đầu bình luận"}
+            </Button>
+          </form>
         ) : (
-          <form onSubmit={handleCustomGoogleSubmit} className="space-y-3">
+          <form onSubmit={handleCustomGuestSubmit} className="space-y-3">
             <div>
               <label
                 htmlFor="auth-custom-name"
@@ -230,10 +289,10 @@ export function CustomerLiveAuthDialog({
                   required
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
-                  placeholder="VD: Minh Hằng"
-                  className="dialog-input pl-8"
+                  placeholder="VD: Nguyễn Văn A"
+                  className="dialog-input has-left-icon !pl-10"
                 />
-                <User className="w-4 h-4 text-outline absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
 
@@ -252,9 +311,9 @@ export function CustomerLiveAuthDialog({
                   value={customEmail}
                   onChange={(e) => setCustomEmail(e.target.value)}
                   placeholder="VD: ban@gmail.com"
-                  className="dialog-input pl-8"
+                  className="dialog-input has-left-icon !pl-10"
                 />
-                <Mail className="w-4 h-4 text-outline absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Mail className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
               <p className="text-[11px] text-outline mt-1">
                 Khi AI nhận diện cú pháp comment, hệ thống sẽ gửi ngay email xác nhận về hộp thư này.
@@ -266,7 +325,7 @@ export function CustomerLiveAuthDialog({
               disabled={!customName.trim() || !customEmail.trim() || isLoading}
               className="w-full mt-2"
             >
-              {isLoading ? "Đang xác thực..." : "Xác nhận & Bắt đầu bình luận"}
+              {isLoading ? "Đang lưu..." : "Xác nhận & Bắt đầu bình luận"}
             </Button>
           </form>
         )}
@@ -274,7 +333,7 @@ export function CustomerLiveAuthDialog({
         {/* Security Trust Footer */}
         <div className="pt-2 border-t border-outline-variant/30 flex items-center justify-center gap-1.5 text-[11px] text-outline">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Bảo mật 100% • Xác thực Google chuẩn OAuth 2.0</span>
+          <span>Bảo mật 100% • Xác thực an toàn chuẩn SSL/TLS</span>
         </div>
       </div>
     </Dialog>

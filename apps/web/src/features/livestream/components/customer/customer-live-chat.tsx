@@ -15,6 +15,7 @@ import {
 import type { StudioChatMessage } from "../../types/studio";
 import type { CustomerAuthUser } from "../../types/customer-auth";
 import type { CustomerLiveProductItem } from "./customer-live-products";
+import { isCommentSentInThisTab } from "../../api/livestream-comments";
 
 export interface DetectedOrder {
   id: string;
@@ -55,6 +56,15 @@ interface CustomerLiveChatProps {
 }
 
 const RESERVATION_SECS = 120; // 2 phút (demo / flash sale)
+
+function removeDiacritics(str: string): string {
+  if (!str) return "";
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D");
+}
 
 function GoogleIconMini({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
@@ -146,6 +156,7 @@ export function CustomerLiveChat({
 }: CustomerLiveChatProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [detectedOrders, setDetectedOrders] = useState<DetectedOrder[]>([]);
+  const [selectedHoldIndex, setSelectedHoldIndex] = useState<number | null>(null);
   // AI clarification / warning banner right above chat input
   const [aiNotice, setAiNotice] = useState<{
     id: string;
@@ -161,6 +172,7 @@ export function CustomerLiveChat({
   const internalInputRef = useRef<HTMLInputElement>(null);
   const effectiveInputRef = inputRef || internalInputRef;
   const lastSentCommentRef = useRef<{ text: string; time: number } | null>(null);
+  const shownClarificationCommentIdsRef = useRef<Set<string>>(new Set());
 
   const getOrderDisplayCode = useCallback(
     (code: string, productName?: string) => {
@@ -168,7 +180,10 @@ export function CustomerLiveChat({
       if (code.startsWith("Mã ") || code.startsWith("#Mã ")) {
         return code.replace(/^#/, "");
       }
-      const numMatch = code.match(/(?:sp|mã\s*(?:số)?|số|#)?\s*0*(\d+)/i);
+      if (code.startsWith("Ma ") || code.startsWith("#Ma ")) {
+        return code.replace(/^#?Ma\s+/i, "Mã ");
+      }
+      const numMatch = code.match(/(?:sp|mã|ma\s*(?:số|so)?|số|so|#)?\s*0*(\d+)/i);
       if (numMatch) {
         return `Mã ${parseInt(numMatch[1], 10)}`;
       }
@@ -237,22 +252,63 @@ export function CustomerLiveChat({
         if (diff > 0) secondsLeft = diff;
       }
 
-      const isCurrentCustomer =
-        (!attr.customerId && !attr.customerName) ||
-        attr.customerName === "Khách" ||
-        attr.customerName === "Bạn" ||
-        attr.customerName === "Khách chốt đơn" ||
-        attr.customerName === "Minh Hằng" ||
-        attr.customerName === "Khách hàng" ||
-        (currentUser?.id && attr.customerId === currentUser.id) ||
-        (currentUser?.full_name &&
-          attr.customerName?.toLowerCase().includes(currentUser.full_name.toLowerCase())) ||
-        (currentUser?.full_name &&
-          currentUser.full_name.toLowerCase().includes((attr.customerName || "").toLowerCase())) ||
-        (currentCustomerName &&
-          attr.customerName?.toLowerCase().includes(currentCustomerName.toLowerCase())) ||
-        (currentCustomerName &&
-          currentCustomerName.toLowerCase().includes((attr.customerName || "").toLowerCase()));
+      const customerNameClean = (attr.customerName || "").trim().toLowerCase();
+      const currentUserNameClean = (currentUser?.full_name || currentCustomerName || "").trim().toLowerCase();
+      const customerNorm = removeDiacritics(customerNameClean);
+      const userNorm = removeDiacritics(currentUserNameClean);
+
+      const eventTargetId = attr.rawCustomerId || attr.userId;
+      const eventCustomerId = attr.customerId;
+      const currentUserId = currentUser?.id ? String(currentUser.id) : undefined;
+      const isMySentComment = isCommentSentInThisTab(attr.commentId);
+
+      let isCurrentCustomer = false;
+
+      if (currentUserId) {
+        // 1. TÀI KHOẢN ĐÃ ĐĂNG NHẬP:
+        // Tuyệt đối không nhận đơn của tài khoản khác.
+        // Chỉ nhận khi targetId/customerId khớp chính xác ID tài khoản của mình HOẶC chính tab này vừa gửi commentId đó.
+        if (eventTargetId && eventTargetId !== "guest-buyer") {
+          isCurrentCustomer = String(eventTargetId) === currentUserId || isMySentComment;
+        } else if (
+          eventCustomerId &&
+          eventCustomerId !== "guest-buyer" &&
+          eventCustomerId !== "c0000000-0000-0000-0000-000000000001"
+        ) {
+          isCurrentCustomer = String(eventCustomerId) === currentUserId || isMySentComment;
+        } else {
+          isCurrentCustomer = isMySentComment;
+        }
+      } else {
+        // 2. KHÁCH VÃNG LAI (CHƯA ĐĂNG NHẬP):
+        // Tuyệt đối không cướp đơn của tài khoản đăng nhập (có numeric user ID).
+        const isRegisteredOrder = Boolean(
+          eventTargetId &&
+          eventTargetId !== "guest-buyer" &&
+          eventTargetId !== "c0000000-0000-0000-0000-000000000001"
+        );
+
+        if (!isRegisteredOrder) {
+          if (isMySentComment) {
+            isCurrentCustomer = true;
+          } else {
+            const guestName = currentUserNameClean;
+            const isNameExact =
+              Boolean(customerNameClean) &&
+              !["khách", "bạn", "khách chốt đơn", "khách hàng"].includes(customerNameClean) &&
+              (customerNameClean === guestName || (Boolean(customerNorm && userNorm) && customerNorm === userNorm));
+
+            if (isNameExact && lastSentCommentRef.current) {
+              const text = lastSentCommentRef.current.text;
+              const code = (attr.displayCode || attr.productCode || "").toLowerCase();
+              const idx = attr.displayIndex;
+              if ((code && text.includes(code)) || (idx && text.includes(`mã ${idx}`))) {
+                isCurrentCustomer = true;
+              }
+            }
+          }
+        }
+      }
 
       if (isCurrentCustomer) {
         // Play pleasant chime so user notices stock hold even when watching video
@@ -286,15 +342,31 @@ export function CustomerLiveChat({
           const existingIdx = prev.findIndex(
             (o) =>
               o.id === newOrder.id ||
+              (o.confirmToken &&
+                newOrder.confirmToken &&
+                o.confirmToken === newOrder.confirmToken &&
+                (o.code === newOrder.code || o.productName === newOrder.productName) &&
+                (o.color || "") === (newOrder.color || "") &&
+                (o.size || "") === (newOrder.size || "")) ||
               (o.code === newOrder.code &&
-                o.color === newOrder.color &&
-                o.size === newOrder.size)
+                (o.color || "") === (newOrder.color || "") &&
+                (o.size || "") === (newOrder.size || "")) ||
+              // Cùng mã sản phẩm (ví dụ "Mã 1") và một trong hai bên thiếu thông tin màu/size chi tiết
+              (o.code === newOrder.code &&
+                (!newOrder.color || !o.color || o.color === newOrder.color) &&
+                (!newOrder.size || !o.size || o.size === newOrder.size))
           );
           if (existingIdx > -1) {
             const next = [...prev];
+            const updatedQty = Math.max(
+              next[existingIdx].quantity || 1,
+              newOrder.quantity || 1
+            );
             next[existingIdx] = {
               ...next[existingIdx],
               ...newOrder,
+              id: next[existingIdx].id,
+              quantity: updatedQty,
               secondsLeft: Math.max(next[existingIdx].secondsLeft, newOrder.secondsLeft),
             };
             return next;
@@ -309,43 +381,75 @@ export function CustomerLiveChat({
       const attr = customEvt.detail;
       if (!attr) return;
 
-      const isCurrentCustomer =
-        (!attr.customerId && !attr.customerName) ||
-        attr.customerName === "Khách" ||
-        attr.customerName === "Bạn" ||
-        attr.customerName === "Khách chốt đơn" ||
-        attr.customerName === "Minh Hằng" ||
-        attr.customerName === "Khách hàng" ||
-        (currentUser?.id && attr.customerId === currentUser.id) ||
-        (currentUser?.full_name &&
-          attr.customerName?.toLowerCase().includes(currentUser.full_name.toLowerCase())) ||
-        (currentUser?.full_name &&
-          currentUser.full_name.toLowerCase().includes((attr.customerName || "").toLowerCase())) ||
-        (currentCustomerName &&
-          attr.customerName?.toLowerCase().includes(currentCustomerName.toLowerCase())) ||
-        (currentCustomerName &&
-          currentCustomerName.toLowerCase().includes((attr.customerName || "").toLowerCase()));
+      const customerNameClean = (attr.customerName || "").trim().toLowerCase();
+      const currentUserNameClean = (currentUser?.full_name || currentCustomerName || "").trim().toLowerCase();
+      const customerNorm = removeDiacritics(customerNameClean);
+      const userNorm = removeDiacritics(currentUserNameClean);
+
+      const eventTargetId = attr.rawCustomerId || attr.userId;
+      const eventCustomerId = attr.customerId;
+      const currentUserId = currentUser?.id ? String(currentUser.id) : undefined;
+      const isMySentComment = isCommentSentInThisTab(attr.commentId);
+
+      let isCurrentCustomer = false;
+
+      if (currentUserId) {
+        // 1. TÀI KHOẢN ĐÃ ĐĂNG NHẬP:
+        // Tuyệt đối không nhận đơn của tài khoản khác.
+        // Chỉ nhận khi targetId/customerId khớp chính xác ID tài khoản của mình HOẶC chính tab này vừa gửi commentId đó.
+        if (eventTargetId && eventTargetId !== "guest-buyer") {
+          isCurrentCustomer = String(eventTargetId) === currentUserId || isMySentComment;
+        } else if (
+          eventCustomerId &&
+          eventCustomerId !== "guest-buyer" &&
+          eventCustomerId !== "c0000000-0000-0000-0000-000000000001"
+        ) {
+          isCurrentCustomer = String(eventCustomerId) === currentUserId || isMySentComment;
+        } else {
+          isCurrentCustomer = isMySentComment;
+        }
+      } else {
+        // 2. KHÁCH VÃNG LAI (CHƯA ĐĂNG NHẬP):
+        // Tuyệt đối không cướp đơn của tài khoản đăng nhập (có numeric user ID).
+        const isRegisteredOrder = Boolean(
+          eventTargetId &&
+          eventTargetId !== "guest-buyer" &&
+          eventTargetId !== "c0000000-0000-0000-0000-000000000001"
+        );
+
+        if (!isRegisteredOrder) {
+          if (isMySentComment) {
+            isCurrentCustomer = true;
+          } else {
+            const guestName = currentUserNameClean;
+            const isNameExact =
+              Boolean(customerNameClean) &&
+              !["khách", "bạn", "khách chốt đơn", "khách hàng"].includes(customerNameClean) &&
+              (customerNameClean === guestName || (Boolean(customerNorm && userNorm) && customerNorm === userNorm));
+
+            if (isNameExact && lastSentCommentRef.current) {
+              const text = lastSentCommentRef.current.text;
+              const code = (attr.displayCode || attr.productCode || "").toLowerCase();
+              const idx = attr.displayIndex;
+              if ((code && text.includes(code)) || (idx && text.includes(`mã ${idx}`))) {
+                isCurrentCustomer = true;
+              }
+            }
+          }
+        }
+      }
 
       if (isCurrentCustomer) {
-        // Chỉ loại bỏ đơn tạm nếu comment đó THỰC SỰ là đơn tạm bị từ chối, KHÔNG ĐƯỢC xoá đơn tạm trước đó khi bị dính cooldown / thao tác quá nhanh!
-        const isCooldown =
-          attr.reviewReason?.includes("Cooldown") ||
-          attr.reviewReason?.includes("quá nhanh") ||
-          attr.reasonCodes?.includes("order_cooldown") ||
-          attr.reasonCodes?.includes("duplicate_flood");
-
-        if (!isCooldown) {
-          setDetectedOrders((prev) =>
-            prev.filter((o) => {
-              const isCommentMatch = Boolean(attr.commentId && o.id === `comment-${attr.commentId}`);
-              const isCodeMatch =
-                (attr.productCode && o.code?.toLowerCase() === attr.productCode.toLowerCase()) ||
-                (attr.displayCode && o.code?.toLowerCase() === attr.displayCode.toLowerCase());
-              return !isCommentMatch && !isCodeMatch;
-            })
-          );
+        // Chống lặp thông báo: Nếu commentId này đã từng được hiển thị thông báo rồi, bỏ qua
+        if (attr.commentId) {
+          if (shownClarificationCommentIdsRef.current.has(attr.commentId)) {
+            return;
+          }
+          shownClarificationCommentIdsRef.current.add(attr.commentId);
         }
 
+        // Tuyệt đối không xóa đơn hàng đang giữ trong kho (detectedOrders) khi có bình luận cần làm rõ.
+        // Đơn hàng chỉ bị xóa khi hết hạn đếm ngược (countdown <= 0) hoặc người dùng bấm nút 'X'.
         const noticeId = `notice-${Date.now()}`;
         setAiNotice({
           id: noticeId,
@@ -387,13 +491,13 @@ export function CustomerLiveChat({
     const isRapidDuplicate =
       lastSentCommentRef.current &&
       lastSentCommentRef.current.text === cleanText.toLowerCase() &&
-      now - lastSentCommentRef.current.time < 5000;
+      now - lastSentCommentRef.current.time < 2000;
 
     if (isRapidDuplicate) {
       const noticeId = `notice-${now}`;
       setAiNotice({
         id: noticeId,
-        message: `@${currentCustomerName || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 5 giây để hệ thống hoàn tất lượt chốt trước đó nhé!`,
+        message: `@${currentCustomerName || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 2 giây để hệ thống hoàn tất lượt chốt trước đó nhé!`,
         isInvalidCode: false,
       });
       setTimeout(() => {
@@ -435,22 +539,36 @@ export function CustomerLiveChat({
 
   const activeOrders = detectedOrders.filter((o) => o.secondsLeft > 0);
   const activeHoldOrder =
-    activeOrders.length > 0 ? activeOrders[activeOrders.length - 1] : null;
+    activeOrders.length > 0
+      ? activeOrders[
+          selectedHoldIndex !== null && selectedHoldIndex >= 0 && selectedHoldIndex < activeOrders.length
+            ? selectedHoldIndex
+            : activeOrders.length - 1
+        ]
+      : null;
   const expiredHoldOrder =
     !activeHoldOrder && detectedOrders.length > 0
       ? detectedOrders[detectedOrders.length - 1]
       : null;
 
+  useEffect(() => {
+    if (activeOrders.length > 0) {
+      queueMicrotask(() => {
+        setSelectedHoldIndex(activeOrders.length - 1);
+      });
+    }
+  }, [activeOrders.length]);
+
   return (
-    <aside className="w-full lg:w-[400px] xl:w-[420px] flex-none flex flex-col bg-surface-container-lowest border-l border-outline-variant/40 h-full shadow-lg z-20">
+    <aside className="w-full h-full flex flex-col bg-surface-container-lowest border-l-0 lg:border-l border-outline-variant/40 shadow-lg z-20 min-h-0 overflow-hidden">
       {/* Chat Header */}
-      <div className="h-14 flex-none px-4 border-b border-outline-variant/40 flex items-center justify-between bg-surface-container-low/40">
-        <div className="flex items-center gap-2">
-          <span className="relative flex h-2.5 w-2.5">
+      <div className="h-9 sm:h-11 flex-none px-3 sm:px-3.5 border-b border-outline-variant/40 flex items-center justify-between bg-surface-container-low/40">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+            <span className="relative inline-flex rounded-full h-1.5 w-1.5 sm:h-2 sm:w-2 bg-emerald-500" />
           </span>
-          <span className="font-bold text-sm text-on-surface">
+          <span className="font-bold text-[11px] sm:text-xs text-on-surface">
             Bình luận Trực tiếp
           </span>
         </div>
@@ -461,44 +579,28 @@ export function CustomerLiveChat({
         ref={chatFeedRef}
         id="chatFeed"
         onScroll={handleChatScroll}
-        className="flex-1 overflow-y-auto p-3.5 space-y-3 custom-scrollbar bg-surface/30 text-xs"
+        className="flex-1 min-h-0 overflow-y-auto px-2.5 sm:px-3 py-1.5 sm:py-2 space-y-1 sm:space-y-1.5 custom-scrollbar bg-surface/30 text-xs overscroll-contain"
       >
         {/* Render Live Messages: Chỉ hiển thị tin nhắn của người xem thật, thông báo AI trợ lý hiển thị ở khung banner riêng */}
         {messages
           .filter((msg) => msg.userId !== "ai-system")
           .map((msg) => (
-            <div key={msg.id} className="flex items-start gap-2 text-xs">
-              <div className="w-7 h-7 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-bold text-[11px] flex-none border border-outline-variant/40">
+            <div key={msg.id} className="flex items-start gap-1 sm:gap-1.5 text-xs">
+              <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-bold text-[9px] sm:text-[10px] flex-none border border-outline-variant/40 mt-0.5">
                 {msg.userName ? msg.userName.charAt(0).toUpperCase() : "K"}
               </div>
-              <div className="flex-1 bg-surface-container-low/80 p-2.5 rounded-xl rounded-tl-none border border-outline-variant/30">
-                <div className="flex items-center justify-between mb-0.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-semibold text-on-surface truncate">
+              <div className="flex-1 min-w-0 bg-surface-container-low/80 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl rounded-tl-none border border-outline-variant/30">
+                <div className="flex items-center justify-between gap-1 mb-0.5 leading-tight">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className="font-semibold text-[10px] sm:text-[11px] text-on-surface truncate">
                       {msg.userName || "Khách hàng"}
                     </span>
-                    {msg.orderCreated ? (
-                      <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 font-extrabold text-[9px] shrink-0">
-                        Đã chốt đơn
-                      </span>
-                    ) : msg.status === "NEEDS_REVIEW" ? (
-                      <span
-                        className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[9px] shrink-0"
-                        title={msg.reviewReason || "Cần xử lý"}
-                      >
-                        {msg.reviewReason?.includes("Cooldown") || msg.reviewReason?.includes("quá nhanh")
-                          ? "Thao tác quá nhanh"
-                          : msg.reviewReason?.toLowerCase().includes("hết hàng")
-                            ? "Hết hàng"
-                            : "Cần bổ sung"}
-                      </span>
-                    ) : null}
                   </div>
-                  <span className="text-[10px] text-outline shrink-0 ml-1">
+                  <span className="text-[8.5px] sm:text-[9px] text-outline shrink-0 ml-1">
                     {msg.timestamp || "Vừa xong"}
                   </span>
                 </div>
-                <p className="text-on-surface leading-normal">{msg.content}</p>
+                <p className="text-on-surface text-[11px] sm:text-xs leading-snug break-words">{msg.content}</p>
               </div>
             </div>
           ))}
@@ -513,7 +615,10 @@ export function CustomerLiveChat({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs text-on-surface font-semibold min-w-0">
               <Sparkles className="w-3.5 h-3.5 text-primary flex-none" />
-              <span className="truncate">Đã giữ hàng cho bạn</span>
+              <span className="truncate">
+                Đã giữ hàng cho bạn
+                {activeOrders.length > 1 ? ` (${activeOrders.length} món)` : ""}
+              </span>
             </div>
 
             <div className="flex items-center gap-2 flex-none">
@@ -536,6 +641,31 @@ export function CustomerLiveChat({
               </button>
             </div>
           </div>
+
+          {/* Multiple items switcher tabs when user holds more than 1 item */}
+          {activeOrders.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+              {activeOrders.map((ord, idx) => {
+                const codeLabel = getOrderDisplayCode(ord.code, ord.productName);
+                const isSelected = activeHoldOrder?.id === ord.id;
+                return (
+                  <button
+                    key={ord.id || idx}
+                    type="button"
+                    onClick={() => setSelectedHoldIndex(idx)}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
+                      isSelected
+                        ? "bg-primary text-white shadow-xs"
+                        : "bg-surface-container hover:bg-surface-container-high text-on-surface-variant border border-outline-variant/50"
+                    }`}
+                  >
+                    <span>{codeLabel}</span>
+                    <span className="opacity-80 text-[10px]">x{ord.quantity || 1}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Middle Row: Product info (Rõ ràng, không bị ép cắt chữ 2x ...) */}
           {(() => {
@@ -700,8 +830,8 @@ export function CustomerLiveChat({
       )}
 
       {/* Quick Purchase Syntax Chip Pills */}
-      <div className="px-3.5 pt-2 pb-1.5 border-t border-outline-variant/30 bg-surface-container-low/50 flex items-center gap-1.5 overflow-x-auto custom-scrollbar flex-none">
-        <span className="text-[11px] font-semibold text-outline-variant flex-none">
+      <div className="px-2.5 sm:px-3.5 pt-1.5 pb-1 sm:pt-2 sm:pb-1.5 border-t border-outline-variant/30 bg-surface-container-low/50 flex items-center gap-1 sm:gap-1.5 overflow-x-auto custom-scrollbar flex-none">
+        <span className="text-[10px] sm:text-[11px] font-semibold text-outline-variant flex-none">
           Mẫu:
         </span>
         {availableCodes.map((code, idx) => {
@@ -710,7 +840,7 @@ export function CustomerLiveChat({
             <button
               key={code}
               onClick={() => handlePillClick(`Chốt ${displayLabel} x1`)}
-              className="px-2 py-1 rounded-full bg-surface-container-lowest hover:bg-primary-container hover:text-white border border-outline-variant/50 text-[11px] font-mono font-medium text-on-surface transition-colors flex-none cursor-pointer"
+              className="px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full bg-surface-container-lowest hover:bg-primary-container hover:text-white border border-outline-variant/50 text-[10px] sm:text-[11px] font-mono font-medium text-on-surface transition-colors flex-none cursor-pointer"
               type="button"
               title={`Bấm để điền Chốt ${displayLabel} x1`}
             >
@@ -720,7 +850,7 @@ export function CustomerLiveChat({
         })}
         <button
           onClick={() => handlePillClick("Freeship")}
-          className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 text-[11px] font-medium transition-colors flex-none flex items-center gap-1 cursor-pointer"
+          className="px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 text-[10px] sm:text-[11px] font-medium transition-colors flex-none flex items-center gap-1 cursor-pointer"
           type="button"
         >
           <Truck className="w-3 h-3" />
@@ -730,15 +860,15 @@ export function CustomerLiveChat({
 
       {/* Banner nhắc nhở đăng nhập chuẩn sàn nếu chưa đăng nhập */}
       {!currentUser && (
-        <div className="px-3 py-2 bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-primary/10 border-t border-primary/20 flex items-center justify-between text-xs flex-none">
-          <div className="flex items-center gap-1.5 text-on-surface font-semibold text-[11px]">
-            <Lock className="w-3.5 h-3.5 text-primary flex-none" />
-            <span className="truncate">Đăng nhập Google để bình luận chốt đơn</span>
+        <div className="px-2.5 sm:px-3 py-1.5 sm:py-2 bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-primary/10 border-t border-primary/20 flex items-center justify-between text-xs flex-none">
+          <div className="flex items-center gap-1 sm:gap-1.5 text-on-surface font-semibold text-[10.5px] sm:text-[11px]">
+            <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-primary flex-none" />
+            <span className="truncate">Đăng nhập Google để chốt đơn</span>
           </div>
           <button
             type="button"
             onClick={onRequestLogin}
-            className="px-2.5 py-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1 flex-none"
+            className="px-2 sm:px-2.5 py-0.5 sm:py-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-md sm:rounded-lg text-[10px] sm:text-[11px] font-bold shadow-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1 flex-none"
           >
             <GoogleIconMini />
             <span>Đăng nhập</span>
@@ -747,8 +877,8 @@ export function CustomerLiveChat({
       )}
 
       {/* Chat Input Box */}
-      <div className="p-3 bg-surface-container-lowest border-t border-outline-variant/40 flex-none">
-        <form onSubmit={handleSend} className="relative flex items-center gap-2">
+      <div className="p-2 sm:p-3 bg-surface-container-lowest border-t border-outline-variant/40 flex-none">
+        <form onSubmit={handleSend} className="relative flex items-center gap-1.5 sm:gap-2">
           <div
             className="relative flex-1"
             onClick={() => {
@@ -765,27 +895,27 @@ export function CustomerLiveChat({
               onChange={(e) => onInputChange(e.target.value)}
               placeholder={
                 currentUser
-                  ? "Cú pháp chốt đơn: Chốt Mã 1 x1 (hoặc Lấy Mã 2 2 cái)..."
-                  : "🔒 Vui lòng đăng nhập để bình luận chốt đơn..."
+                  ? "Cú pháp: Chốt Mã 1 x1..."
+                  : "🔒 Đăng nhập để chốt đơn..."
               }
               autoComplete="off"
               className={[
-                "w-full bg-surface-container-low border rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-on-surface placeholder:text-outline focus:outline-hidden transition-all",
+                "w-full bg-surface-container-low border rounded-lg sm:rounded-xl pl-3 pr-8 sm:pl-3.5 sm:pr-10 py-1.5 sm:py-2.5 text-[11px] sm:text-xs text-on-surface placeholder:text-outline focus:outline-hidden transition-all",
                 !currentUser ? "cursor-pointer select-none bg-surface-container/40" : "",
                 isFlashing
                   ? "border-primary ring-2 ring-primary/40 bg-primary/5"
                   : "border-outline-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20",
               ].join(" ")}
-              style={{ paddingRight: "40px" }}
+              style={{ paddingRight: "36px" }}
             />
             <button
               type="button"
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 text-outline hover:text-on-surface hover:bg-surface-container rounded-full flex items-center justify-center transition-colors z-10"
+              className="absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 w-5 h-5 sm:w-6 sm:h-6 text-outline hover:text-on-surface hover:bg-surface-container rounded-full flex items-center justify-center transition-colors z-10"
               title="Thêm biểu cảm"
               aria-label="Thêm biểu cảm"
               onClick={() => handlePillClick("❤️ Shop tư vấn size giúp em")}
             >
-              <Smile className="w-4 h-4" />
+              <Smile className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
 
@@ -793,7 +923,7 @@ export function CustomerLiveChat({
             type="submit"
             disabled={isSubmitting || !inputText.trim()}
             aria-label="Thử gửi bình luận"
-            className="h-9 px-3.5 rounded-xl bg-primary hover:bg-primary-container disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1 shadow-xs transition-all active:scale-95 flex-none cursor-pointer"
+            className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-lg sm:rounded-xl bg-primary hover:bg-primary-container disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1 shadow-xs transition-all active:scale-95 flex-none cursor-pointer"
           >
             {/* #9 Placeholder changes when isFlashing */}
             {isFlashing ? (
@@ -801,14 +931,14 @@ export function CustomerLiveChat({
             ) : (
               <>
                 <span>Gửi</span>
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               </>
             )}
           </button>
         </form>
 
-        <div className="flex items-center justify-between mt-1.5 px-1 text-[10px] text-outline">
-          <span>{currentUser ? "Nhấn Enter để gửi bình luận" : "Bắt buộc đăng nhập trước khi bình luận"}</span>
+        <div className="flex items-center justify-between mt-1 px-1 text-[9.5px] sm:text-[10px] text-outline">
+          <span>{currentUser ? "Nhấn Enter để gửi" : "Cần đăng nhập trước khi bình luận"}</span>
         </div>
       </div>
     </aside>

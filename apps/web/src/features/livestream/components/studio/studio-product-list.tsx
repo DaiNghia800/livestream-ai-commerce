@@ -93,10 +93,11 @@ export function StudioProductList({
       {/* Vùng cuộn riêng của danh sách sản phẩm với custom scrollbar */}
       <div
         ref={scrollContainerRef}
-        className={`flex-1 min-h-0 overflow-y-auto pr-1 pt-0.5 studio-scrollbar ${viewMode === "grid"
-            ? "grid grid-cols-2 gap-1.5 content-start"
+        className={`flex-1 min-h-0 overflow-y-auto pr-1 pt-0.5 studio-scrollbar ${
+          viewMode === "grid"
+            ? "grid grid-cols-2 gap-1.5"
             : "space-y-1.5"
-          }`}
+        }`}
       >
         {products.map((item) => {
           const isOutOfStock = item.stock <= 0;
@@ -119,9 +120,16 @@ export function StudioProductList({
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="font-mono text-[9px] text-on-surface font-bold bg-surface-container px-1 py-0.2 rounded border border-outline-variant/40 truncate block max-w-full">
-                      {item.orderCode || item.sku}
-                    </span>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="font-mono text-[9px] text-primary font-bold bg-primary/10 px-1 py-0.2 rounded border border-primary/20 shrink-0">
+                        {item.displayCode || `Mã ${item.displayIndex || 1}`}
+                      </span>
+                      {item.sku && (
+                        <span className="font-mono text-[9px] text-outline truncate" title={`SKU: ${item.sku}`}>
+                          {item.sku}
+                        </span>
+                      )}
+                    </div>
                     <p
                       className="text-[11px] font-bold text-on-surface truncate mt-0.5"
                       title={item.name}
@@ -193,9 +201,14 @@ export function StudioProductList({
                     <span className="text-xs font-extrabold text-amber-800 tabular-nums">
                       {item.price.toLocaleString("vi-VN")} ₫
                     </span>
-                    <span className="font-mono text-[10px] text-on-surface font-bold bg-surface-container px-1.5 py-0.2 rounded border border-outline-variant/40">
-                      {item.orderCode || item.sku}
+                    <span className="font-mono text-[10px] text-primary font-bold bg-primary/10 px-1.5 py-0.2 rounded border border-primary/20">
+                      {item.displayCode || `Mã ${item.displayIndex || 1}`}
                     </span>
+                    {item.sku && (
+                      <span className="font-mono text-[10px] text-outline bg-surface-container px-1.5 py-0.2 rounded border border-outline-variant/40" title={`SKU: ${item.sku}`}>
+                        SKU: {item.sku}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2 mt-0.5 text-[10px] text-outline">

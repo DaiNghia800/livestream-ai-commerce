@@ -64,7 +64,7 @@ export function LoginForm() {
       localStorage.setItem("admin_access_token", data.access_token);
       if (data.user) {
         const userJson = JSON.stringify({
-          id: data.user.id,
+          id: String(data.user.id),
           full_name: data.user.full_name,
           email: data.user.email,
           role: data.user.role,

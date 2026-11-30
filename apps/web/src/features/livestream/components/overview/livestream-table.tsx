@@ -23,6 +23,7 @@ interface LivestreamTableProps {
   selectedIds?: string[];
   onToggleSelect?: (id: string) => void;
   onToggleSelectAll?: () => void;
+  isAdmin?: boolean;
 }
 
 export function LivestreamTable({
@@ -43,6 +44,7 @@ export function LivestreamTable({
   selectedIds = [],
   onToggleSelect,
   onToggleSelectAll,
+  isAdmin = false,
 }: LivestreamTableProps) {
   const displayTotalCount = totalCount !== undefined ? totalCount : items.length;
 
@@ -188,16 +190,20 @@ export function LivestreamTable({
                       Chưa có phiên livestream nào
                     </h3>
                     <p className="mt-1 text-xs text-outline max-w-xs">
-                      Không tìm thấy phiên livestream phù hợp với bộ lọc hiện tại hoặc bạn chưa tạo phiên nào.
+                      {isAdmin
+                        ? "Không tìm thấy phiên livestream phù hợp với bộ lọc hiện tại của các shop."
+                        : "Không tìm thấy phiên livestream phù hợp với bộ lọc hiện tại hoặc bạn chưa tạo phiên nào."}
                     </p>
-                    <button
-                      type="button"
-                      onClick={onCreateSession}
-                      className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-primary-container active:scale-95 transition-all"
-                    >
-                      <CirclePlus className="h-4 w-4" aria-hidden="true" />
-                      <span>Tạo phiên Livestream đầu tiên</span>
-                    </button>
+                    {!isAdmin && (
+                      <button
+                        type="button"
+                        onClick={onCreateSession}
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-primary-container active:scale-95 transition-all"
+                      >
+                        <CirclePlus className="h-4 w-4" aria-hidden="true" />
+                        <span>Tạo phiên Livestream đầu tiên</span>
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -213,6 +219,7 @@ export function LivestreamTable({
                   isDeleting={deletingSessionId === item.id}
                   isSelected={selectedIds.includes(item.id)}
                   onToggleSelect={onToggleSelect}
+                  isAdmin={isAdmin}
                 />
               ))
             )}
