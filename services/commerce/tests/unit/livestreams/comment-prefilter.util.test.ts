@@ -163,7 +163,7 @@ describe("Comment Pre-filter Utility Unit Tests", () => {
   });
 
   describe("Anti-flood User Deduplication", () => {
-    it("chặn bình luận trùng lặp từ cùng 1 user trong 5 giây", () => {
+    it("chặn bình luận trùng lặp từ cùng 1 user trong 2 giây", () => {
       const t0 = 100000;
       const res1 = evaluateCommentForSqs(
         { userId: "user-1", content: "Chốt 1 cái", role: "buyer" },
@@ -171,18 +171,18 @@ describe("Comment Pre-filter Utility Unit Tests", () => {
       );
       expect(res1.shouldProcess).toBe(true);
 
-      // Gửi lại cùng nội dung sau 2 giây (t0 + 2000ms)
+      // Gửi lại cùng nội dung sau 1 giây (t0 + 1000ms)
       const res2 = evaluateCommentForSqs(
         { userId: "user-1", content: "Chốt 1 cái", role: "buyer" },
-        t0 + 2000
+        t0 + 1000
       );
       expect(res2.shouldProcess).toBe(false);
       expect(res2.reason).toBe("duplicate_flood");
 
-      // Gửi lại cùng nội dung sau 6 giây (t0 + 6000ms) -> được phép
+      // Gửi lại cùng nội dung sau 3 giây (t0 + 3000ms) -> được phép
       const res3 = evaluateCommentForSqs(
         { userId: "user-1", content: "Chốt 1 cái", role: "buyer" },
-        t0 + 6000
+        t0 + 3000
       );
       expect(res3.shouldProcess).toBe(true);
     });
