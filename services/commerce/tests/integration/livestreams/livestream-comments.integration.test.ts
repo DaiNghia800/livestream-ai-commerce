@@ -4,6 +4,9 @@ import { createApp } from "../../../src/app.js";
 import { pool } from "../../../src/shared/database/database.js";
 import { PostgresLivestreamRepository } from "../../../src/modules/livestream/repositories/livestream.repository.js";
 import { PostgresLivestreamCommentRepository } from "../../../src/modules/livestream/repositories/livestream-comment.repository.js";
+import type { IAuthRepository } from "../../../src/modules/login/repositories/auth.repository.js";
+import { createAccessToken } from "../../../src/modules/login/services/auth-token.service.js";
+import type { User } from "../../../src/modules/login/types/auth.types.js";
 import { InMemoryIvsService } from "../../../src/shared/ivs/ivs.service.js";
 import { InMemoryIvsChatService } from "../../../src/shared/ivs/ivs-chat.service.js";
 
@@ -11,6 +14,33 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 describe("Livestream Comments - PostgreSQL Integration Tests", () => {
+  const merchantId = "99999999-9999-4999-8999-999999999999";
+  const testBuyer: User = {
+    id: 901,
+    email: "buyer-pg@test.com",
+    fullName: "Nguyễn Hải",
+    role: "customer",
+    merchantId: null,
+    shopName: null,
+  };
+  const testMerchant: User = {
+    id: 902,
+    email: "merchant-pg@test.com",
+    fullName: "Chủ shop",
+    role: "shop_owner",
+    merchantId,
+    shopName: "Shop Integration",
+  };
+  const authRepoStub = {
+    findActiveUserById: async (id: number) => {
+      if (id === testBuyer.id) return testBuyer;
+      if (id === testMerchant.id) return testMerchant;
+      return null;
+    },
+  } as unknown as IAuthRepository;
+  const buyerToken = createAccessToken(testBuyer);
+  const merchantToken = createAccessToken(testMerchant);
+
   const liveRepo = new PostgresLivestreamRepository();
   const commentRepo = new PostgresLivestreamCommentRepository();
   const app = createApp(
@@ -18,7 +48,7 @@ describe("Livestream Comments - PostgreSQL Integration Tests", () => {
     undefined,
     undefined,
     undefined,
-    undefined,
+    authRepoStub,
     undefined,
     undefined,
     new InMemoryIvsService(),
@@ -43,8 +73,6 @@ describe("Livestream Comments - PostgreSQL Integration Tests", () => {
       return;
     }
 
-    const merchantId = "99999999-9999-4999-8999-999999999999";
-
     // 1. Tạo phiên livestream trong PostgreSQL (status: scheduled)
     const lsRes = await request(app)
       .post("/api/livestreams")
@@ -60,6 +88,7 @@ describe("Livestream Comments - PostgreSQL Integration Tests", () => {
     // 2. Gửi bình luận khi chưa phát sóng (scheduled) -> phải trả về 400
     const earlyCmtRes = await request(app)
       .post(`/api/livestreams/${livestreamId}/comments`)
+      .set("Authorization", `Bearer ${buyerToken}`)
       .send({
         userId: "customer-pg-1",
         username: "Nguyễn Hải",
@@ -78,6 +107,7 @@ describe("Livestream Comments - PostgreSQL Integration Tests", () => {
     // 4. Thêm bình luận thứ nhất khi đang live (từ Buyer)
     const cmt1Res = await request(app)
       .post(`/api/livestreams/${livestreamId}/comments`)
+      .set("Authorization", `Bearer ${buyerToken}`)
       .send({
         userId: "customer-pg-1",
         username: "Nguyễn Hải",
@@ -89,9 +119,10 @@ describe("Livestream Comments - PostgreSQL Integration Tests", () => {
     expect(UUID_REGEX.test(cmt1Res.body.data.id)).toBe(true);
     expect(cmt1Res.body.data.content).toBe("Shop ơi áo này có size L không?");
 
-    // 5. Thêm bình luận thứ hai (từ Host có X-Merchant-Id xác thực)
+    // 5. Thêm bình luận thứ hai (từ Host đã xác thực JWT)
     const cmt2Res = await request(app)
       .post(`/api/livestreams/${livestreamId}/comments`)
+      .set("Authorization", `Bearer ${merchantToken}`)
       .set("X-Merchant-Id", merchantId)
       .send({
         userId: merchantId,
@@ -119,6 +150,7 @@ describe("Livestream Comments - PostgreSQL Integration Tests", () => {
 
     const lateCmtRes = await request(app)
       .post(`/api/livestreams/${livestreamId}/comments`)
+      .set("Authorization", `Bearer ${buyerToken}`)
       .send({
         userId: "customer-pg-1",
         username: "Nguyễn Hải",
