@@ -291,11 +291,11 @@ test("phiên demo (không có backend): báo rõ và không cho đặt", async (
   await expect(man.getByRole("button", { name: "Đặt hàng" })).toBeDisabled();
 });
 
-test("khách vãng lai vẫn gõ tay họ tên, SĐT, địa chỉ trong sheet cũ", async ({ page }) => {
+test("khách chưa đăng nhập bấm Mua ngay sẽ mở hộp thoại đăng nhập bắt buộc", async ({ page }) => {
   await stubBackend(page, { live: false, diaChi: null });
-  const sheet = await moSheetPhanLoai(page);
-  await expect(page.locator("#quick-order-name")).toBeVisible();
-  await expect(page.locator("#quick-order-phone")).toBeVisible();
-  await expect(page.locator("#quick-order-address")).toBeVisible();
-  await expect(sheet.getByTestId("mua-ngay-thanh-toan")).toHaveCount(0);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Đặt Mua/i }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Đăng nhập để chốt đơn & bình luận")).toBeVisible();
 });

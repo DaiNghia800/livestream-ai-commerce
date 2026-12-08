@@ -272,3 +272,57 @@ test("shop invitation activation removes the token from the address before posti
     password: "secure-pass-123",
   });
 });
+
+test("customer login does not write admin tokens and redirects away from /admin", async ({ page }) => {
+  await page.route("**/api/auth/login", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        access_token: "customer-access-token",
+        refresh_token: "customer-refresh-token",
+        user: { id: 2, email: "customer@example.com", full_name: "Customer", role: "customer" },
+      }),
+    });
+  });
+
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("customer@example.com");
+  await page.getByRole("textbox", { name: "Mật khẩu" }).fill("customer-pass");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBe("customer-access-token");
+  expect(await page.evaluate(() => localStorage.getItem("admin_access_token"))).toBeNull();
+
+  await page.goto("/admin/livestream");
+  await expect(page).toHaveURL(/\/admin\/login/);
+  await expect(page.getByRole("heading", { name: "Cổng quản trị" })).toBeVisible();
+});
+
+test("non-admin valid session redirects to admin login instead of hanging", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("access_token", "customer-access-token");
+    localStorage.setItem("user_role", "customer");
+  });
+
+  await page.goto("/admin/livestream");
+  await expect(page).toHaveURL(/\/admin\/login/);
+  await expect(page.getByRole("heading", { name: "Cổng quản trị" })).toBeVisible();
+});
+
+test("expired admin token with rejected refresh redirects to admin login", async ({ page }) => {
+  await page.addInitScript(() => {
+    const expiredPayload = btoa(JSON.stringify({ sub: "1", exp: 1 }));
+    localStorage.setItem("admin_access_token", `header.${expiredPayload}.sig`);
+    localStorage.setItem("admin_refresh_token", "expired-refresh-token");
+    localStorage.setItem("user_role", "shop_owner");
+  });
+  await page.route("**/api/auth/refresh", async (route) => {
+    await route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
+  });
+
+  await page.goto("/admin/livestream");
+  await expect(page).toHaveURL(/\/admin\/login/);
+  await expect(page.getByRole("heading", { name: "Cổng quản trị" })).toBeVisible();
+});
