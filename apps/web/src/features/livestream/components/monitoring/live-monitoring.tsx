@@ -167,7 +167,9 @@ export function LiveMonitoring({ livestreamId }: LiveMonitoringProps) {
   // 3. Realtime CCU from services/realtime (Redis)
   const { viewerCount: liveViewerCount } = useLivestreamViewers(
     session?.id || livestreamId,
-    isLive
+    isLive,
+    3000,
+    { readOnly: true }
   );
 
   // 4. Realtime IVS Chat from AWS IVS Chat

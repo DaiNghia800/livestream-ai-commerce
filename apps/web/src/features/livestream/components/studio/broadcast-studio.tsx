@@ -123,7 +123,9 @@ export function BroadcastStudio({ livestreamId }: BroadcastStudioProps) {
   const isBroadcastingLive = currentStatus === "LIVE";
   const { viewerCount: liveViewerCount } = useLivestreamViewers(
     session?.id || livestreamId,
-    isBroadcastingLive
+    isBroadcastingLive,
+    3000,
+    { readOnly: true }
   );
   // Realtime Live Hearts / Likes Tracking via services/realtime (Redis Atomic INCRBY Batching)
   const { likesCount: liveLikesCount } = useLivestreamLikes(

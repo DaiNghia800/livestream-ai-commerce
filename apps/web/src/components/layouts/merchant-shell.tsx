@@ -129,14 +129,13 @@ function getUserPermissionsString(): string {
 }
 
 /**
- * Kiểm tra xem JWT access token có hết hạn hay chưa.
- * Hỗ trợ tự động giải mã payload mà không cần gọi API backend.
- * Với các mock token trong môi trường test (không phải định dạng 3 phần JWT), không coi là hết hạn.
+ * Extract JWT expiration timestamp in milliseconds.
+ * Returns null for non-JWT test tokens or tokens without an `exp` claim, and -1 for malformed JWTs.
  */
-function isJwtExpired(token: string | null | undefined): boolean {
-  if (!token) return true;
+function getJwtExpiryMs(token: string | null | undefined): number | null {
+  if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   try {
     const base64Url = parts[1];
     const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
@@ -148,12 +147,34 @@ function isJwtExpired(token: string | null | undefined): boolean {
     );
     const parsed = JSON.parse(jsonPayload);
     if (parsed && typeof parsed.exp === "number") {
-      return parsed.exp * 1000 <= Date.now();
+      return parsed.exp * 1000;
     }
-    return false;
+    return null;
   } catch {
-    return true;
+    return -1;
   }
+}
+
+/**
+ * Kiểm tra xem JWT access token có hết hạn hay chưa.
+ * Hỗ trợ tự động giải mã payload mà không cần gọi API backend.
+ * Với các mock token trong môi trường test (không phải định dạng 3 phần JWT), không coi là hết hạn.
+ */
+function isJwtExpired(token: string | null | undefined): boolean {
+  if (!token) return true;
+  const expiryMs = getJwtExpiryMs(token);
+  if (expiryMs === null) return false;
+  return expiryMs <= Date.now();
+}
+
+function clearAuthStorage() {
+  localStorage.removeItem("admin_access_token");
+  localStorage.removeItem("admin_refresh_token");
+  localStorage.removeItem("admin_auth_user");
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+  localStorage.removeItem("auth_user");
+  localStorage.removeItem("user_role");
 }
 
 function getAdminSession() {
@@ -265,42 +286,39 @@ export function AdminShell({ children }: { children: ReactNode }) {
     let isCancelled = false;
 
     async function checkAndRefreshAuth() {
+      // 1. Only skip redirect when BOTH token and role are valid
+      if (getIsAuthenticated()) {
+        return;
+      }
+
       const token =
         localStorage.getItem("admin_access_token") ||
         localStorage.getItem("access_token");
       const refreshToken =
         localStorage.getItem("admin_refresh_token") ||
         localStorage.getItem("refresh_token");
+      const role = localStorage.getItem("user_role");
+      const hasAdminOrShopRole = role === "admin" || role === "shop_owner";
 
-      // 1. If token is valid and not expired, no action needed
-      if (token && !isJwtExpired(token)) {
-        return;
-      }
-
-      // 2. If token is expired but refresh_token exists, try silent refresh
-      if (refreshToken) {
+      // 2. If token is missing/expired, try silent refresh only for admin/shop sessions
+      if ((!token || isJwtExpired(token)) && refreshToken && (!role || hasAdminOrShopRole)) {
         const refreshed = await silentRefreshToken();
-        if (refreshed && !isCancelled) {
+        if (refreshed && !isCancelled && getIsAuthenticated()) {
           return;
         }
       }
 
-      // 3. Refresh failed or no refresh token -> redirect to login
+      // 3. Refresh failed, no refresh token, or insufficient role -> redirect to login
       if (!isCancelled) {
-        localStorage.removeItem("admin_access_token");
-        localStorage.removeItem("admin_refresh_token");
-        localStorage.removeItem("admin_auth_user");
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
-        localStorage.removeItem("auth_user");
-        localStorage.removeItem("user_role");
+        clearAuthStorage();
+        window.dispatchEvent(new Event("storage"));
         const returnUrl = encodeURIComponent(pathname || "/admin");
         router.replace(`/admin/login?returnUrl=${returnUrl}`);
       }
     }
 
     if (isAuthenticated === false) {
-      checkAndRefreshAuth();
+      void checkAndRefreshAuth();
     }
 
     return () => {
@@ -308,14 +326,47 @@ export function AdminShell({ children }: { children: ReactNode }) {
     };
   }, [isAuthenticated, pathname, router]);
 
+  // Re-evaluate auth when returning to the tab or when the current JWT expires
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const notifyAuthChange = () => {
+      window.dispatchEvent(new Event("storage"));
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        notifyAuthChange();
+      }
+    };
+
+    window.addEventListener("focus", notifyAuthChange);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    const token =
+      localStorage.getItem("admin_access_token") ||
+      localStorage.getItem("access_token");
+    const expiryMs = getJwtExpiryMs(token);
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+    if (expiryMs !== null && expiryMs > 0) {
+      const delay = Math.max(0, expiryMs - Date.now());
+      // Clamp to signed 32-bit max (~24.8 days) to prevent immediate timer firing
+      if (delay <= 2_147_483_647) {
+        expiryTimer = setTimeout(notifyAuthChange, delay + 50);
+      }
+    }
+
+    return () => {
+      window.removeEventListener("focus", notifyAuthChange);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (expiryTimer) {
+        clearTimeout(expiryTimer);
+      }
+    };
+  }, [isAuthenticated]);
+
   function signOut() {
-    localStorage.removeItem("admin_access_token");
-    localStorage.removeItem("admin_refresh_token");
-    localStorage.removeItem("admin_auth_user");
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
-    localStorage.removeItem("auth_user");
-    localStorage.removeItem("user_role");
+    clearAuthStorage();
     window.dispatchEvent(new Event("storage"));
     router.replace("/admin/login");
   }

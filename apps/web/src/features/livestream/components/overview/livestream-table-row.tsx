@@ -108,7 +108,7 @@ export function LivestreamTableRow({
               {item.title}
             </Link>
             <div className="mt-0.5 flex items-center gap-2 flex-wrap">
-              {item.shopName && (
+              {isAdmin && item.shopName && (
                 <span className="inline-flex items-center gap-1 rounded bg-secondary-container/80 px-1.5 py-0.5 text-[10px] font-medium text-on-secondary-container">
                   🏪 {item.shopName}
                 </span>

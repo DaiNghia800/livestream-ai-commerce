@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { formatMoney } from "@/lib/format";
 import {
@@ -41,20 +41,20 @@ export function CustomerPersonalCartDialog({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
     () => new Set(items.map((i) => i.id))
   );
+  const knownIdsRef = useRef<Set<string>>(new Set(items.map((i) => i.id)));
 
-  // Keep selectedIds in sync when items are added or removed
+  // Keep user's explicit unchecks intact while auto-selecting newly added items
   useEffect(() => {
     queueMicrotask(() => {
       setSelectedIds((prev) => {
         const next = new Set<string>();
         items.forEach((item) => {
-          // Default to keeping previous selection, or select newly added items
-          if (prev.size === 0 || prev.has(item.id)) {
-            next.add(item.id);
-          } else {
+          const isNewItem = !knownIdsRef.current.has(item.id);
+          if (isNewItem || prev.has(item.id)) {
             next.add(item.id);
           }
         });
+        knownIdsRef.current = new Set(items.map((i) => i.id));
         return next;
       });
     });

@@ -59,29 +59,46 @@ export function LoginForm() {
 
       const data = await res.json();
       const role = data.user?.role;
+      const isStaffOrAdmin = role === "admin" || role === "shop_owner";
 
       localStorage.setItem("access_token", data.access_token);
-      localStorage.setItem("admin_access_token", data.access_token);
+      if (isStaffOrAdmin) {
+        localStorage.setItem("admin_access_token", data.access_token);
+      } else {
+        localStorage.removeItem("admin_access_token");
+      }
+
       if (data.user) {
         const userJson = JSON.stringify({
           id: String(data.user.id),
           full_name: data.user.full_name,
           email: data.user.email,
           role: data.user.role,
+          ...(data.user.merchant_id ? { merchant_id: data.user.merchant_id } : {}),
+          ...(data.user.shop_name ? { shop_name: data.user.shop_name } : {}),
         });
         localStorage.setItem("auth_user", userJson);
-        localStorage.setItem("admin_auth_user", userJson);
+        if (isStaffOrAdmin) {
+          localStorage.setItem("admin_auth_user", userJson);
+        } else {
+          localStorage.removeItem("admin_auth_user");
+        }
       }
       if (role) {
         localStorage.setItem("user_role", role);
       }
       if (data.refresh_token) {
         localStorage.setItem("refresh_token", data.refresh_token);
-        localStorage.setItem("admin_refresh_token", data.refresh_token);
+        if (isStaffOrAdmin) {
+          localStorage.setItem("admin_refresh_token", data.refresh_token);
+        } else {
+          localStorage.removeItem("admin_refresh_token");
+        }
+      } else if (!isStaffOrAdmin) {
+        localStorage.removeItem("admin_refresh_token");
       }
       window.dispatchEvent(new Event("storage"));
 
-      const isStaffOrAdmin = role === "admin" || role === "shop_owner";
       router.push(isStaffOrAdmin ? "/admin" : "/");
     } catch {
       setErrors({

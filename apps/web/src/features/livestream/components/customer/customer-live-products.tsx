@@ -10,7 +10,6 @@ import {
   Eye,
   Package,
   Flame,
-  Users,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -40,33 +39,6 @@ function stockUrgencyClasses(stock: number): {
       "inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-medium border border-amber-200",
     icon: false,
   };
-}
-
-/** Simulate real-time "viewing now" counts, updating every 8s */
-function useViewingCounts(productIds: string[]) {
-  const [counts, setCounts] = useState<Record<string, number>>(() => {
-    const init: Record<string, number> = {};
-    productIds.forEach((id, idx) => {
-      init[id] = Math.floor(Math.random() * 30) + (idx === 0 ? 40 : 5);
-    });
-    return init;
-  });
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCounts((prev) => {
-        const next = { ...prev };
-        Object.keys(next).forEach((id) => {
-          const delta = Math.floor(Math.random() * 5) - 2;
-          next[id] = Math.max(1, next[id] + delta);
-        });
-        return next;
-      });
-    }, 8000);
-    return () => clearInterval(interval);
-  }, []);
-
-  return counts;
 }
 
 export interface CustomerLiveProductVariant {
@@ -312,8 +284,6 @@ export function CustomerLiveProducts({
     ? products.filter((p) => p.id !== heroProduct.id)
     : products;
 
-  const viewingCounts = useViewingCounts(products.map((p) => p.id));
-
   // Tách options (Màu và Size) của sản phẩm đang ghim
   const heroOptions = heroProduct ? parseProductOptions(heroProduct) : null;
   const heroIndex = heroProduct
@@ -486,11 +456,6 @@ export function CustomerLiveProducts({
                   </span>
                 )}
               </div>
-              {/* #6 Viewing count */}
-              <div className="mt-1 flex items-center gap-1 text-[10px] sm:text-[11px] text-violet-600 font-medium">
-                <Users className="w-3 h-3" />
-                <span>{viewingCounts[heroProduct.id] ?? 23} người đang xem</span>
-              </div>
 
               {/* TikTok Shop style: Separate Color and Size option groups */}
               {heroOptions && (
@@ -661,7 +626,7 @@ export function CustomerLiveProducts({
             <div className="flex items-center gap-2">
               <span className="text-xs lg:text-sm font-bold text-on-surface flex items-center gap-1.5">
                 <ShoppingBag className="w-4 h-4 text-primary" />
-                <span>Các sản phẩm khác trong giỏ hàng</span>
+                <span>Các sản phẩm khác trong phiên live</span>
               </span>
               <span className="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-bold text-[11px]">
                 {products.length} mặt hàng
@@ -770,12 +735,6 @@ export function CustomerLiveProducts({
                           {formatMoney(product.originalPrice)}
                         </span>
                       )}
-                    </div>
-
-                    {/* Viewing count */}
-                    <div className="mt-1 flex items-center gap-1 text-[10px] text-violet-600 font-medium">
-                      <Users className="w-2.5 h-2.5 flex-none" />
-                      <span>{viewingCounts[product.id] ?? 5} đang xem</span>
                     </div>
                   </div>
 

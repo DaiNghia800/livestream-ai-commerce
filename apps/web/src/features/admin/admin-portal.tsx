@@ -209,7 +209,9 @@ export function AdminPortal() {
 
   if (!token) {
     return (
-      <main className={styles.loading}>Đang kiểm tra quyền quản trị…</main>
+      <main className={styles.loading}>
+        {error ? <p className={styles.error} role="alert">{error}</p> : "Đang kiểm tra quyền quản trị…"}
+      </main>
     );
   }
 
