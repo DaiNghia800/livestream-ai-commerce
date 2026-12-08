@@ -75,11 +75,38 @@ export class LivestreamCommentController {
         return;
       }
 
-      const merchantId = req.header ? req.header("X-Merchant-Id") : req.merchantId;
+      const headerMerchantId = req.header ? req.header("X-Merchant-Id") : req.merchantId;
+      let commentInput = bodyParsed.data;
+      let verifiedMerchantId = headerMerchantId;
+
+      if (req.auth) {
+        if (commentInput.role === "host" || commentInput.role === "moderator") {
+          if (req.auth.role !== "admin" && req.auth.role !== "shop_owner") {
+            res.status(403).json({
+              error: "Forbidden",
+              message:
+                "Bạn không có quyền gửi bình luận với tư cách Chủ phòng hoặc Quản trị viên.",
+            });
+            return;
+          }
+          verifiedMerchantId = req.auth.merchantId || headerMerchantId;
+        } else {
+          verifiedMerchantId = undefined;
+          const isUuid =
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+              commentInput.userId
+            );
+          commentInput = {
+            ...commentInput,
+            userId: isUuid ? commentInput.userId : String(req.auth.userId),
+          };
+        }
+      }
+
       const comment = await this.service.addComment(
         id,
-        bodyParsed.data,
-        merchantId
+        commentInput,
+        verifiedMerchantId
       );
 
       if (comment === null) {
