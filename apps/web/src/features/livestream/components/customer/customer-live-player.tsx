@@ -439,7 +439,7 @@ export function CustomerLivePlayer({
         document.exitFullscreen().catch(() => {});
       }
       onRequestLogin?.();
-      setFsOrderToast("Vui lòng đăng nhập Google để bình luận và chốt đơn!");
+      setFsOrderToast("Vui lòng đăng nhập tài khoản để bình luận và chốt đơn!");
       setTimeout(() => setFsOrderToast(null), 3500);
       return;
     }
@@ -469,6 +469,10 @@ export function CustomerLivePlayer({
     if (typeof document !== "undefined" && document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
+    if (!currentUser) {
+      onRequestLogin?.();
+      return;
+    }
     onQuickOrder?.(product);
   };
 
@@ -482,6 +486,13 @@ export function CustomerLivePlayer({
 
   // Thêm vào giỏ hàng và hiện toast thông báo trong Fullscreen
   const handleAddToCartFs = (product: CustomerLiveProductItem) => {
+    if (!currentUser) {
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      onRequestLogin?.();
+      return;
+    }
     onAddToCart?.(product);
     setFsOrderToast(`Đã thêm "${product.name}" vào giỏ hàng!`);
     setTimeout(() => setFsOrderToast(null), 3000);
@@ -495,7 +506,7 @@ export function CustomerLivePlayer({
         document.exitFullscreen().catch(() => { });
       }
       onRequestLogin?.();
-      setFsOrderToast("Vui lòng đăng nhập Google để bình luận và chốt đơn!");
+      setFsOrderToast("Vui lòng đăng nhập tài khoản để bình luận và chốt đơn!");
       setTimeout(() => setFsOrderToast(null), 3500);
       return;
     }
@@ -1217,9 +1228,16 @@ export function CustomerLivePlayer({
           </div>
         )}
 
-        {/* AI Clarification / Guidance Banner (Mobile: ngay trên ô chat; Desktop: ở chính giữa trên đỉnh màn hình) */}
+        {/* AI Clarification / Guidance Banner (Mobile: ngay trên ô chat; Desktop: top-center hoặc top-right nếu đang hiện card giữ đơn) */}
         {isFullscreen && aiClarificationNotice && (
-          <div className="absolute bottom-12 left-2.5 right-2.5 sm:bottom-auto sm:top-14 sm:left-1/2 sm:-translate-x-1/2 sm:right-auto sm:max-w-md w-auto sm:w-full z-45 sm:z-50 bg-slate-950/95 border border-amber-400/90 text-white rounded-xl sm:rounded-2xl p-2 sm:p-2.5 shadow-2xl backdrop-blur-md flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 sm:slide-in-from-top-3 duration-200 pointer-events-auto">
+          <div
+            className={[
+              "absolute bottom-12 left-2.5 right-2.5 sm:bottom-auto sm:top-14 w-auto sm:w-full z-45 sm:z-50 bg-slate-950/95 border border-amber-400/90 text-white rounded-xl sm:rounded-2xl p-2 sm:p-2.5 shadow-2xl backdrop-blur-md flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 sm:slide-in-from-top-3 duration-200 pointer-events-auto",
+              aiHoldOrder
+                ? "sm:right-4 sm:left-auto sm:translate-x-0 sm:max-w-sm"
+                : "sm:left-1/2 sm:-translate-x-1/2 sm:right-auto sm:max-w-md",
+            ].join(" ")}
+          >
             {/* Top row: Icon + Reason / Title + Close button */}
             <div className="flex items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5 min-w-0 flex-1">

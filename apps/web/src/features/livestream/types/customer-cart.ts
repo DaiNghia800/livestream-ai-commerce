@@ -1,6 +1,9 @@
 export interface CustomerCartItem {
   id: string; // Unique ID (e.g. `${product.id}-${color}-${size}`)
   productId: string;
+  skuId?: string;
+  serverItemId?: string;
+  serverSyncedQty?: number;
   code: string;
   displayCode?: string;
   name: string;
@@ -9,6 +12,7 @@ export interface CustomerCartItem {
   imageUrl?: string;
   selectedColor?: string | null;
   selectedSize?: string | null;
+  selectedVariantName?: string;
   quantity: number;
   maxStock: number;
   heldUntil: string; // ISO date string or timestamp for 2-minute hold

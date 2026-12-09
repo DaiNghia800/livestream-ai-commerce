@@ -405,4 +405,60 @@ test("livestream report page renders kpi summary, products, and order status", a
   expect(consoleErrors).toEqual([]);
 });
 
+test("shop owner livestream table hides shop badge while admin sees shop badge", async ({
+  page,
+}) => {
+  await page.route("**/api/livestreams*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            merchantId: "merch-chic-001",
+            shopName: "Bé bự",
+            title: "Xả Kho Không lo về giá",
+            description: null,
+            coverImageKey: null,
+            status: "scheduled",
+            channelArn: null,
+            playbackUrl: null,
+            scheduledAt: "2026-12-01T12:30:00.000Z",
+            startedAt: null,
+            endedAt: null,
+            createdAt: "2026-12-01T00:00:00.000Z",
+            updatedAt: "2026-12-01T00:00:00.000Z",
+            productCount: 3,
+          },
+        ],
+        total: 1,
+        page: 1,
+        limit: 10,
+        totalPages: 1,
+      }),
+    });
+  });
+
+  await page.goto("/admin/livestream");
+  const table = page.getByRole("table");
+  await expect(table.getByText("Xả Kho Không lo về giá")).toBeVisible();
+  await expect(table.getByText(/Bé bự/)).toHaveCount(0);
+
+  await page.addInitScript(() => {
+    const adminUser = JSON.stringify({
+      id: 99,
+      full_name: "System Admin",
+      email: "admin@liveorder.vn",
+      role: "admin",
+    });
+    localStorage.setItem("user_role", "admin");
+    localStorage.setItem("admin_auth_user", adminUser);
+    localStorage.setItem("auth_user", adminUser);
+  });
+  await page.goto("/admin/livestream");
+  await expect(table.getByText("Xả Kho Không lo về giá")).toBeVisible();
+  await expect(table.getByText(/Bé bự/)).toBeVisible();
+});
+
 

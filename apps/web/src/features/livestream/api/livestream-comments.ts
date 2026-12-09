@@ -1,5 +1,6 @@
 import { COMMERCE_API_BASE_URL } from "./create-livestream";
 import { isValidUuid } from "./get-livestreams";
+import { silentRefreshToken } from "../../login/api/refresh-token";
 import type { StudioChatMessage } from "../types/studio";
 
 export interface BackendCommentItem {
@@ -129,16 +130,39 @@ export async function postLivestreamCommentWithReceipt(
       username: String(payload.username || "Khách hàng"),
     };
 
-    const res = await fetch(
-      `${COMMERCE_API_BASE_URL}/api/livestreams/${livestreamId}/comments`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(sanitizedPayload),
+    const buildHeaders = (): Record<string, string> => {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (typeof window !== "undefined") {
+        const isHostRole = payload.role === "host" || payload.role === "moderator";
+        const token = isHostRole
+          ? localStorage.getItem("admin_access_token") || localStorage.getItem("access_token")
+          : localStorage.getItem("access_token") || localStorage.getItem("admin_access_token");
+        if (token && !token.startsWith("livestream_token_")) {
+          headers["Authorization"] = `Bearer ${token}`;
+        }
       }
-    );
+      return headers;
+    };
+
+    const postUrl = `${COMMERCE_API_BASE_URL}/api/livestreams/${livestreamId}/comments`;
+    let res = await fetch(postUrl, {
+      method: "POST",
+      headers: buildHeaders(),
+      body: JSON.stringify(sanitizedPayload),
+    });
+
+    if (res.status === 401 && typeof window !== "undefined") {
+      const refreshed = await silentRefreshToken();
+      if (refreshed) {
+        res = await fetch(postUrl, {
+          method: "POST",
+          headers: buildHeaders(),
+          body: JSON.stringify(sanitizedPayload),
+        });
+      }
+    }
 
     if (!res.ok) {
       const errData = await res.json().catch(() => null);

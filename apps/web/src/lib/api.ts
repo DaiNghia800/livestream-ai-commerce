@@ -498,7 +498,10 @@ export interface Profile {
  */
 export function layTokenKhach(): string | null {
   try {
-    return typeof window === "undefined" ? null : localStorage.getItem("access_token");
+    if (typeof window === "undefined") return null;
+    const token = localStorage.getItem("access_token");
+    if (!token || token.startsWith("livestream_token_")) return null;
+    return token;
   } catch {
     return null;
   }

@@ -10,9 +10,25 @@ import { PurchaseRequestService } from "../../../src/modules/order/services/purc
 import { OrderLifecycleService } from "../../../src/modules/order/services/order-lifecycle.service.js";
 import { createOrderRouter } from "../../../src/modules/order/routes/order.routes.js";
 import { createLivestreamRouter } from "../../../src/modules/livestream/routes/livestream.routes.js";
+import type { IAuthRepository } from "../../../src/modules/login/repositories/auth.repository.js";
+import { createAccessToken } from "../../../src/modules/login/services/auth-token.service.js";
+import type { User } from "../../../src/modules/login/types/auth.types.js";
 import type { CommentCreatedEvent, ISqsService } from "../../../src/shared/queue/sqs.service.js";
 import type { IRedisService } from "../../../src/shared/redis/redis.service.js";
 import { createLivestream, createSkuWithStock, readStock } from "../../helpers/catalog.helper.js";
+
+const testBuyer: User = {
+  id: 701,
+  email: "ai-buyer@test.com",
+  fullName: "Khách test",
+  role: "customer",
+  merchantId: null,
+  shopName: null,
+};
+const testAuthRepo = {
+  findActiveUserById: async (id: number) => (id === testBuyer.id ? testBuyer : null),
+} as unknown as IAuthRepository;
+const testBuyerToken = createAccessToken(testBuyer);
 
 const pool = new pg.Pool({ connectionString: config.databaseUrl });
 const processor = new AiResultProcessor(
@@ -52,16 +68,19 @@ describe("AI result to draft order", () => {
     const app = express();
     app.use(express.json());
     app.use("/api/livestreams", createLivestreamRouter(
-      undefined, undefined, undefined, undefined, undefined, sqs, redis
+      undefined, undefined, undefined, undefined, undefined, sqs, redis, testAuthRepo
     ));
     app.use("/api/orders", createOrderRouter(pool));
 
-    const posted = await request(app).post(`/api/livestreams/${sessionId}/comments`).send({
-      userId: customerId,
-      username: "Khách test",
-      content: `Chốt ${product.rows[0].code} 2 cái`,
-      role: "buyer",
-    });
+    const posted = await request(app)
+      .post(`/api/livestreams/${sessionId}/comments`)
+      .set("Authorization", `Bearer ${testBuyerToken}`)
+      .send({
+        userId: customerId,
+        username: "Khách test",
+        content: `Chốt ${product.rows[0].code} 2 cái`,
+        role: "buyer",
+      });
     expect(posted.status).toBe(201);
     expect(posted.body.confirmationReceipt).toBeTruthy();
     expect(sent).toHaveLength(1);
@@ -129,13 +148,16 @@ describe("AI result to draft order", () => {
     const app = express();
     app.use(express.json());
     app.use("/api/livestreams", createLivestreamRouter(
-      undefined, undefined, undefined, undefined, undefined, sqs, redis
+      undefined, undefined, undefined, undefined, undefined, sqs, redis, testAuthRepo
     ));
     app.use("/api/orders", createOrderRouter(pool));
 
-    const posted = await request(app).post(`/api/livestreams/${sessionId}/comments`).send({
-      userId: customerId, username: "Khách test", content: `Chốt ${product.rows[0].code} 1 cái`, role: "buyer",
-    });
+    const posted = await request(app)
+      .post(`/api/livestreams/${sessionId}/comments`)
+      .set("Authorization", `Bearer ${testBuyerToken}`)
+      .send({
+        userId: customerId, username: "Khách test", content: `Chốt ${product.rows[0].code} 1 cái`, role: "buyer",
+      });
     expect(posted.status).toBe(201);
 
     await processor.process(JSON.stringify({

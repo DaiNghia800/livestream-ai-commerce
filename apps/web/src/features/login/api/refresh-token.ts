@@ -39,15 +39,22 @@ export async function silentRefreshToken(): Promise<boolean> {
         return false;
       }
 
+      const role = data.user?.role || localStorage.getItem("user_role") || "";
+      const isStaffOrAdmin = role === "admin" || role === "shop_owner";
+
       localStorage.setItem("access_token", data.access_token);
-      localStorage.setItem("admin_access_token", data.access_token);
       localStorage.setItem("refresh_token", data.refresh_token);
-      localStorage.setItem("admin_refresh_token", data.refresh_token);
+      if (isStaffOrAdmin) {
+        localStorage.setItem("admin_access_token", data.access_token);
+        localStorage.setItem("admin_refresh_token", data.refresh_token);
+      }
 
       if (data.user) {
         const userJson = JSON.stringify(data.user);
         localStorage.setItem("auth_user", userJson);
-        localStorage.setItem("admin_auth_user", userJson);
+        if (isStaffOrAdmin) {
+          localStorage.setItem("admin_auth_user", userJson);
+        }
         if (data.user.role) {
           localStorage.setItem("user_role", data.user.role);
         }

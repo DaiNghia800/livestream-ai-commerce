@@ -16,19 +16,26 @@ export interface LivestreamViewersHookResult {
   viewerId: string;
 }
 
+export interface UseLivestreamViewersOptions {
+  /** Read-only observers (Studio/Monitoring) poll GET /viewers without counting themselves as viewers */
+  readOnly?: boolean;
+}
+
 /**
  * Hook quản lý mắt xem livestream realtime (Redis Sliding Window presence).
- * - Tự động gửi heartbeat định kỳ mỗi 10-12s khi phiên live đang diễn ra.
+ * - Tự động gửi heartbeat (hoặc poll GET /viewers nếu readOnly) định kỳ mỗi 3s khi phiên live đang diễn ra.
  * - Tự động gửi tín hiệu leave để giảm mắt xem tức thì khi người dùng tắt tab hoặc unmount.
  * - Khả năng chịu lỗi: Nếu realtime service chưa bật, UI vẫn hoạt động mượt mà không crash.
  */
 export function useLivestreamViewers(
   livestreamId?: string,
   isLive = false,
-  heartbeatIntervalMs = 10000
+  heartbeatIntervalMs = 3000,
+  options: UseLivestreamViewersOptions = {}
 ): LivestreamViewersHookResult {
-  const [viewerCount, setViewerCount] = useState<number>(isLive ? 1 : 0);
-  const [peakViewers, setPeakViewers] = useState<number>(isLive ? 1 : 0);
+  const { readOnly = false } = options;
+  const [viewerCount, setViewerCount] = useState<number>(isLive && !readOnly ? 1 : 0);
+  const [peakViewers, setPeakViewers] = useState<number>(isLive && !readOnly ? 1 : 0);
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [viewerId] = useState<string>(() => {
     if (typeof window === "undefined") return "";
@@ -52,20 +59,27 @@ export function useLivestreamViewers(
     viewerIdRef.current = viewerId;
   }, [viewerId]);
 
-  // 2. Gửi heartbeat
-  const sendHeartbeat = useCallback(async () => {
+  // 2. Gửi heartbeat hoặc đọc số mắt xem (readOnly)
+  const syncViewerCount = useCallback(async () => {
     const currentLiveId = livestreamIdRef.current;
     const currentViewerId = viewerIdRef.current;
-    if (!currentLiveId || !currentViewerId) return;
+    if (!currentLiveId) return;
+    if (!readOnly && !currentViewerId) return;
 
     try {
+      const endpoint = readOnly
+        ? `${REALTIME_API_URL}/api/v1/realtime/livestreams/${encodeURIComponent(currentLiveId)}/viewers`
+        : `${REALTIME_API_URL}/api/v1/realtime/livestreams/${encodeURIComponent(currentLiveId)}/heartbeat`;
+
       const response = await fetch(
-        `${REALTIME_API_URL}/api/v1/realtime/livestreams/${encodeURIComponent(currentLiveId)}/heartbeat`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ viewerId: currentViewerId }),
-        }
+        endpoint,
+        readOnly
+          ? { method: "GET", cache: "no-store" }
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ viewerId: currentViewerId }),
+            }
       );
 
       if (response.ok) {
@@ -82,10 +96,11 @@ export function useLivestreamViewers(
       // Graceful fallback: Khi realtime service offline, không ném lỗi làm crash UI
       setIsConnected(false);
     }
-  }, []);
+  }, [readOnly]);
 
   // 3. Gửi leave signal khi tắt tab hoặc rời trang
   const sendLeaveSignal = useCallback(() => {
+    if (readOnly) return;
     const currentLiveId = livestreamIdRef.current;
     const currentViewerId = viewerIdRef.current;
     if (!currentLiveId || !currentViewerId) return;
@@ -104,35 +119,51 @@ export function useLivestreamViewers(
         keepalive: true,
       }).catch(() => {});
     }
-  }, []);
+  }, [readOnly]);
 
-  // 4. Quản lý chu kỳ ping & dọn dẹp
+  // 4. Quản lý chu kỳ ping/poll & dọn dẹp
   useEffect(() => {
     if (!livestreamId || !isLive) {
       return;
     }
 
-    // Ping lần đầu ngay khi vào live
-    sendHeartbeat();
+    // Đồng bộ ngay khi vào live (đẩy qua microtask để không trigger setState đồng bộ trong effect)
+    const initialTimer = setTimeout(() => {
+      void syncViewerCount();
+    }, 0);
 
-    // Định kỳ gửi heartbeat
-    const interval = setInterval(sendHeartbeat, heartbeatIntervalMs);
+    // Định kỳ cập nhật
+    const interval = setInterval(() => {
+      void syncViewerCount();
+    }, heartbeatIntervalMs);
 
-    // Lắng nghe sự kiện tắt tab / chuyển trang
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void syncViewerCount();
+      }
+    };
+
     const handleUnload = () => {
       sendLeaveSignal();
     };
 
-    window.addEventListener("beforeunload", handleUnload);
-    window.addEventListener("pagehide", handleUnload);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    if (!readOnly) {
+      window.addEventListener("beforeunload", handleUnload);
+      window.addEventListener("pagehide", handleUnload);
+    }
 
     return () => {
+      clearTimeout(initialTimer);
       clearInterval(interval);
-      window.removeEventListener("beforeunload", handleUnload);
-      window.removeEventListener("pagehide", handleUnload);
-      sendLeaveSignal();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (!readOnly) {
+        window.removeEventListener("beforeunload", handleUnload);
+        window.removeEventListener("pagehide", handleUnload);
+        sendLeaveSignal();
+      }
     };
-  }, [livestreamId, isLive, heartbeatIntervalMs, sendHeartbeat, sendLeaveSignal]);
+  }, [livestreamId, isLive, heartbeatIntervalMs, readOnly, syncViewerCount, sendLeaveSignal]);
 
   return {
     viewerCount,

@@ -3,7 +3,10 @@ import { LivestreamController } from "../controllers/livestream.controller.js";
 import { LivestreamProductController } from "../controllers/livestream-product.controller.js";
 import { LivestreamCommentController } from "../controllers/livestream-comment.controller.js";
 import { requireMerchantHeader } from "../../../shared/middleware/merchant.middleware.js";
-import { optionalAuthenticate } from "../../../shared/auth/auth.middleware.js";
+import {
+  authenticate,
+  optionalAuthenticate,
+} from "../../../shared/auth/auth.middleware.js";
 import {
   IAuthRepository,
   PostgresAuthRepository,
@@ -58,6 +61,7 @@ export function createLivestreamRouter(
   const router = Router();
   const repo = customRepository || new PostgresLivestreamRepository();
   const authRepo = customAuthRepository || new PostgresAuthRepository();
+  const requireAuth = authenticate(authRepo);
   const optAuth = optionalAuthenticate(authRepo);
   const productRepo =
     customProductRepository || new PostgresLivestreamProductRepository();
@@ -124,7 +128,7 @@ export function createLivestreamRouter(
 
   // Livestream comments (History & Queue Producer)
   router.get("/:id/comments", commentController.getComments);
-  router.post("/:id/comments", commentController.createComment);
+  router.post("/:id/comments", requireAuth, commentController.createComment);
 
   // Livestream products
   router.post("/:id/products", requireMerchantHeader, productController.addProduct);

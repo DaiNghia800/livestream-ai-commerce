@@ -45,6 +45,8 @@ import styles from "./live-checkout-dialog.module.css";
 export interface LiveCheckoutLine {
   skuId?: string;
   skuCode?: string;
+  serverItemId?: string;
+  serverSyncedQty?: number;
   name: string;
   variantLabel?: string | null;
   quantity: number;
@@ -144,14 +146,33 @@ export function LiveCheckoutDialog({
       let token = tokenGio;
       if (!token) {
         for (const line of lines) {
-          gio = await cartApi.addItem({
-            livestreamId,
-            skuId: line.skuId,
-            skuCode: line.skuCode,
-            quantity: line.quantity,
-          });
+          const syncedQty = line.serverSyncedQty ?? 0;
+          if (syncedQty > 0) {
+            if (line.quantity > syncedQty) {
+              gio = await cartApi.addItem({
+                livestreamId,
+                skuId: line.skuId,
+                skuCode: line.skuCode,
+                quantity: line.quantity - syncedQty,
+              });
+            } else if (line.quantity < syncedQty && line.serverItemId) {
+              gio = await cartApi.setQuantity(line.serverItemId, line.quantity);
+            }
+          } else {
+            gio = await cartApi.addItem({
+              livestreamId,
+              skuId: line.skuId,
+              skuCode: line.skuCode,
+              quantity: line.quantity,
+            });
+          }
         }
-        token = gio?.confirmToken ?? null;
+        let nextToken = gio?.confirmToken ?? null;
+        if (!nextToken) {
+          gio = await cartApi.get(livestreamId);
+          nextToken = gio?.confirmToken ?? null;
+        }
+        token = nextToken;
         if (!gio || !token) throw new Error("Không tạo được giỏ hàng.");
         setTokenGio(token);
       }

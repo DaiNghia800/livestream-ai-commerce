@@ -49,7 +49,7 @@ import {
 import { isCommentSentInThisTab } from "../../api/livestream-comments";
 import { COMMERCE_API_BASE_URL } from "../../api/create-livestream";
 import { LiveCheckoutDialog, type LiveCheckoutLine } from "@/features/orders/live-checkout-dialog";
-import { layTokenKhach } from "@/lib/api";
+import { cartApi, layTokenKhach, type CartOrder } from "@/lib/api";
 import { useDaGan } from "@/lib/use-da-gan";
 
 /** Web Audio API chime when AI locks stock for the customer */
@@ -616,32 +616,105 @@ function loadCartFromStorage(
   return [];
 }
 
-function mergeCartItems(
-  targetCart: CustomerCartItem[],
-  sourceCart: CustomerCartItem[]
+function isSameCartOption(a?: string | null, b?: string | null): boolean {
+  return (a || "none").trim().toLowerCase() === (b || "none").trim().toLowerCase();
+}
+
+function mergeServerCartToLocal(
+  prev: CustomerCartItem[],
+  serverOrder: CartOrder & { heldUntil?: string | null },
+  products: CustomerLiveProductItem[]
 ): CustomerCartItem[] {
-  const result = [...targetCart];
-  for (const sourceItem of sourceCart) {
-    const existingIdx = result.findIndex(
-      (item) =>
-        item.id === sourceItem.id ||
-        (item.productId === sourceItem.productId &&
-          (item.selectedColor || "none") === (sourceItem.selectedColor || "none") &&
-          (item.selectedSize || "none") === (sourceItem.selectedSize || "none"))
+  const updated = [...prev];
+  let hasChange = false;
+
+  for (const sItem of serverOrder.items) {
+    const prod = products.find(
+      (p) =>
+        p.variants?.some((v) => v.id === sItem.skuId) ||
+        p.id === sItem.skuId ||
+        p.code === sItem.skuCode
     );
-    if (existingIdx > -1) {
-      result[existingIdx] = {
-        ...result[existingIdx],
-        quantity: Math.min(
-          result[existingIdx].maxStock,
-          result[existingIdx].quantity + sourceItem.quantity
-        ),
-      };
+    if (!prod) continue;
+
+    const variant = prod.variants?.find((v) => v.id === sItem.skuId);
+    const parsedOpts = variant
+      ? parseProductOptions({ ...prod, variants: [variant] })
+      : null;
+    const rawParts = (sItem.variantName || variant?.name || "")
+      .split(/·|•/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const selectedColor = parsedOpts?.colors[0]?.name || rawParts[0] || null;
+    const selectedSize = parsedOpts?.sizes[0] || rawParts[1] || null;
+    const maxStock = variant?.stock ?? prod.stock;
+    const unitPrice =
+      Number(sItem.unitPrice ?? (sItem as { price?: number | string }).price) ||
+      variant?.price ||
+      prod.price;
+
+    const existingIdx = updated.findIndex(
+      (i) =>
+        i.serverItemId === sItem.id ||
+        (sItem.skuId && i.skuId === sItem.skuId) ||
+        (i.productId === prod.id &&
+          isSameCartOption(i.selectedColor, selectedColor) &&
+          isSameCartOption(i.selectedSize, selectedSize))
+    );
+
+    if (existingIdx === -1) {
+      hasChange = true;
+      updated.push({
+        id: `${prod.id}-${selectedColor || "none"}-${selectedSize || "none"}`,
+        productId: prod.id,
+        skuId: sItem.skuId,
+        serverItemId: sItem.id,
+        serverSyncedQty: sItem.quantity,
+        code: prod.code,
+        displayCode: prod.displayCode,
+        name: prod.name,
+        price: unitPrice,
+        originalPrice: prod.originalPrice,
+        imageUrl: variant?.imageUrl || sItem.imageUrl || prod.imageUrl,
+        selectedColor,
+        selectedSize,
+        selectedVariantName:
+          sItem.variantName ||
+          variant?.name ||
+          (selectedColor && selectedSize
+            ? `${selectedColor} · ${selectedSize}`
+            : selectedColor || selectedSize || "Tiêu chuẩn"),
+        quantity: Math.min(maxStock, sItem.quantity),
+        maxStock,
+        heldUntil:
+          serverOrder.heldUntil ||
+          new Date(Date.now() + 2 * 60 * 1000).toISOString(),
+      });
     } else {
-      result.push(sourceItem);
+      const existing = updated[existingIdx];
+      const prevSyncedQty = existing.serverSyncedQty ?? 0;
+      const localOnlyQty = Math.max(0, existing.quantity - prevSyncedQty);
+      const nextQty = Math.min(maxStock, localOnlyQty + sItem.quantity);
+      if (
+        existing.quantity !== nextQty ||
+        existing.serverSyncedQty !== sItem.quantity ||
+        existing.serverItemId !== sItem.id ||
+        existing.skuId !== sItem.skuId
+      ) {
+        hasChange = true;
+        updated[existingIdx] = {
+          ...existing,
+          skuId: sItem.skuId,
+          serverItemId: sItem.id,
+          serverSyncedQty: sItem.quantity,
+          price: unitPrice,
+          quantity: nextQty,
+        };
+      }
     }
   }
-  return result;
+
+  return hasChange ? updated : prev;
 }
 
 interface CustomerLiveViewProps {
@@ -674,7 +747,7 @@ export function CustomerLiveView({
 
   // Realtime Viewer Tracking via services/realtime (Redis Sliding Window)
   const isCustomerLive = sessionStatus === "live" || sessionStatus === "LIVE";
-  const { viewerCount: liveViewerCount } = useLivestreamViewers(
+  const { viewerCount: liveViewerCount, isConnected: isViewerCountConnected } = useLivestreamViewers(
     activeLivestreamId,
     isCustomerLive
   );
@@ -743,8 +816,15 @@ export function CustomerLiveView({
     }
 
     try {
+      const rawToken = localStorage.getItem("access_token");
+      if (rawToken?.startsWith("livestream_token_")) {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("auth_user");
+      }
+
       const stored = localStorage.getItem("auth_user");
-      if (stored) {
+      const token = layTokenKhach();
+      if (stored && token) {
         const parsed = JSON.parse(stored);
         if (parsed?.full_name && parsed?.email) {
           const user: CustomerAuthUser = {
@@ -783,12 +863,16 @@ export function CustomerLiveView({
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
   const [isPlayerFullscreen, setIsPlayerFullscreen] = useState(false);
 
-  // Đã đăng nhập THẬT (có access_token) thì lấy địa chỉ từ sổ của tài khoản
-  // như trang xác nhận; đăng nhập mô phỏng (chỉ auth_user) hay khách vãng lai
-  // vẫn gõ tay. useDaGan: chỉ đọc localStorage sau khi gắn để không lệch SSR.
-  // Đã đăng nhập THẬT (có access_token): mua bằng nút đi qua màn "Thanh toán"
-  // kiểu TikTok Shop (LiveCheckoutDialog) với sổ địa chỉ của tài khoản và
-  // đơn thật trên server. Khách vãng lai / đăng nhập mô phỏng vẫn đi form cũ.
+  // Strict TikTok Shop / Shopee Live rule: require real authenticated JWT session
+  // for commenting, adding to personal cart, opening cart, or placing orders.
+  const ensureCustomerAuth = useCallback(() => {
+    if (currentUser && layTokenKhach()) {
+      return true;
+    }
+    setIsAuthDialogOpen(true);
+    return false;
+  }, [currentUser]);
+
   const daGan = useDaGan();
   const dungSoDiaChi = daGan && Boolean(currentUser) && Boolean(layTokenKhach());
   const [manThanhToan, setManThanhToan] = useState<{ lines: LiveCheckoutLine[]; tuGio?: string[] } | null>(null);
@@ -802,8 +886,15 @@ export function CustomerLiveView({
   useEffect(() => {
     const handleStorageChange = () => {
       try {
+        const rawToken = localStorage.getItem("access_token");
+        if (rawToken?.startsWith("livestream_token_")) {
+          localStorage.removeItem("access_token");
+          localStorage.removeItem("auth_user");
+        }
+
         const stored = localStorage.getItem("auth_user");
-        if (stored) {
+        const token = layTokenKhach();
+        if (stored && token) {
           const parsed = JSON.parse(stored);
           if (parsed?.full_name && parsed?.email) {
             setCurrentUser({
@@ -851,6 +942,11 @@ export function CustomerLiveView({
   const [checkoutCartItems, setCheckoutCartItems] = useState<CustomerCartItem[]>([]);
   const [cartToastMessage, setCartToastMessage] = useState<string | null>(null);
   const processedOrderEventsRef = useRef<Set<string>>(new Set());
+
+  const handleOpenPersonalCart = useCallback(() => {
+    if (!ensureCustomerAuth()) return;
+    setIsPersonalCartOpen(true);
+  }, [ensureCustomerAuth]);
 
   // Tự động tải lại giỏ hàng khi tài khoản hoặc phiên livestream thay đổi
   useEffect(() => {
@@ -905,46 +1001,7 @@ export function CustomerLiveView({
         const serverOrder = data.cart;
         if (serverOrder.items.length === 0) return;
 
-        setPersonalCart((prev) => {
-          const updated = [...prev];
-          let hasChange = false;
-
-          for (const sItem of serverOrder.items) {
-            const prod = products.find(
-              (p) =>
-                p.variants?.some((v) => v.id === sItem.skuId) ||
-                p.id === sItem.skuId ||
-                p.code === sItem.skuCode
-            );
-            const variant = prod?.variants?.find((v) => v.id === sItem.skuId);
-            const existingIdx = updated.findIndex(
-              (i) => i.productId === prod?.id || i.id === sItem.id
-            );
-
-            if (existingIdx === -1 && prod) {
-              hasChange = true;
-              updated.push({
-                id: sItem.id || `item-${sItem.skuId}`,
-                productId: prod.id,
-                code: prod.code,
-                displayCode: prod.displayCode,
-                name: prod.name,
-                price: Number(sItem.price) || prod.price,
-                originalPrice: prod.originalPrice,
-                imageUrl: prod.imageUrl,
-                selectedColor: variant?.name?.split(/·|•/)[0]?.trim() || null,
-                selectedSize: variant?.name?.split(/·|•/)[1]?.trim() || null,
-                quantity: sItem.quantity,
-                maxStock: variant?.stock ?? prod.stock,
-                heldUntil:
-                  serverOrder.heldUntil ||
-                  new Date(Date.now() + 2 * 60 * 1000).toISOString(),
-              });
-            }
-          }
-
-          return hasChange ? updated : prev;
-        });
+        setPersonalCart((prev) => mergeServerCartToLocal(prev, serverOrder, products));
       })
       .catch(() => {
         // Non-blocking fallback
@@ -1083,6 +1140,8 @@ export function CustomerLiveView({
           color?: string;
           size?: string;
           replaceQuantity?: boolean;
+          serverCumulativeQty?: number;
+          toastQuantity?: number;
         },
     quantityParam = 1
   ) => {
@@ -1091,6 +1150,8 @@ export function CustomerLiveView({
     let targetColor: string | null = null;
     let targetSize: string | null = null;
     let replaceQuantity = false;
+    let serverCumulativeQty: number | undefined = undefined;
+    let toastQuantity: number | undefined = undefined;
 
     if (typeof preferredVariantLabelOrOptions === "string") {
       targetVariantLabel = preferredVariantLabelOrOptions;
@@ -1105,6 +1166,8 @@ export function CustomerLiveView({
       targetColor = preferredVariantLabelOrOptions.color || null;
       targetSize = preferredVariantLabelOrOptions.size || null;
       replaceQuantity = Boolean(preferredVariantLabelOrOptions.replaceQuantity);
+      serverCumulativeQty = preferredVariantLabelOrOptions.serverCumulativeQty;
+      toastQuantity = preferredVariantLabelOrOptions.toastQuantity;
     }
 
     const opts = parseProductOptions(product);
@@ -1172,6 +1235,11 @@ export function CustomerLiveView({
     const itemPrice = matchedVariant?.price || product.price;
     const itemImage = matchedVariant?.imageUrl || product.imageUrl;
     const itemId = `${product.id}-${chosenColor || "none"}-${chosenSize || "none"}`;
+    const variantName =
+      matchedVariant?.name ||
+      (chosenColor && chosenSize
+        ? `${chosenColor} · ${chosenSize}`
+        : chosenColor || chosenSize || "Tiêu chuẩn");
 
     const pIdx = products.findIndex((p) => p.id === product.id);
     const itemDisplayCode = pIdx >= 0 ? `Mã ${pIdx + 1}` : product.code;
@@ -1180,24 +1248,45 @@ export function CustomerLiveView({
       const idx = prev.findIndex(
         (i) =>
           i.id === itemId ||
+          (matchedVariant?.id && i.skuId && i.skuId === matchedVariant.id) ||
           (i.productId === product.id &&
-            (i.selectedColor || "none") === (chosenColor || "none") &&
-            (i.selectedSize || "none") === (chosenSize || "none")) ||
+            isSameCartOption(i.selectedColor, chosenColor) &&
+            isSameCartOption(i.selectedSize, chosenSize)) ||
           (i.name.toLowerCase().trim() === product.name.toLowerCase().trim() &&
-            (i.selectedColor || "none") === (chosenColor || "none") &&
-            (i.selectedSize || "none") === (chosenSize || "none")) ||
-          (i.productId === product.id && !opts.hasColorAndSize)
+            isSameCartOption(i.selectedColor, chosenColor) &&
+            isSameCartOption(i.selectedSize, chosenSize))
       );
       if (idx > -1) {
         const next = [...prev];
-        const newQty = replaceQuantity
-          ? Math.min(itemStock, quantity)
-          : Math.min(itemStock, next[idx].quantity + quantity);
+        const existing = next[idx];
+        const prevSyncedQty = existing.serverSyncedQty ?? 0;
+        let newQty: number;
+        let nextSyncedQty = prevSyncedQty;
+
+        if (serverCumulativeQty !== undefined) {
+          const localOnlyQty = Math.max(0, existing.quantity - prevSyncedQty);
+          newQty = Math.min(itemStock, localOnlyQty + serverCumulativeQty);
+          nextSyncedQty = serverCumulativeQty;
+        } else if (replaceQuantity) {
+          newQty = Math.min(itemStock, quantity);
+        } else {
+          newQty = Math.min(itemStock, existing.quantity + quantity);
+        }
+
         next[idx] = {
-          ...next[idx],
+          ...existing,
           id: itemId,
           productId: product.id,
-          displayCode: itemDisplayCode || next[idx].displayCode,
+          skuId: matchedVariant?.id || existing.skuId,
+          code: product.code,
+          displayCode: itemDisplayCode || existing.displayCode,
+          price: itemPrice,
+          imageUrl: itemImage || existing.imageUrl,
+          selectedColor: chosenColor,
+          selectedSize: chosenSize,
+          selectedVariantName: variantName,
+          maxStock: itemStock,
+          serverSyncedQty: nextSyncedQty,
           quantity: newQty,
           heldUntil: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
         };
@@ -1208,6 +1297,8 @@ export function CustomerLiveView({
         {
           id: itemId,
           productId: product.id,
+          skuId: matchedVariant?.id,
+          serverSyncedQty: serverCumulativeQty ?? 0,
           code: product.code,
           displayCode: itemDisplayCode,
           name: product.name,
@@ -1216,12 +1307,11 @@ export function CustomerLiveView({
           imageUrl: itemImage,
           selectedColor: chosenColor,
           selectedSize: chosenSize,
-          selectedVariantName:
-            matchedVariant?.name ||
-            (chosenColor && chosenSize
-              ? `${chosenColor} · ${chosenSize}`
-              : chosenSize || "Tiêu chuẩn"),
-          quantity: Math.min(itemStock, quantity),
+          selectedVariantName: variantName,
+          quantity: Math.min(
+            itemStock,
+            serverCumulativeQty !== undefined ? serverCumulativeQty : quantity
+          ),
           maxStock: itemStock,
           heldUntil: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
         },
@@ -1231,10 +1321,23 @@ export function CustomerLiveView({
     const variantText = [chosenColor, chosenSize ? `Size ${chosenSize}` : null]
       .filter(Boolean)
       .join(" • ");
+    const displayToastQty = toastQuantity ?? quantity;
     setCartToastMessage(
-      `Đã thêm ${product.name} (${variantText || itemDisplayCode}) - SL: ${quantity} cái vào giỏ hàng cá nhân!`
+      `Đã thêm ${product.name} (${variantText || itemDisplayCode}) - SL: ${displayToastQty} cái vào giỏ hàng cá nhân!`
     );
   }, [products, setPersonalCart, setCartToastMessage]);
+
+  const handleCustomerAddToCart = useCallback(
+    (
+      product: CustomerLiveProductItem,
+      preferredVariantLabelOrOptions?: Parameters<typeof handleAddToCart>[1],
+      quantityParam = 1
+    ) => {
+      if (!ensureCustomerAuth()) return;
+      handleAddToCart(product, preferredVariantLabelOrOptions, quantityParam);
+    },
+    [ensureCustomerAuth, handleAddToCart]
+  );
 
   // Lắng nghe sự kiện AI chốt đơn được broadcast từ backend SQS/IVS Chat
   useEffect(() => {
@@ -1460,6 +1563,8 @@ export function CustomerLiveView({
         }
 
         const quantity = Number(attr.quantity) || 1;
+        const deltaQuantity =
+          attr.deltaQuantity !== undefined ? Number(attr.deltaQuantity) || quantity : undefined;
 
         if (found) {
           handleAddToCart(
@@ -1468,11 +1573,27 @@ export function CustomerLiveView({
               variantLabel: attr.variantName,
               color: attr.color,
               size: attr.size,
-              quantity: quantity,
-              replaceQuantity: true,
+              quantity: deltaQuantity ?? quantity,
+              serverCumulativeQty: deltaQuantity !== undefined ? quantity : undefined,
+              toastQuantity: deltaQuantity ?? quantity,
             },
-            quantity
+            deltaQuantity ?? quantity
           );
+        }
+
+        if (
+          isRealLiveSession &&
+          isValidUuid(activeLivestreamId) &&
+          currentUser &&
+          layTokenKhach()
+        ) {
+          void cartApi
+            .get(activeLivestreamId)
+            .then((serverCart) => {
+              if (!serverCart?.items?.length) return;
+              setPersonalCart((prev) => mergeServerCartToLocal(prev, serverCart, products));
+            })
+            .catch(() => undefined);
         }
 
         // Lưu thông tin AI chốt đơn & giữ tồn kho (KHÔNG tự động mở popup để tránh che video livestream)
@@ -1524,63 +1645,25 @@ export function CustomerLiveView({
     handleAddToCart,
     customerAddress,
     customerPhone,
+    activeLivestreamId,
+    isRealLiveSession,
   ]);
 
-  // Tự động mở Popup chọn Biến thể (Màu & Size) khi AI yêu cầu làm rõ thông tin chốt đơn
-  useEffect(() => {
-    const handleNeedsClarification = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
-      if (!detail) return;
-      const currentBuyer =
-        currentUser?.full_name || customerName || currentViewerUsername;
-      const isForMe =
-        (currentUser && (
-          String(detail.rawCustomerId) === String(currentUser.id) ||
-          String(detail.userId) === String(currentUser.id) ||
-          String(detail.customerId) === String(currentUser.id)
-        )) ||
-        (!currentUser && !customerName && !currentViewerUsername && (
-          !detail.customerName ||
-          detail.customerName === "Khách" ||
-          detail.customerName === "Bạn" ||
-          detail.customerName === "Khách chốt đơn" ||
-          detail.customerName === "Khách hàng"
-        )) ||
-        (currentBuyer && detail.customerName &&
-          !["khách", "bạn", "khách chốt đơn", "khách hàng"].includes(detail.customerName.toLowerCase()) &&
-          (detail.customerName.toLowerCase().includes(currentBuyer.toLowerCase()) ||
-            currentBuyer.toLowerCase().includes(detail.customerName.toLowerCase())));
-
-      if (isForMe) {
-        // Đóng/xóa dữ liệu modal AI chốt đơn nếu trùng sản phẩm cần làm rõ (không xoá nếu chỉ là thao tác quá nhanh)
-        const isCooldown =
-          detail.reviewReason?.includes("Cooldown") ||
-          detail.reviewReason?.includes("quá nhanh") ||
-          detail.reasonCodes?.includes("order_cooldown") ||
-          detail.reasonCodes?.includes("duplicate_flood");
-
-        if (!isCooldown) {
-          setAiOrderModalData((prev) => {
-            if (!prev) return null;
-            const isMatch =
-              (detail.productCode && prev.productCode?.toLowerCase() === detail.productCode.toLowerCase()) ||
-              (detail.displayCode && prev.orderCode?.toLowerCase() === detail.displayCode.toLowerCase());
-            return isMatch ? null : prev;
-          });
-        }
-      }
-    };
-
-    window.addEventListener("liveorder:order_needs_clarification", handleNeedsClarification);
-    return () => {
-      window.removeEventListener("liveorder:order_needs_clarification", handleNeedsClarification);
-    };
-  }, [products, currentUser, customerName, currentViewerUsername]);
+  // Giữ nguyên aiOrderModalData đang đếm ngược khi người dùng gõ lại bình luận thiếu/sai cú pháp
+  // (tương đồng với CustomerLiveChat: chỉ ẩn khi hết giờ giữ kho hoặc người dùng bấm đóng).
 
   const handleSignOut = () => {
     try {
+      const currentRole = localStorage.getItem("user_role");
       localStorage.removeItem("auth_user");
       localStorage.removeItem("access_token");
+      localStorage.removeItem("refresh_token");
+      localStorage.removeItem("user_role");
+      if (currentRole === "customer") {
+        localStorage.removeItem("admin_access_token");
+        localStorage.removeItem("admin_refresh_token");
+        localStorage.removeItem("admin_user");
+      }
       window.dispatchEvent(new Event("storage"));
     } catch {
       // ignore
@@ -1590,40 +1673,27 @@ export function CustomerLiveView({
     setCustomerPhone("");
     setCustomerAddress("");
     setCustomerNote("");
+    setIsPersonalCartOpen(false);
+    setCheckoutProduct(null);
+    setManThanhToan(null);
 
-    // Chuyển giỏ hàng sang giỏ của khách vãng lai và làm sạch giỏ hiển thị
     const guestKey = getLiveCartStorageKey(livestreamId, null, guestViewerId);
-    const guestItems = loadCartFromStorage(guestKey, products);
     loadedCartKeyRef.current = guestKey;
-    setPersonalCart(guestItems);
+    setPersonalCart([]);
   };
 
   const handleLoginSuccess = (user: CustomerAuthUser) => {
     setCurrentUser(user);
     setCustomerName(user.full_name);
 
-    // Tải giỏ hàng của tài khoản người dùng vừa đăng nhập
+    // Load user's saved cart cleanly after authentication
     const userKey = getLiveCartStorageKey(livestreamId, user, guestViewerId);
     const userItems = loadCartFromStorage(userKey, products, legacyCartStorageKey);
 
-    // Nếu trước đó khách vãng lai có nhặt hàng vào giỏ trong phiên này, gộp (merge) vào giỏ tài khoản
-    const guestKey = getLiveCartStorageKey(livestreamId, null, guestViewerId);
-    const guestItems = loadCartFromStorage(guestKey, products);
-
-    let mergedItems = userItems;
-    if (guestItems.length > 0) {
-      mergedItems = mergeCartItems(userItems, guestItems);
-      try {
-        localStorage.removeItem(guestKey);
-      } catch {
-        // ignore
-      }
-    }
-
     loadedCartKeyRef.current = userKey;
-    setPersonalCart(mergedItems);
+    setPersonalCart(userItems);
     try {
-      localStorage.setItem(userKey, JSON.stringify(mergedItems));
+      localStorage.setItem(userKey, JSON.stringify(userItems));
     } catch {
       // ignore
     }
@@ -1747,6 +1817,7 @@ export function CustomerLiveView({
           customerNote?: string;
         }
   ) => {
+    if (!ensureCustomerAuth()) return;
     setCheckoutProduct(product);
 
     let targetQuantity: number = 1;
@@ -1912,6 +1983,9 @@ export function CustomerLiveView({
       handleRemoveCartItem(itemId);
       return;
     }
+    const target = personalCart.find((item) => item.id === itemId);
+    const clampedQty = target ? Math.min(target.maxStock, newQuantity) : newQuantity;
+
     setPersonalCart((prev) =>
       prev.map((item) =>
         item.id === itemId
@@ -1919,14 +1993,43 @@ export function CustomerLiveView({
           : item
       )
     );
+
+    if (target?.serverItemId && livestreamThat && layTokenKhach()) {
+      void cartApi
+        .setQuantity(target.serverItemId, clampedQty)
+        .then((updatedCart) => {
+          if (updatedCart?.items?.length) {
+            setPersonalCart((prev) =>
+              prev.map((item) =>
+                item.id === itemId
+                  ? { ...item, serverSyncedQty: clampedQty }
+                  : item
+              )
+            );
+          }
+        })
+        .catch(() => undefined);
+    }
   };
 
   const handleRemoveCartItem = (itemId: string) => {
+    const target = personalCart.find((item) => item.id === itemId);
     setPersonalCart((prev) => prev.filter((item) => item.id !== itemId));
+    if (target?.serverItemId && livestreamThat && layTokenKhach()) {
+      void cartApi.remove(target.serverItemId).catch(() => undefined);
+    }
   };
 
   const handleClearCart = () => {
+    const serverIds = personalCart
+      .map((item) => item.serverItemId)
+      .filter((id): id is string => Boolean(id));
     setPersonalCart([]);
+    if (serverIds.length > 0 && livestreamThat && layTokenKhach()) {
+      for (const serverId of serverIds) {
+        void cartApi.remove(serverId).catch(() => undefined);
+      }
+    }
   };
 
   const handleConfirmCartCheckout = (e: React.FormEvent) => {
@@ -2180,6 +2283,8 @@ export function CustomerLiveView({
 
   const handleCustomerSendMessage = useCallback(
     async (content: string) => {
+      if (!ensureCustomerAuth()) return;
+
       recentSentCommentsRef.current.push({
         text: content.trim().toLowerCase(),
         time: Date.now(),
@@ -2191,12 +2296,13 @@ export function CustomerLiveView({
       // Tuyệt đối không tự ý chốt đơn lạc quan ở Client khi chưa có kết quả xác nhận tồn kho từ Server/AI Worker.
       await sendMessage(content);
     },
-    [sendMessage]
+    [ensureCustomerAuth, sendMessage]
   );
 
   // #9 Smooth scroll & highlight input when syntax selected
   const handleSelectSyntax = (syntax: string) => {
     setChatInput(syntax);
+    if (!ensureCustomerAuth()) return;
     chatInputRef.current?.focus();
     setHighlightFlash(true);
     setTimeout(() => setHighlightFlash(false), 800);
@@ -2217,7 +2323,7 @@ export function CustomerLiveView({
         shopName={shopName}
         isVerified={true}
         cartCount={daGan ? personalCart.reduce((sum, item) => sum + item.quantity, 0) : 0}
-        onOpenCart={() => setIsPersonalCartOpen(true)}
+        onOpenCart={handleOpenPersonalCart}
         currentUser={daGan ? currentUser : null}
         onRequestLogin={() => setIsAuthDialogOpen(true)}
         onSignOut={handleSignOut}
@@ -2237,7 +2343,15 @@ export function CustomerLiveView({
           <CustomerLivePlayer
             title={sessionTitle}
             playbackUrl={activePlaybackUrl}
-            viewerCount={liveViewerCount && liveViewerCount > 1 ? liveViewerCount : 2845}
+            viewerCount={
+              isRealLiveSession
+                ? isViewerCountConnected
+                  ? liveViewerCount
+                  : Math.max(1, liveViewerCount)
+                : liveViewerCount > 1
+                ? liveViewerCount
+                : 2845
+            }
             likesCount={liveLikesCount}
             onSendLike={sendLike}
             hostName={shopName}
@@ -2246,7 +2360,7 @@ export function CustomerLiveView({
             onBuyPinnedProduct={(syntax) => handleSelectSyntax(syntax)}
             onViewPinnedProductDetails={(p) => setSelectedProduct(p)}
             onQuickOrder={handleOpenCheckout}
-            onAddToCart={handleAddToCart}
+            onAddToCart={handleCustomerAddToCart}
             isRealLiveSession={isRealLiveSession}
             sessionStatus={sessionStatus}
             replayUrl={sessionReplayUrl}
@@ -2254,7 +2368,7 @@ export function CustomerLiveView({
             chatMessages={chatMessages}
             onSendMessage={handleCustomerSendMessage}
             availableCodes={availableCodes}
-            currentUser={currentUser}
+            currentUser={daGan ? currentUser : null}
             onRequestLogin={() => setIsAuthDialogOpen(true)}
             onFullscreenChange={setIsPlayerFullscreen}
             aiHoldOrder={aiOrderModalData}
@@ -2262,7 +2376,7 @@ export function CustomerLiveView({
             onCloseAiHoldOrder={() => setAiOrderModalData(null)}
             onOpenCartFromHold={() => {
               setAiOrderModalData(null);
-              setIsPersonalCartOpen(true);
+              handleOpenPersonalCart();
             }}
             onOpenCheckoutFromHold={() => {
               if (!aiOrderModalData) return;
@@ -2329,7 +2443,7 @@ export function CustomerLiveView({
               onSelectSyntax={handleSelectSyntax}
               onViewProductDetails={handleOpenDetailModal}
               onQuickOrder={handleOpenCheckout}
-              onAddToCart={handleAddToCart}
+              onAddToCart={handleCustomerAddToCart}
               onOpenCart={() => setIsOuterCartOpen(true)}
             />
           </div>
@@ -2413,7 +2527,7 @@ export function CustomerLiveView({
           product={heroProduct}
           onBuyNow={() => handleSelectSyntax(`Chốt ${heroProduct.displayCode || heroProduct.code} x1`)}
           onViewDetails={() => handleOpenDetailModal(heroProduct)}
-          onAddToCart={() => handleAddToCart(heroProduct)}
+          onAddToCart={() => handleCustomerAddToCart(heroProduct)}
         />
       )}
 
@@ -2625,6 +2739,7 @@ export function CustomerLiveView({
                   <button
                     type="button"
                     onClick={() => {
+                      if (!ensureCustomerAuth()) return;
                       const pref = activeVariantLabel || undefined;
                       handleAddToCart(
                         selectedProduct,
@@ -2846,19 +2961,6 @@ export function CustomerLiveView({
 
             return (
               <form onSubmit={handleConfirmQuickOrder} className="w-full space-y-3.5 p-0.5">
-                {/* Guest Checkout Notice */}
-                {!currentUser && (
-                  <div className="px-3 py-2 bg-emerald-500/10 border border-emerald-500/25 rounded-xl flex items-center justify-between text-xs text-emerald-800">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <Truck className="w-3.5 h-3.5 text-emerald-600 flex-none" />
-                      <span>Đặt mua nhanh không cần tạo tài khoản (Giao COD tận nhà)</span>
-                    </span>
-                    <span className="font-bold text-[10px] bg-emerald-500/20 text-emerald-700 px-2 py-0.5 rounded-full flex-none">
-                      Khách vãng lai
-                    </span>
-                  </div>
-                )}
-
                 {aiOrderModalData && (
                   <div className="p-3 rounded-xl bg-gradient-to-r from-amber-500/15 via-primary/10 to-emerald-500/15 border border-amber-400/40 flex items-center justify-between text-xs shadow-xs animate-in fade-in duration-200">
                     <div className="flex items-center gap-2 min-w-0">
@@ -3356,7 +3458,7 @@ export function CustomerLiveView({
                   <button
                     type="button"
                     onClick={() => {
-                      handleAddToCart(p);
+                      handleCustomerAddToCart(p);
                     }}
                     className="p-1.5 rounded-lg border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary transition-colors cursor-pointer"
                     title={`Thêm ${p.name} vào giỏ hàng`}
@@ -3414,8 +3516,10 @@ export function CustomerLiveView({
                 : undefined;
               if (!bienThe) return null;
               return {
-                skuId: bienThe.id,
+                skuId: item.skuId || bienThe.id,
                 skuCode: bienThe.skuCode,
+                serverItemId: item.serverItemId,
+                serverSyncedQty: item.serverSyncedQty,
                 name: item.name,
                 variantLabel:
                   [item.selectedColor, item.selectedSize ? `Size ${item.selectedSize}` : null]
@@ -3509,17 +3613,6 @@ export function CustomerLiveView({
 
           {/* Checkout Form */}
           <form onSubmit={handleConfirmCartCheckout} className="space-y-3.5">
-            {!currentUser && (
-              <div className="px-3 py-2 bg-emerald-500/10 border border-emerald-500/25 rounded-xl flex items-center justify-between text-xs text-emerald-800">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <Truck className="w-3.5 h-3.5 text-emerald-600 flex-none" />
-                  <span>Mua hàng nhanh không cần tạo tài khoản (Giao COD tận nhà)</span>
-                </span>
-                <span className="font-bold text-[10px] bg-emerald-500/20 text-emerald-700 px-2 py-0.5 rounded-full flex-none">
-                  Khách vãng lai
-                </span>
-              </div>
-            )}
             <div className="space-y-2.5">
               <div>
                 <label
@@ -3676,7 +3769,7 @@ export function CustomerLiveView({
         </div>
       </Dialog>
 
-      {/* 7. GOOGLE ONE-TAP AUTHENTICATION DIALOG (QUY CHUẨN SÀN SHOPEE/TIKTOK) */}
+      {/* 7. CUSTOMER ACCOUNT AUTHENTICATION DIALOG */}
       <CustomerLiveAuthDialog
         open={isAuthDialogOpen}
         onClose={() => setIsAuthDialogOpen(false)}
@@ -3694,7 +3787,7 @@ export function CustomerLiveView({
             type="button"
             onClick={() => {
               setCartToastMessage(null);
-              setIsPersonalCartOpen(true);
+              handleOpenPersonalCart();
             }}
             className="text-amber-400 font-bold hover:underline ml-1 text-[11px] whitespace-nowrap cursor-pointer"
           >
@@ -3774,7 +3867,7 @@ export function CustomerLiveView({
                   variant="secondary"
                   onClick={() => {
                     setAiOrderModalData(null);
-                    setIsPersonalCartOpen(true);
+                    handleOpenPersonalCart();
                   }}
                   className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-semibold bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg border border-outline-variant/60 h-7 sm:h-7.5 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
                 >
@@ -3852,7 +3945,7 @@ export function CustomerLiveView({
                   variant="secondary"
                   onClick={() => {
                     setAiOrderModalData(null);
-                    setIsPersonalCartOpen(true);
+                    handleOpenPersonalCart();
                   }}
                   className="flex-1 py-1 px-2 text-[10px] sm:text-[11px] font-semibold bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg border border-outline-variant/60 h-7 sm:h-7.5 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
                 >
