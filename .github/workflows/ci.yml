@@ -158,6 +158,8 @@ jobs:
       # (playwright.config.ts chạy `npm run start` chứ không phải `npm run dev`)
       - name: Build Next.js
         run: npm run build
+        env:
+          NEXT_PUBLIC_ENABLE_LIVESTREAM_API: "true"
 
       # Chạy tất cả test trong tests/ trên 2 project: desktop + mobile
       - name: Run Playwright tests
