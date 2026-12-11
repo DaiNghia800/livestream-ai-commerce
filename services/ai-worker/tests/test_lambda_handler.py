@@ -360,3 +360,85 @@ def test_handler_fails_entire_batch_on_invalid_ai_env(adapter, monkeypatch):
     with pytest.raises(ValueError, match="Invalid AI_WORKER_USE_AI value"):
         adapter.handler({"Records": [record(comment())]}, None)
     processor.assert_not_called()
+
+
+def test_ai_fallback_with_successful_publish(adapter, monkeypatch, caplog):
+    monkeypatch.setenv("AI_WORKER_USE_AI", "true")
+    monkeypatch.setenv("COMMERCE_RESULT_QUEUE_URL", "https://sqs.example/result-queue")
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    client = Mock()
+    monkeypatch.setattr(adapter, "_create_sqs_client", lambda: client)
+
+    import parse_intent
+    monkeypatch.setattr(parse_intent, "_try_ai", Mock(side_effect=parse_intent.AIRestFallbackError("ai_rate_limit")))
+
+    evt = comment("Lấy A12 2 cái")
+    res = adapter.handler({"Records": [record(evt, "sqs-001")]}, None)
+
+    assert res == {"batchItemFailures": []}
+    entry, = summaries(caplog)
+    assert entry["error_type"] == "ai_unavailable"
+    assert entry["failure_kind"] is None
+    client.send_message.assert_called_once()
+
+
+def test_ai_fallback_with_publish_failure(adapter, monkeypatch, caplog):
+    monkeypatch.setenv("AI_WORKER_USE_AI", "true")
+    monkeypatch.setenv("COMMERCE_RESULT_QUEUE_URL", "https://sqs.example/result-queue")
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    client = Mock()
+    client.send_message.side_effect = RuntimeError("SQS publish failed")
+    monkeypatch.setattr(adapter, "_create_sqs_client", lambda: client)
+
+    import parse_intent
+    monkeypatch.setattr(parse_intent, "_try_ai", Mock(side_effect=parse_intent.AIRestFallbackError("ai_rate_limit")))
+
+    evt = comment("Lấy A12 2 cái")
+    res = adapter.handler({"Records": [record(evt, "sqs-001")]}, None)
+
+    assert res == {"batchItemFailures": [{"itemIdentifier": "sqs-001"}]}
+    entry, = summaries(caplog)
+    assert entry["error_type"] == "ai_unavailable"
+    assert entry["failure_kind"] == "technical"
+
+
+def test_ai_fallback_in_lambda_without_result_queue(adapter, monkeypatch, caplog):
+    monkeypatch.setenv("AI_WORKER_USE_AI", "true")
+    monkeypatch.delenv("COMMERCE_RESULT_QUEUE_URL", raising=False)
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "worker-function")
+
+    import parse_intent
+    monkeypatch.setattr(parse_intent, "_try_ai", Mock(side_effect=parse_intent.AIRestFallbackError("ai_rate_limit")))
+
+    evt = comment("Lấy A12 2 cái")
+    res = adapter.handler({"Records": [record(evt, "sqs-001")]}, None)
+
+    assert res == {"batchItemFailures": [{"itemIdentifier": "sqs-001"}]}
+    entry, = summaries(caplog)
+    assert entry["error_type"] == "ai_unavailable"
+    assert entry["failure_kind"] == "technical"
+
+
+def test_ai_fallback_published_envelope_keys_and_no_error_type_in_intent(adapter, monkeypatch):
+    monkeypatch.setenv("AI_WORKER_USE_AI", "true")
+    monkeypatch.setenv("COMMERCE_RESULT_QUEUE_URL", "https://sqs.example/result-queue")
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    client = Mock()
+    monkeypatch.setattr(adapter, "_create_sqs_client", lambda: client)
+
+    import parse_intent
+    monkeypatch.setattr(parse_intent, "_try_ai", Mock(side_effect=parse_intent.AIRestFallbackError("ai_rate_limit")))
+
+    evt = comment("Lấy A12 2 cái")
+    adapter.handler({"Records": [record(evt, "sqs-001")]}, None)
+
+    client.send_message.assert_called_once()
+    body = json.loads(client.send_message.call_args.kwargs["MessageBody"])
+
+    expected_envelope_keys = {
+        "schema_name", "schema_version", "event_id", "comment_id",
+        "session_id", "customer_id", "source_schema_version",
+        "occurred_at", "content", "intent"
+    }
+    assert set(body.keys()) == expected_envelope_keys
+    assert "error_type" not in body["intent"]

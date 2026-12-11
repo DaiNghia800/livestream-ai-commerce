@@ -6,6 +6,8 @@ Providers are mocked at parse_intent._try_ai; the catalogue fetch is mocked
 at catalogue.httpx.get.
 """
 
+import json
+import urllib.error
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -154,22 +156,24 @@ class TestDecisions:
 
 
 class TestCatalogue:
-    @patch("catalogue.httpx.get")
-    def test_fetches_products_from_commerce_and_caches(self, mock_get, monkeypatch):
+    @patch("catalogue.urllib.request.urlopen")
+    def test_fetches_products_from_commerce_and_caches(self, mock_urlopen, monkeypatch):
         monkeypatch.setenv("COMMERCE_API_URL", "http://commerce.test/")
-        mock_get.return_value = MagicMock(json=lambda: {"data": CATALOGUE}, raise_for_status=lambda: None)
-        assert fetch_catalogue(SESSION) == CATALOGUE
-        assert fetch_catalogue(SESSION) == CATALOGUE
-        mock_get.assert_called_once()
-        assert mock_get.call_args.args[0] == f"http://commerce.test/api/livestreams/{SESSION}/products"
+        resp = MagicMock()
+        resp.read.return_value = json.dumps({"data": CATALOGUE}).encode("utf-8")
+        resp.__enter__.return_value = resp
+        mock_urlopen.return_value = resp
 
-    @patch("catalogue.httpx.get", side_effect=httpx.ConnectError("down"))
+        assert fetch_catalogue(SESSION) == CATALOGUE
+        assert fetch_catalogue(SESSION) == CATALOGUE
+        mock_urlopen.assert_called_once()
+        req = mock_urlopen.call_args.args[0]
+        assert req.full_url == f"http://commerce.test/api/livestreams/{SESSION}/products"
+
+    @patch("catalogue.urllib.request.urlopen", side_effect=Exception("down"))
     def test_unreachable_commerce_means_empty_catalogue(self, _get):
         assert fetch_catalogue(SESSION) == []
 
-    @patch("catalogue.httpx.get")
-    def test_http_error_means_empty_catalogue(self, mock_get):
-        def boom():
-            raise httpx.HTTPStatusError("500", request=MagicMock(), response=MagicMock())
-        mock_get.return_value = MagicMock(raise_for_status=boom)
+    @patch("catalogue.urllib.request.urlopen", side_effect=urllib.error.HTTPError("http://commerce.test", 500, "Server Error", {}, None))
+    def test_http_error_means_empty_catalogue(self, mock_urlopen):
         assert fetch_catalogue(SESSION) == []

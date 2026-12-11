@@ -18,6 +18,7 @@ SCRIPT = WORKER / "scripts/build_lambda_zip.py"
 EXPECTED_MODULES = {
     "lambda_handler.py", "process_comment.py", "parse_intent.py", "intent_policy.py",
     "quantity_parser.py", "product_codes.py", "ai_errors.py", "catalog.py",
+    "gemini_rest.py", "prompt_text.py",
 }
 
 
@@ -75,6 +76,11 @@ import socket
 import sys
 import time
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
 def blocked(*args, **kwargs):
     raise AssertionError("Subprocess network and sleep are forbidden")
 
@@ -99,7 +105,7 @@ import lambda_handler
 envelope = json.load(sys.stdin)
 first = lambda_handler.handler(envelope, None)
 second = lambda_handler.handler(envelope, None)
-print(json.dumps({"first": first, "second": second, "origin": lambda_handler.__file__}))
+print(json.dumps({"first": first, "second": second, "origin": lambda_handler.__file__, "modules": list(sys.modules.keys())}))
 '''
 
 
@@ -134,6 +140,34 @@ def test_zip_import_and_execution_without_site_packages_or_network(builder, tmp_
             "purchase_candidate", "needs_clarification", "no_purchase", "needs_clarification"]
     for private in comments + ["PRIVATE-CUSTOMER", env["GEMINI_API_KEY"]]:
         assert private not in run.stdout
+
+
+def test_isolated_zip_with_ai_enabled_routes_to_gemini_rest(builder, tmp_path):
+    output = tmp_path / "ai-worker.zip"
+    builder.build_zip(output)
+    base = {"schema_version": 1, "event_id": "synthetic-event",
+            "event_type": "comment.created", "occurred_at": "2026-10-20T08:00:00Z",
+            "comment_id": "synthetic-comment", "session_id": "synthetic-session",
+            "customer_id": "PRIVATE-CUSTOMER"}
+    records = [{"messageId": "sqs-ai-01", "body": json.dumps(dict(base, content="Lấy A12 2 cái"))}]
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("AWS_", "GOOGLE_", "GEMINI_", "PYTHONPATH"))}
+    env.update(
+        AI_WORKER_USE_AI="true",
+        GEMINI_API_KEY="synthetic-key-not-a-credential",
+        PYTHONDONTWRITEBYTECODE="1"
+    )
+    run = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", ISOLATED_RUNNER, str(output)],
+                         input=json.dumps({"Records": records}), capture_output=True,
+                         text=True, encoding="utf-8", cwd=tmp_path, env=env, timeout=20)
+    assert run.returncode == 0, run.stderr
+    assert run.stderr == ""
+    entries = [json.loads(line) for line in run.stdout.splitlines() if line.startswith("{")]
+    summary = entries.pop()
+    assert summary["first"] == summary["second"] == {"batchItemFailures": []}
+    assert "gemini_rest" in summary["modules"]
+    assert "gemini_client" not in summary["modules"]
+    assert any(entry.get("error_type") == "ai_unavailable" for entry in entries)
 
 
 def test_packaging_cli_works_from_another_directory_and_needs_no_site_packages(tmp_path):

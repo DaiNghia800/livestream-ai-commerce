@@ -48,6 +48,7 @@ def parse_purchase_intent(
     use_ai: bool = True,
     *,
     catalog: CatalogProvider | None = None,
+    session_id: str | None = None,
 ) -> dict:
     """
     Extract purchase intent from a comment string.
@@ -106,9 +107,20 @@ def parse_purchase_intent(
         return apply_decision(regex_result)
 
     logger.info("Low confidence, calling AI provider")
-    # Will raise AIParsingError if AI fails. We let it bubble up.
-    ai_result = _try_ai(content)
-    return _ground_ai_result(ai_result, regex_result)
+    # Will raise AIParsingError if AI fails. We let it bubble up,
+    # except when using gemini_rest where transient/rate-limit errors fall back to regex.
+    catalogue_items = fetch_catalogue(session_id) if (fetch_catalogue and session_id) else None
+    try:
+        if catalogue_items is not None:
+            ai_result = _try_ai(content, catalogue_items)
+        else:
+            ai_result = _try_ai(content)
+        return _ground_ai_result(ai_result, regex_result)
+    except AIRestFallbackError as fb:
+        logger.warning("AI unavailable (%s), falling back to regex", fb.error_type)
+        fallback = apply_decision(regex_result)
+        fallback["error_type"] = "ai_unavailable"
+        return fallback
 
 
 # ── Regex parser ─────────────────────────────────────────────
@@ -194,6 +206,14 @@ def ai_available() -> bool:
     return bool(os.environ.get("OPENAI_API_KEY", "").strip() or os.environ.get("GEMINI_API_KEY", "").strip())
 
 
+class AIRestFallbackError(Exception):
+    """Raised when gemini_rest encounters a non-fatal AI error that should fall back to regex."""
+
+    def __init__(self, error_type: str):
+        super().__init__(error_type)
+        self.error_type = error_type
+
+
 def _try_ai(content: str, catalogue: list[dict] | None = None) -> dict:
     """Route a comment to the configured AI provider."""
     provider = ai_provider()
@@ -222,13 +242,30 @@ def _try_openai(content: str, catalogue: list[dict] | None = None) -> dict:
 def _try_gemini(content: str, catalogue: list[dict] | None = None) -> dict:
     """Call Gemini and return a result dict.
 
-    Import is lazy so a Gemini-only setup doesn't load Gemini until needed.
-    Raises AIParsingError on failure.
+    Tries gemini_client first; falls back to gemini_rest on ImportError.
+    Raises AIParsingError or AIRestFallbackError on failure.
     """
-    from gemini_client import parse_with_gemini
+    try:
+        from gemini_client import parse_with_gemini
+        is_client = True
+    except (ImportError, AssertionError):
+        from gemini_rest import parse_with_gemini
+        is_client = False
 
-    ai_response = parse_with_gemini(content) if catalogue is None else parse_with_gemini(content, catalogue)
-    return _ai_result(ai_response, "gemini", content)
+    try:
+        ai_response = parse_with_gemini(content) if catalogue is None else parse_with_gemini(content, catalogue)
+        return _ai_result(ai_response, "gemini", content)
+    except Exception as e:
+        from ai_errors import AIParsingError
+        if isinstance(e, AIParsingError):
+            if is_client:
+                raise
+            # If using gemini_rest:
+            if e.error_type in ("ai_configuration", "ai_authentication"):
+                raise
+            # Transient, quota/rate_limit, timeout, network, or invalid response falls back to regex
+            raise AIRestFallbackError(e.error_type) from e
+        raise
 
 
 def _ai_result(ai_response: dict, source: str, content: str) -> dict:

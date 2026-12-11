@@ -19,7 +19,8 @@ _INPUT_ERRORS = {
 }
 _TRANSIENT_ERRORS = {"ai_timeout", "ai_network", "ai_rate_limit", "ai_transient"}
 _TECHNICAL_ERRORS = {"ai_authentication", "ai_configuration", "ai_invalid_response"}
-_ERROR_TYPES = _INPUT_ERRORS | _TRANSIENT_ERRORS | _TECHNICAL_ERRORS
+_INFORMATIONAL_ERRORS = {"ai_unavailable"}
+_ERROR_TYPES = _INPUT_ERRORS | _TRANSIENT_ERRORS | _TECHNICAL_ERRORS | _INFORMATIONAL_ERRORS
 _LOG_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 _RESULT_QUEUE_ENV = "COMMERCE_RESULT_QUEUE_URL"
 _AI_ENV = "AI_WORKER_USE_AI"
@@ -52,6 +53,8 @@ def _safe_id(value):
 
 def _failure_kind(error_type):
     """Classify diagnostics only; do not add processor error types or retry loops."""
+    if error_type in _INFORMATIONAL_ERRORS:
+        return None
     if error_type in _INPUT_ERRORS:
         return "invalid_input"
     if error_type in _TRANSIENT_ERRORS:
@@ -139,6 +142,8 @@ def handler(event, context):
                         decision = result["intent"]["decision"]
                         if decision not in _DECISIONS:
                             raise ValueError("Unexpected processor decision")
+                        if result.get("error_type") == "ai_unavailable":
+                            error_type = "ai_unavailable"
                         queue_url = os.environ.get(_RESULT_QUEUE_ENV)
                         if queue_url:
                             try:
@@ -150,7 +155,7 @@ def handler(event, context):
                             failure_kind = "technical"
                     else:
                         raise ValueError("Unexpected processor status")
-            if error_type is not None:
+            if failure_kind is None and error_type is not None:
                 failure_kind = _failure_kind(error_type)
         except Exception:
             # The batch boundary reports bugs as failures without exposing exception data.
