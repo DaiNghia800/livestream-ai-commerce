@@ -118,9 +118,22 @@ def parse_purchase_intent(
         return _ground_ai_result(ai_result, regex_result)
     except AIRestFallbackError as fb:
         logger.warning("AI unavailable (%s), falling back to regex", fb.error_type)
-        fallback = apply_decision(regex_result)
-        fallback["error_type"] = "ai_unavailable"
-        return fallback
+        return _fallback_ai_unavailable(regex_result)
+
+
+def _fallback_ai_unavailable(regex_result: dict) -> dict:
+    """Regex result used when the AI could not answer.
+
+    The AI was asked because regex was not sure, so its absence must never
+    produce a purchase_candidate: downgrade that to needs_clarification.
+    no_purchase and needs_clarification are kept as they are.
+    """
+    fallback = apply_decision(regex_result)
+    if fallback["decision"] == "purchase_candidate":
+        fallback["decision"] = "needs_clarification"
+        fallback["reason_codes"] = [*fallback["reason_codes"], "uncertain_intent"]
+    fallback["error_type"] = "ai_unavailable"
+    return fallback
 
 
 # ── Regex parser ─────────────────────────────────────────────
@@ -248,7 +261,7 @@ def _try_gemini(content: str, catalogue: list[dict] | None = None) -> dict:
     try:
         from gemini_client import parse_with_gemini
         is_client = True
-    except (ImportError, AssertionError):
+    except ImportError:
         from gemini_rest import parse_with_gemini
         is_client = False
 

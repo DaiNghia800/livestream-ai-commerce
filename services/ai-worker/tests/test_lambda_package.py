@@ -92,8 +92,12 @@ time.sleep = blocked
 
 class NoRemoteClients(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
+        # gemini_client is not in the ZIP; on Lambda its import fails with
+        # ModuleNotFoundError, so simulate exactly that (still blocked).
+        if fullname.split(".")[0] == "gemini_client":
+            raise ModuleNotFoundError("No module named 'gemini_client'", name=fullname)
         if fullname.split(".")[0] in {
-            "gemini_client", "google", "boto3", "botocore", "dotenv", "httpx", "pydantic"
+            "google", "boto3", "botocore", "dotenv", "httpx", "pydantic"
         }:
             raise AssertionError("Remote dependencies must not be imported")
 
