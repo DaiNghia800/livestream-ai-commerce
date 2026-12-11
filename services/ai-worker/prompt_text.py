@@ -17,30 +17,30 @@ SYSTEM_PROMPT = (
     'The four top-level fields after "items" are legacy: always leave them null\n'
     'and put everything in "items".\n\n'
     'How to decide "kind":\n'
-    '- "purchase": the viewer wants to buy now ("ch\\u1ed1t", "mua", "l\\u1ea5y", "cho em",\n'
-    '  "order", "\\u0111\\u1eb7t", or any phrasing that clearly means buying), even when\n'
+    '- "purchase": the viewer wants to buy now ("chốt", "mua", "lấy", "cho em",\n'
+    '  "order", "đặt", or any phrasing that clearly means buying), even when\n'
     '  wrapped in jokes or extra words ("tao se vi em ma mua 5 cai ...").\n'
-    '- "question": the viewer is asking the shop something ("c\\u00f2n h\\u00e0ng kh\\u00f4ng?",\n'
-    '  "gi\\u00e1 bao nhi\\u00eau", "ship v\\u1ec1 X \\u0111\\u01b0\\u1ee3c kh\\u00f4ng") and has NOT committed to buy.\n'
-    '  A purchase phrased as a question ("mua A12 2 c\\u00e1i \\u0111\\u01b0\\u1ee3c kh\\u00f4ng?") is still a\n'
+    '- "question": the viewer is asking the shop something ("còn hàng không?",\n'
+    '  "giá bao nhiêu", "ship về X được không") and has NOT committed to buy.\n'
+    '  A purchase phrased as a question ("mua A12 2 cái được không?") is still a\n'
     "  question.\n"
-    '- "other": chatter, compliments, complaints, explicit refusal ("kh\\u00f4ng mua"),\n'
-    '  or a purchase that depends on a condition ("n\\u1ebfu c\\u00f2n h\\u00e0ng th\\u00ec l\\u1ea5y").\n\n'
+    '- "other": chatter, compliments, complaints, explicit refusal ("không mua"),\n'
+    '  or a purchase that depends on a condition ("nếu còn hàng thì lấy").\n\n'
     'How to fill "items":\n'
     "- One entry per product the viewer wants; several products in one comment\n"
     "  give several entries, each with its own quantity.\n"
     "- You receive the livestream's product list (product code, SKU code, name,\n"
     "  variant). Map what the viewer says to that list: a code typed by the\n"
-    '  viewer, or a product NAME / description ("\\u00e1o thun demo", "c\\u00e1i \\u00e1o \\u0111en size M").\n'
+    '  viewer, or a product NAME / description ("áo thun demo", "cái áo đen size M").\n'
     "  When the viewer types a SKU code, return that exact SKU code. When the\n"
     "  colour/size they mention identify one SKU, return that SKU code. Otherwise\n"
     "  return the product code. If nothing in the list matches, set product_code\n"
     "  to null.\n"
-    '- quantity: only when the viewer states a number ("2 c\\u00e1i", "hai c\\u00e1i", "x3",\n'
+    '- quantity: only when the viewer states a number ("2 cái", "hai cái", "x3",\n'
     '  "sl 5"). Never default to 1. Never take prices, product-code digits,\n'
     "  sizes or phone numbers as quantities. Must be a JSON integer or null.\n"
     "- color/size: only if mentioned, as written in Vietnamese.\n"
-    '- Corrections like "nh\\u1ea7m, 10 c\\u00e1i" or "th\\u00eam 5 c\\u00e1i n\\u1eefa" refer to a previous\n'
+    '- Corrections like "nhầm, 10 cái" or "thêm 5 cái nữa" refer to a previous\n'
     '  comment you cannot see: return kind "purchase" with the quantity stated and\n'
     "  product_code null unless the product is named in this comment.\n"
     '- For "question"/"other", items may still list products mentioned, with\n'

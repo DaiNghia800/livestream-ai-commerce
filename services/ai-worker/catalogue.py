@@ -17,8 +17,8 @@ import urllib.request
 
 logger = logging.getLogger(__name__)
 
-# Danh m\u1ee5c c\u1ee7a m\u1ed9t phi\u00ean \u00edt \u0111\u1ed5i; 60 s l\u00e0 \u0111\u1ee7 \u0111\u1ec3 shop th\u00eam s\u1ea3n ph\u1ea9m gi\u1eefa live
-# m\u00e0 v\u1eabn kh\u00f4ng g\u1ecdi Commerce cho t\u1eebng b\u00ecnh lu\u1eadn.
+# Danh mục của một phiên ít đổi; 60 s là đủ để shop thêm sản phẩm giữa live
+# mà vẫn không gọi Commerce cho từng bình luận.
 CACHE_TTL_SECONDS = 60.0
 REQUEST_TIMEOUT_SECONDS = 3.0
 
@@ -44,7 +44,7 @@ def fetch_catalogue(session_id: str) -> list[dict[str, Any]]:
             body = response.read().decode("utf-8")
             data = json.loads(body).get("data", [])
             items = [p for p in data if isinstance(p, dict)]
-    except Exception as e:  # m\u1ea1ng, 4xx/5xx, JSON h\u1ecfng: AI v\u1eabn ch\u1ea1y, ch\u1ec9 thi\u1ebfu danh m\u1ee5c
+    except Exception as e:  # mạng, 4xx/5xx, JSON hỏng: AI vẫn chạy, chỉ thiếu danh mục
         logger.warning(
             "Catalogue unavailable for %s (%s); AI runs without it",
             session_id,
