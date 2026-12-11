@@ -1,0 +1,99 @@
+# Nợ kỹ thuật đã biết
+
+Danh sách các điểm lệch giữa code, tài liệu và cấu hình được phát hiện khi rà soát repo (2026-12-10). Mỗi mục gồm mô tả, rủi ro và đề xuất xử lý. Xử lý xong mục nào thì xoá mục đó và bỏ cảnh báo tương ứng trong các file CLAUDE.md.
+
+## TD-01. README ghi sai thông tin
+- **Mô tả:** `README.md` có ba chỗ không khớp với thực tế:
+  - Ví dụ `COMMERCE_DATABASE_URL` dùng cổng `5433`, trong khi `docker-compose.yml` mặc định là `5432`.
+  - README ghi "Seed 5 sản phẩm mẫu vào `commerce_db`", nhưng `infra/postgres/init.sql` chỉ có `CREATE DATABASE`.
+  - Link `docs/frontend-guide.md` không tồn tại.
+- **Rủi ro:** người mới làm theo README sẽ không kết nối được DB, chờ dữ liệu mẫu không có, và gặp link chết.
+- **Đề xuất:** sửa cổng thành `5432`, thay câu seed bằng hướng dẫn `npm run seed:demo` / `seed:product-catalog`, và bỏ hoặc thay link chết.
+
+## TD-02. Phiên bản Node không thống nhất
+- **Mô tả:** `.nvmrc` và CI dùng Node 22. `services/commerce/Dockerfile` và `services/realtime/Dockerfile` dùng `node:20-alpine`. Máy dev hiện tại chạy Node 20.12.
+- **Rủi ro:** code chạy được trên CI (22) có thể lỗi trên image production (20) nếu dùng API chỉ có ở Node 22, và ngược lại.
+- **Đề xuất:** chọn một phiên bản (khuyến nghị 22 theo `.nvmrc`), cập nhật cả hai Dockerfile và ghi rõ yêu cầu `nvm use` trong README.
+
+## TD-03. Tên model Gemini không thống nhất
+- **Mô tả:** model Gemini được khai ở bốn nơi với giá trị khác nhau:
+  - `services/ai-worker/gemini_client.py` (SDK) hard-code một model.
+  - `services/ai-worker/gemini_rest.py` dùng một model mặc định khác và cho đổi qua `GEMINI_MODEL`.
+  - `scratch.py` hard-code một model riêng.
+  - README của ai-worker mô tả cả hai model.
+- **Rủi ro:** chạy local (SDK) và chạy trên Lambda (REST) dùng model khác nhau, nên chất lượng và chi phí khác nhau mà không ai để ý; đổi model ở một nơi không có tác dụng ở nơi khác.
+- **Đề xuất:** gom thành một hằng số dùng chung (hoặc cùng đọc `GEMINI_MODEL` với một giá trị mặc định duy nhất) và cập nhật README theo.
+
+## TD-04. CI không chạy test của realtime
+- **Mô tả:** `services/realtime` có test vitest và ngưỡng độ phủ trong `vitest.config.ts`, nhưng `.github/workflows/ci.yml` không có job nào chạy chúng. Trong khi đó `deploy.yml` vẫn deploy realtime mỗi khi push lên `dev`.
+- **Rủi ro:** code realtime hỏng vẫn được merge và deploy staging.
+- **Đề xuất:** thêm job `realtime-test` (`npm ci`, `npm run typecheck`, `npm run test:coverage`) vào `ci.yml`. Cần được duyệt vì đây là thay đổi CI.
+
+## TD-05. Backend FastAPI cũ trong `services/commerce/app/`
+- **Mô tả:** `services/commerce/app/*.py` và `services/commerce/requirements.txt` (FastAPI, psycopg) vẫn được git track, nhưng không được chạy, build hay test ở đâu cả. Service thật là bản Express trong `src/`.
+- **Rủi ro:** người đọc (hoặc AI) sửa nhầm code chết, hoặc tưởng có hai backend. `pyrightconfig.json` vẫn thêm `services/commerce` vào `extraPaths`.
+- **Đề xuất:** xác nhận với nhóm rằng code này không còn cần, rồi xoá (hoặc chuyển vào `docs/archive/`) cùng `requirements.txt` và mục trong `pyrightconfig.json`.
+
+## TD-06. `scratch.py` ở root
+- **Mô tả:** đây là script thử nghiệm được git track. Nó nạp `.env` và gọi thẳng Gemini API bằng key thật, với một model hard-code.
+- **Rủi ro:** chạy nhầm sẽ tốn quota; nằm ở root nên dễ bị coi là code chính thức. Ngoài ra `pytest.ini` có `testpaths = services tests` nên không gom file này, nhưng các công cụ khác có thể vẫn quét tới.
+- **Đề xuất:** xoá file, hoặc chuyển thành smoke test opt-in trong `services/ai-worker/` có cờ `--allow-ai` như `smoke_gemini.py`.
+
+## TD-07. Hai consumer kết quả AI song song trong Commerce
+- **Mô tả:** `src/server.ts` khởi động hai job đọc kết quả AI từ hai biến queue khác nhau, mỗi job dùng một schema khác nhau:
+  - `ConsumeAiResultsJob` đọc `AI_WORKER_RESULT_QUEUE_URL`, nhận `ai-worker.intent-result` hoặc `comment.analyzed` và tạo purchase request.
+  - `AiResultsConsumerJob` đọc `SQS_AI_RESULTS_QUEUE_URL`, nhận `comment.analyzed`, tạo đơn nháp và gửi tin vào IVS chat.
+
+  Nếu hai URL trùng nhau thì job thứ hai tự tắt.
+- **Rủi ro:** không rõ đâu là đường chính. Hai luồng có thể tạo đơn theo hai quy tắc khác nhau, và cấu hình sai queue thì comment bị một bên "nuốt" mất.
+- **Đề xuất:** chọn một consumer và một schema chính thức (ghi lại trong `contracts/`), sau đó gỡ consumer còn lại và biến môi trường tương ứng.
+
+## TD-08. Outbox không có nơi nhận
+- **Mô tả:** `PublishOutboxJob` của Commerce gửi sự kiện tới `REALTIME_EVENTS_URL`, nhưng `services/realtime` chỉ có route presence/likes, không có endpoint nhận sự kiện.
+- **Rủi ro:** ai đó đặt `REALTIME_EVENTS_URL` trỏ về realtime thì các sự kiện sẽ lỗi, rồi sau số lần retry tối đa bị chuyển sang `FAILED`.
+- **Đề xuất:** thiết kế endpoint nhận sự kiện trong realtime (cần contract), hoặc ghi rõ rằng biến này phải để trống cho tới khi có endpoint.
+
+## TD-09. Trùng số thứ tự migration
+- **Mô tả:** trong `services/commerce/migrations/` có nhiều file trùng tiền tố số (vd. ba file `004_*`). Runner sắp xếp theo tên file nên thứ tự chạy phụ thuộc vào phần chữ phía sau số.
+- **Rủi ro:** file mới đặt trùng số có thể chạy trước một file mà nó phụ thuộc, làm migrate lỗi trên DB mới trong khi DB cũ vẫn chạy bình thường.
+- **Đề xuất:** từ nay dùng số chưa có ai dùng, hoặc chuyển sang tiền tố timestamp. Không đổi tên các file đã áp dụng.
+
+## TD-10. Lambda thiếu một phần tính năng AI so với chạy local
+- **Mô tả:** Lambda ZIP (`MODULES` trong `scripts/build_lambda_zip.py`) không đóng gói `openai_client.py`, `gemini_client.py` và `catalogue.py`.
+- **Rủi ro:** trên Lambda, provider OpenAI và tính năng đối chiếu danh mục sản phẩm không chạy được, nên kết quả khác với khi test local mà không có cảnh báo nào.
+- **Đề xuất:** ghi rõ trong README ai-worker những tính năng chỉ có khi chạy local, hoặc đóng gói thêm các module đó (lưu ý `openai_client` cần thư viện bên thứ ba).
+
+## TD-11. Danh mục sản phẩm không bao giờ tới được AI
+- **Mô tả:** ngoài việc ZIP thiếu `catalogue.py` (TD-10), kể cả khi chạy local thì danh mục cũng không được gửi cho AI. Lỗi có từ trước nhánh `feat/ai-worker-gemini-urllib` (kiểm tra bằng git: commit `2d60c64`, `6b75407`):
+  - Ở `dev` (`57048fd`), `parse_intent.py` import `fetch_catalogue` nhưng không gọi ở đâu; `_try_ai` luôn nhận `catalogue=None`.
+  - `process_comment.process_comment_event` không truyền `session_id` vào `parse_purchase_intent`.
+  - Nhánh `feat/ai-worker-gemini-urllib` thêm lời gọi `fetch_catalogue(session_id)`, nhưng vì `session_id` luôn là `None` nên lời gọi này vẫn không chạy.
+- **Rủi ro:** AI chỉ thấy dòng "(no product list available for this livestream)", nên không map được tên/mô tả sản phẩm ("áo thun đen size M") sang mã. Prompt và test catalogue tạo cảm giác tính năng đang hoạt động trong khi thực tế không.
+- **Đề xuất:** truyền `session_id` từ `process_comment` vào `parse_purchase_intent`, đóng gói `catalogue.py` vào ZIP (cập nhật `test_lambda_package.py`), và thêm test end-to-end chứng minh danh mục có mặt trong prompt. Khi bật lại cache kết quả AI, khoá cache phải có `session_id`.
+
+## TD-12. Rate limit Gemini chỉ tính trong một process
+- **Mô tả:** `gemini_rest._check_rate_limit` giữ khoảng cách `GEMINI_MIN_INTERVAL_SECONDS` (mặc định 8 s, khoảng 7,5 request/phút) bằng biến toàn cục trong process. Mỗi Lambda instance có bộ đếm riêng.
+- **Rủi ro:** khi nhiều Lambda chạy song song (live đông người), tổng số request/phút bằng 7,5 × số instance, có thể vượt quota gói free. Khi đó Gemini trả 429 và comment rơi về regex (`ai_unavailable`).
+- **Đề xuất:** đặt reserved concurrency cho Lambda ai-worker, hoặc dùng rate limit chung (vd. Redis/DynamoDB token bucket). Cả hai đều đụng `infra/**` nên cần được duyệt.
+
+## TD-13. API key hỏng làm cả batch SQS bị retry liên tục
+- **Mô tả:** với `gemini_rest`, lỗi `ai_configuration` / `ai_authentication` (thiếu key, key sai, 401/403, 4xx khác) không quay về regex mà ném ra, nên Lambda trả `batchItemFailures` cho các message đó.
+- **Rủi ro:** key hết hạn hoặc bị thu hồi thì mọi comment cần AI đều fail; SQS retry mãi cho tới khi hết `maxReceiveCount`. Nếu không có DLQ/redrive thì message bị xoay vòng hoặc mất, tốn chi phí và không có cảnh báo rõ ràng.
+- **Đề xuất:** kiểm tra cấu hình DLQ/redrive policy của queue `comment.created` trong `infra/`, thêm alarm theo `error_type=ai_authentication` trong log. Cần được duyệt vì đụng infra.
+
+## TD-14. 34 test ai-worker bị skip vô thời hạn
+- **Mô tả:** commit `f1d7437` ("skip 16 guard_comment design tests - TODO for refactor") gắn `@pytest.mark.skip("TODO: guard_comment design refactor - skip for now")` cho 10 hàm test (commit message ghi 16, nhưng hiện chỉ còn 10 marker). Do có `parametrize`, pytest thực tế bỏ qua 34 test case, nằm trong 7 file:
+
+  | File | Số test skip |
+  |---|---|
+  | `services/ai-worker/tests/test_product_identifiers.py` | 14 |
+  | `services/ai-worker/tests/test_ai_first.py` | 10 |
+  | `services/ai-worker/tests/test_processing_integration.py` | 6 |
+  | `services/ai-worker/tests/test_accent_free.py` | 1 |
+  | `services/ai-worker/tests/test_ai_provider.py` | 1 |
+  | `services/ai-worker/tests/test_gemini_budget.py` | 1 |
+  | `services/ai-worker/tests/test_regex_confidence.py` | 1 |
+  | **Tổng** | **34** |
+
+- **Rủi ro:** con số pass (hơn 800) tạo cảm giác test phủ kín, nhưng các hành vi trong những test này (nhận diện mã sản phẩm, luồng AI-first, guard comment) thực tế không được kiểm tra; lỗi hồi quy ở đó sẽ lọt qua CI.
+- **Đề xuất:** rà từng test và xếp vào một trong ba nhóm: xoá (hành vi đã bỏ có chủ ý), sửa cho chạy lại (hành vi vẫn đúng), hoặc chuyển sang `pytest.mark.xfail(strict=True, reason="TD-14: ...")` để test tự báo khi đã được sửa. Không dùng `skip` không có mã TD.
