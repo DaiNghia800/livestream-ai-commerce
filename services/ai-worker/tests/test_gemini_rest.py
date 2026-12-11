@@ -6,12 +6,11 @@ Verifies:
   - 429 rate limit error mapping and header/status handling
   - Timeout mapping
   - Broken / invalid JSON handling
-  - Cache hit behavior and key normalization (no repeated network call)
+  - No result cache: two sessions with the same comment each call the network
   - GEMINI_MIN_INTERVAL_SECONDS enforcement (skips AI without sleep)
   - Isolated environment verification (gemini_rest works without gemini_client)
 """
 
-import collections
 import io
 import json
 import socket
@@ -158,26 +157,29 @@ def test_invalid_json_response_raises_ai_invalid_response(monkeypatch):
         assert exc_info.value.error_type == "ai_invalid_response"
 
 
-def test_cache_hit_avoids_second_network_call(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
-
+def _intent_body(product_code: str) -> dict:
     ai_json = {
         "has_intent": True,
         "kind": "purchase",
-        "items": [{"product_code": "A12", "quantity": 1, "color": None, "size": None}],
+        "items": [{"product_code": product_code, "quantity": 1, "color": None, "size": None}],
     }
-    body = {"candidates": [{"content": {"parts": [{"text": json.dumps(ai_json)}]}}]}
-    mock_resp = _mock_http_response(200, body)
+    return {"candidates": [{"content": {"parts": [{"text": json.dumps(ai_json)}]}}]}
 
-    with patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen:
-        # First call hits network
-        r1 = gemini_rest.parse_with_gemini("  CHỐT   A12  ", session_id="sess-1")
-        assert mock_urlopen.call_count == 1
 
-        # Second call with same normalized content and session hits cache
-        r2 = gemini_rest.parse_with_gemini("chốt a12", session_id="sess-1")
-        assert mock_urlopen.call_count == 1
-        assert r1 == r2
+def test_two_sessions_same_comment_do_not_share_result(monkeypatch):
+    """No cache: each session's comment goes to the network and gets its own answer."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    monkeypatch.setenv("GEMINI_MIN_INTERVAL_SECONDS", "0")
+
+    responses = [_mock_http_response(200, _intent_body("A12")),
+                 _mock_http_response(200, _intent_body("B34"))]
+    with patch("urllib.request.urlopen", side_effect=responses) as mock_urlopen:
+        r1 = gemini_rest.parse_with_gemini("chốt áo đen 1 cái", session_id="sess-1")
+        r2 = gemini_rest.parse_with_gemini("chốt áo đen 1 cái", session_id="sess-2")
+
+    assert mock_urlopen.call_count == 2
+    assert r1["product_code"] == "A12"
+    assert r2["product_code"] == "B34"
 
 
 def test_min_interval_violation_skips_without_sleep(monkeypatch):

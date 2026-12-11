@@ -8,11 +8,12 @@ Handles:
   - Vietnamese livestream comment purchase intent parsing
   - Strict hand-validation of response schema
   - In-process rate limiting (GEMINI_MIN_INTERVAL_SECONDS, default 8.0s) without sleeping
-  - LRU memory cache by (session_id, normalized_content) with 120s TTL and max 256 items
+  - No result cache: every call goes to the network. A cache keyed without the
+    livestream session_id would share answers across sessions (different
+    product lists), so it was removed until callers pass session_id through.
   - Typed AIParsingError exceptions for clean error classification
 """
 
-import collections
 import json
 import logging
 import os
@@ -36,14 +37,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_MIN_INTERVAL = 8.0
 REQUEST_TIMEOUT_SECONDS = 10.0
-CACHE_TTL_SECONDS = 120.0
-CACHE_MAX_ENTRIES = 256
 
 # In-process rate limiter tracker
 _last_request_time: float = 0.0
-
-# Cache: (session_id, normalized_content) -> (timestamp, result_dict)
-_ai_cache: collections.OrderedDict[tuple[str, str], tuple[float, dict[str, Any]]] = collections.OrderedDict()
 
 
 def get_gemini_model() -> str:
@@ -66,13 +62,16 @@ def _get_min_interval() -> float:
         raise AIParsingError("ai_configuration", "Invalid GEMINI_MIN_INTERVAL_SECONDS")
 
 
-def _normalize_content(content: str) -> str:
-    """Normalize comment content: lowercase, collapse whitespace."""
-    return " ".join(content.strip().lower().split())
-
-
 def _check_rate_limit():
-    """Enforce minimum interval between requests in this process without sleeping."""
+    """Enforce minimum interval between requests in this process without sleeping.
+
+    Giữ khoảng cách mặc định 8 s giữa hai lời gọi (~7,5 request/phút) để nằm
+    dưới giới hạn request/phút của gói free Gemini cho model flash. Gọi quá
+    sớm thì không chờ (Lambda tính tiền theo thời gian chạy) mà báo
+    ai_rate_limit để parse_intent quay về regex.
+    Hạn chế: bộ đếm chỉ nằm trong một process; nhiều Lambda chạy song song
+    không chia sẻ nó (xem docs/TECH_DEBT.md, TD-12).
+    """
     global _last_request_time
     min_interval = _get_min_interval()
     now = time.monotonic()
@@ -87,9 +86,8 @@ def _check_rate_limit():
 
 
 def clear_cache() -> None:
-    """Clear in-memory cache and reset rate limit tracker (for testing)."""
+    """Reset the rate limit tracker (for testing). Name kept for existing callers."""
     global _last_request_time
-    _ai_cache.clear()
     _last_request_time = 0.0
 
 
@@ -150,7 +148,7 @@ def parse_with_gemini(
     Args:
         content: The validated, stripped comment text.
         catalogue: Optional catalogue list for product resolution.
-        session_id: Optional livestream session ID for caching.
+        session_id: Optional livestream session ID. Currently unused (no cache).
 
     Returns:
         Dict with has_intent, product_code, color, size, quantity, items, kind.
@@ -169,23 +167,10 @@ def parse_with_gemini(
             "GEMINI_API_KEY not set. Get one at https://aistudio.google.com/app/apikey",
         )
 
-    # 2. Check Cache
-    norm_content = _normalize_content(content)
-    cache_key = (session_id or "", norm_content)
-    now_mono = time.monotonic()
-    if cache_key in _ai_cache:
-        ts, cached_result = _ai_cache[cache_key]
-        if now_mono - ts < CACHE_TTL_SECONDS:
-            _ai_cache.move_to_end(cache_key)
-            logger.debug("Cache hit for comment")
-            return dict(cached_result)
-        else:
-            del _ai_cache[cache_key]
-
-    # 3. Check Rate Limit (no sleep)
+    # 2. Check Rate Limit (no sleep)
     _check_rate_limit()
 
-    # 4. Build Request
+    # 3. Build Request
     model = get_gemini_model()
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     payload = _build_request_payload(content, catalogue)
@@ -201,7 +186,7 @@ def parse_with_gemini(
         method="POST",
     )
 
-    # 5. Execute Request (strictly 1 attempt, no retries)
+    # 4. Execute Request (strictly 1 attempt, no retries)
     _last_request_time = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:
@@ -242,7 +227,7 @@ def parse_with_gemini(
     except Exception as e:
         raise AIParsingError("ai_network", f"Unexpected communication error: {type(e).__name__}") from e
 
-    # 6. Parse and Validate Response
+    # 5. Parse and Validate Response
     try:
         data = json.loads(resp_body)
     except json.JSONDecodeError as e:
@@ -261,10 +246,5 @@ def parse_with_gemini(
         result = to_result(validated)
     except (ValueError, KeyError, IndexError, json.JSONDecodeError) as e:
         raise AIParsingError("ai_invalid_response", f"AI returned invalid schema: {e}") from e
-
-    # 7. Store in Cache
-    if len(_ai_cache) >= CACHE_MAX_ENTRIES:
-        _ai_cache.popitem(last=False)
-    _ai_cache[cache_key] = (time.monotonic(), dict(result))
 
     return result
