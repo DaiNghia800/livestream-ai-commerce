@@ -71,7 +71,10 @@ Lời gọi Python hiện có `process_comment_event(event)` giữ mặc định
 - `AI_WORKER_USE_AI`: `"true"` để cho phép gọi AI trong Lambda/processor; mặc định `"false"`.
 - `GEMINI_API_KEY`: API key của Google Gemini API.
 - `GEMINI_MODEL`: Model ID gọi REST (ví dụ: `"gemini-2.5-flash"`). Mặc định `"gemini-2.5-flash"`.
-- `GEMINI_MIN_INTERVAL_SECONDS`: Khoảng cách tối thiểu giữa các lời gọi AI theo process (mặc định `8.0`s). Nếu gọi quá sớm, AI bị bỏ qua và rơi về regex.
+- `GEMINI_MIN_INTERVAL_SECONDS`: Khoảng cách tối thiểu giữa các lời gọi AI theo process (mặc định `8.0`s). Nếu gọi quá sớm, AI bị bỏ qua và rơi về regex (không `sleep`, vì Lambda tính tiền theo thời gian chạy).
+  - Lý do chọn 8 s: tương đương khoảng 7,5 request/phút, nằm dưới giới hạn request/phút của gói free Gemini cho model flash. Giới hạn của Google thay đổi theo thời gian; kiểm tra lại trang rate limits của Gemini API trước khi đổi model hoặc giảm giá trị này.
+  - Hạn chế: bộ đếm chỉ nằm trong một process. Nhiều Lambda chạy song song không chia sẻ bộ đếm, nên tổng số request vẫn có thể vượt quota (xem `docs/TECH_DEBT.md`, TD-12).
+- `gemini_rest` không cache kết quả: mỗi lời gọi đều đi qua mạng. Cache cũ dùng khoá không có `session_id`, nên hai phiên live khác nhau có thể dùng chung kết quả; đã gỡ bỏ cho tới khi caller truyền được `session_id`.
 - `COMMERCE_API_URL`: Base URL của Commerce service (mặc định `http://localhost:8000`).
 - `COMMERCE_RESULT_QUEUE_URL`: URL của SQS queue nhận kết quả intent.
 - `GEMINI_MAX_RETRIES`: chỉ dùng bởi `gemini_client` (SDK, không nằm trong ZIP Lambda). Đường `gemini_rest` không retry và không đọc biến này.
