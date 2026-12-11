@@ -3,14 +3,13 @@ AI-first flow: with an AI key configured the AI decides everything the regex
 fast path cannot settle, and it receives the livestream's product list.
 
 Providers are mocked at parse_intent._try_ai; the catalogue fetch is mocked
-at catalogue.httpx.get.
+at catalogue.urllib.request.urlopen.
 """
 
 import json
 import urllib.error
 from unittest.mock import MagicMock, patch
 
-import httpx
 import pytest
 
 import catalogue
