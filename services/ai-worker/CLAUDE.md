@@ -1,0 +1,31 @@
+# AI Worker
+
+Python, không có DB. Nhận `comment.created` (`contracts/examples/comment-created.v1.json`) và trả kết quả intent cho Commerce qua SQS. Phiên bản Python của CI xem trong `.github/workflows/ci.yml`. Chạy mọi lệnh từ **Git root**.
+
+## Lệnh
+```sh
+pip install -r services/ai-worker/requirements.txt
+python -B -m pytest services/ai-worker/tests -q --tb=short --basetemp=<thư mục mới, ngoài repo>
+python -B -m pytest services/ai-worker/tests/test_parse_intent.py -q
+python -X utf8 -B services/ai-worker/read_example.py --offline [--file <json>]
+python -X utf8 -B services/ai-worker/smoke_gemini.py --dry-run
+python -X utf8 -B services/ai-worker/scripts/build_lambda_zip.py --output <đường dẫn zip mới>
+```
+- CI chạy `python -m pytest services/ai-worker/tests/ -v --tb=short` (không có `--basetemp`). Trên Windows, lệnh này có thể báo `PermissionError` khi setup do không đọc được `%TEMP%\pytest-of-<user>`; khi đó thêm `--basetemp` như trên.
+- `read_example.py` và `smoke_gemini.py` mặc định chạy offline. Chỉ `--allow-ai` mới gọi AI thật (tốn quota, cần key): không dùng cờ này trong test hay CI.
+- `pytest.ini` ở root có `testpaths = services tests`. Chạy `pytest` mà không truyền đường dẫn sẽ gom luôn `tests/contracts`, phần mà CI không chạy.
+
+## Kiến trúc
+- `process_comment.process_comment_event(event, *, use_ai, catalog)` chứa toàn bộ domain logic và không biết gì về transport. Luồng xử lý: validate contract → `intent_policy.guard_comment` → regex trong `parse_intent.py` → AI **chỉ khi** regex có confidence thấp **và** `use_ai` bật → `intent_policy.apply_decision`.
+- Kết quả `intent.decision` là `no_purchase`, `needs_clarification` hoặc `purchase_candidate`, kèm `reason_codes`. `status=ok` chỉ có nghĩa là xử lý không gặp lỗi kỹ thuật, không phải "đã có đơn".
+- Transport: `lambda_handler.py` (SQS batch, trả `batchItemFailures`, bật AI qua `AI_WORKER_USE_AI`, publish kết quả nếu có `COMMERCE_RESULT_QUEUE_URL`) và `sqs_worker.py` (worker chạy local).
+- Chọn provider AI và client: `parse_intent._try_ai` / `_try_gemini`. Tên model, số lần retry, timeout và rate limit nằm trong các file `*_client.py`/`gemini_rest.py`. Danh sách biến môi trường xem ở `services/ai-worker/README.md` và `.env.example`.
+- Danh sách module được đóng vào Lambda ZIP là hằng `MODULES` trong `scripts/build_lambda_zip.py`; `tests/test_lambda_package.py` kiểm tra đúng danh sách này. Module nào không có trong `MODULES` thì không tồn tại trên Lambda.
+
+## Cảnh báo để không làm hỏng
+- `tests/conftest.py` chặn socket, `time.sleep`, dotenv và xoá các biến AI. Test mới phải mock mọi I/O; đừng nới các chặn này ra.
+- `catalog.py` (thuộc tính màu/size) và `catalogue.py` (lấy danh sách sản phẩm từ Commerce) là **hai module khác nhau**.
+- Lỗi AI phải giữ `error_type` đã được phân loại (`ai_errors.py`). Không được đổi lỗi kỹ thuật thành một decision nghiệp vụ.
+- Kết quả được publish ít nhất một lần; Commerce dedupe theo `event_id`, nên không được đổi `event_id` của kết quả.
+- Không log nội dung comment hay API key. Log dạng JSON và ID được làm sạch trong `lambda_handler.py`.
+- Docker image (`Dockerfile`) chỉ là CLI demo offline và cố ý từ chối `--allow-ai`.
