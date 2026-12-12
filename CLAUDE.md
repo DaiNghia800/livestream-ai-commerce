@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Quy tắc làm việc nằm ở [AGENTS.md](AGENTS.md): giải thích bằng tiếng Việt, trình kế hoạch và chờ duyệt trước khi sửa lớn, không đổi business rule/schema/infra khi chưa được duyệt. Chi tiết từng phần: [commerce](services/commerce/CLAUDE.md) · [ai-worker](services/ai-worker/CLAUDE.md) · [realtime](services/realtime/CLAUDE.md) · [web](apps/web/CLAUDE.md). Nợ kỹ thuật đã biết: [docs/TECH_DEBT.md](docs/TECH_DEBT.md).
 
 ## Mục đích
-Bán hàng qua livestream: khách comment kiểu "chốt A12 đen M 2 cái", AI Worker phân loại ý định mua, Commerce dựng đơn nháp hoặc đề nghị chờ duyệt, rồi khách xác nhận, thanh toán và giao vận (thanh toán và vận chuyển đều chỉ dùng sandbox). Commerce là nguồn sự thật về sản phẩm, tồn kho và đơn; kết quả của AI không bao giờ tự cho phép tạo đơn.
+Bán hàng qua livestream: khách comment kiểu "chốt A12 đen M 2 cái", AI Worker phân loại ý định mua, Commerce dựng đơn nháp hoặc đề nghị chờ duyệt, rồi khách xác nhận, thanh toán và giao vận (thanh toán và vận chuyển đều chỉ dùng sandbox). Commerce là nguồn sự thật về sản phẩm, tồn kho và đơn; kết quả của AI không bao giờ tự cho phép tạo đơn; khi AI không khả dụng, AI Worker hạ kết quả xuống `needs_clarification` chứ không trả `purchase_candidate` (ngoại lệ đã duyệt cho `gemini_rest`, xem [ai-worker](services/ai-worker/CLAUDE.md)).
 
 ## Luồng dữ liệu
 ```

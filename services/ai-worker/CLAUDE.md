@@ -26,7 +26,7 @@ python -X utf8 -B services/ai-worker/scripts/build_lambda_zip.py --output <đư�
 - `tests/conftest.py` chặn socket, `time.sleep`, dotenv và xoá các biến AI. Test mới phải mock mọi I/O; đừng nới các chặn này ra.
 - `catalog.py` (thuộc tính màu/size) và `catalogue.py` (lấy danh sách sản phẩm từ Commerce) là **hai module khác nhau**.
 - Lỗi AI phải giữ `error_type` đã được phân loại (`ai_errors.py`). Không được đổi lỗi kỹ thuật thành một decision nghiệp vụ.
-  - **Ngoại lệ đề xuất (chờ duyệt ở PR `feat/ai-worker-gemini-urllib`):** với `gemini_rest`, lỗi tạm thời (timeout, mạng, 429, response sai) rơi về kết quả regex, gắn `error_type=ai_unavailable`, và không bao giờ trả `purchase_candidate` (hạ xuống `needs_clarification`). `ai_configuration` / `ai_authentication` vẫn ném lỗi như cũ. Chưa duyệt thì đừng mở rộng ngoại lệ này sang client khác.
+  - **Ngoại lệ đã duyệt (leader, 2026-12-12; PR `feat/ai-worker-gemini-urllib`):** với `gemini_rest`, lỗi tạm thời (timeout, mạng, 429, response sai) rơi về kết quả regex, gắn `error_type=ai_unavailable`, và không bao giờ trả `purchase_candidate` (hạ xuống `needs_clarification`). `ai_configuration` / `ai_authentication` vẫn ném lỗi như cũ. Lý do duyệt: retry khi bị 429 làm tăng chi phí và độ trễ; `needs_clarification` an toàn hơn; DLQ chưa được xác minh (TD-13). Ngoại lệ chỉ áp dụng cho `gemini_rest`; muốn mở rộng sang client khác phải xin duyệt lại.
 - Kết quả được publish ít nhất một lần; Commerce dedupe theo `event_id`, nên không được đổi `event_id` của kết quả.
 - Không log nội dung comment hay API key. Log dạng JSON và ID được làm sạch trong `lambda_handler.py`.
 - Docker image (`Dockerfile`) chỉ là CLI demo offline và cố ý từ chối `--allow-ai`.
