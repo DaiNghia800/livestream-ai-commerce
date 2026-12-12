@@ -6,9 +6,6 @@
 # Terminal - Clone repo (nếu chưa có)
 git clone https://github.com/DaiNghia800/livestream-ai-commerce.git
 cd livestream-ai-commerce
-
-# Checkout nhánh foundation
-git checkout feature/ai-worker-foundation
 ```
 
 ## 2️⃣ Cài dependencies
@@ -33,8 +30,10 @@ pip install -r requirements.txt
 # Copy template
 cp .env.example .env
 
-# File .env đã được tạo sẵn với giá trị mặc định:
-# - DATABASE_URL=postgresql://postgres:postgres@localhost:5432/liveorder
+# Sau khi copy, sửa DATABASE_URL trong .env trỏ về commerce_db
+# (database do infra/postgres/init.sql tạo; .env.example hiện vẫn ghi liveorder):
+# - DATABASE_URL=postgresql://postgres:postgres@localhost:5432/commerce_db
+# Các giá trị mặc định khác:
 # - NEXT_PUBLIC_COMMERCE_API_URL=http://localhost:8000
 # - NEXT_PUBLIC_DEFAULT_MERCHANT_ID=a0000000-0000-0000-0000-000000000001
 ```
@@ -87,7 +86,7 @@ cd services/ai-worker
 # Offline demo (không gọi Gemini)
 python -X utf8 -B read_example.py --offline
 
-# Run pytest (764 pass, 34 skip)
+# Run pytest (số test pass/skip hiện tại: xem kết quả CI)
 python -B -m pytest tests -q
 
 # Test với tệp fixture cụ thể
