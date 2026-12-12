@@ -1,0 +1,67 @@
+# Tiến độ AI Worker
+
+Đầu phiên: đọc file này. Cuối mỗi task: tick checklist, cập nhật "Trạng thái hiện tại", "Task tiếp theo" và thêm 1 dòng vào "Nhật ký".
+Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
+
+## Trạng thái hiện tại
+- Mốc đang làm: **M1 (ARCHITECTURE)**.
+- M0 xong về code (nhánh `feat/ai-worker-gemini-urllib`, commit `73ab382`…`ca61891`). Ngoại lệ fallback `gemini_rest` đã được leader duyệt ngày 2026-12-12. PR vào `dev` chưa tạo/merge (máy chưa có `gh`).
+- Test (2026-12-12, nhánh `chore/ai-worker-progress-docs`): `790 passed, 34 skipped` (34 skip là TD-14).
+
+## Task tiếp theo
+- **M1.1**: điền phần "Thành phần" và "Luồng xử lý" trong [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Checklist
+
+### M0. Gemini REST cho Lambda + fallback an toàn (xong)
+- [x] M0.1 Client Gemini chỉ dùng stdlib (`gemini_rest.py`) để chạy được trong ZIP. Xong khi: `test_isolated_zip_with_ai_enabled_routes_to_gemini_rest` pass. Commit `73ab382`.
+- [x] M0.2 Prompt dùng tiếng Việt thật, không còn chuỗi `\u`. Xong khi: `tests/test_prompt_text.py` pass. Commit `cf7a17e`.
+- [x] M0.3 Bỏ cache kết quả dùng chung giữa các phiên. Xong khi: `test_two_sessions_same_comment_do_not_share_result` pass. Commit `941c89f`.
+- [x] M0.4 AI không khả dụng thì không bao giờ trả `purchase_candidate`. Xong khi: `tests/test_ai_unavailable.py` pass. Commit `5d73e77`.
+- [x] M0.5 Dọn import thừa, tài liệu rate limit, sổ nợ kỹ thuật. Commit `64391ab`, `33ed673`, `eb9fec0`, `ca61891`.
+- [x] M0.6 Leader duyệt ngoại lệ fallback. Commit `5815c3e` (nhánh `chore/claude-md-split`).
+
+### M1. ARCHITECTURE
+- [ ] M1.1 Thành phần + luồng xử lý (validate → guard → regex → AI → apply_decision). Xong khi: mỗi module `.py` ở gốc `services/ai-worker/` được nhắc ít nhất 1 lần trong ARCHITECTURE.md (kiểm bằng script/grep).
+- [ ] M1.2 Sơ đồ transport Lambda/SQS và `sqs_worker` local, chỗ publish kết quả, `batchItemFailures`. Xong khi: có sơ đồ và đối chiếu được với `lambda_handler.py`.
+- [ ] M1.3 Bảng phân loại lỗi (`ai_errors.py`) → hành vi (raise / fallback / decision). Xong khi: mọi `error_type` trong `ai_errors.py` có trong bảng.
+- [ ] M1.4 Ghi các quyết định đã duyệt (ADR ngắn): fallback `gemini_rest`, bỏ cache. Xong khi: mỗi ADR dẫn tới commit/PR.
+
+### M2. TEST_PLAN
+- [ ] M2.1 Hoàn thiện [TEST_PLAN.md](TEST_PLAN.md): phạm vi, hạng mục test, tiêu chí đạt/dừng. Xong khi: mọi mục IEEE 829 rút gọn có nội dung, không còn "TODO".
+- [ ] M2.2 Kiểm kê test hiện có theo file và theo mức (unit/integration/package). Xong khi: tổng trong bảng khớp `pytest --collect-only -q`.
+- [ ] M2.3 (TD-14) Phân loại 34 test skip: xoá / sửa cho chạy / `xfail(strict=True, reason="TD-14: ...")`. Xong khi: có bảng 34 dòng trong TEST_PLAN.md, mỗi dòng có quyết định + lý do. Quyết định nghiệp vụ chưa rõ thì dừng hỏi.
+
+### M3. Kiểm thử hộp đen
+- [ ] M3.1 (TD-14) Áp dụng phân loại ở M2.3. Xong khi: `pytest` báo 0 test `skip` không có mã TD (`grep -rn "mark.skip" tests/` rỗng hoặc chỉ có mã TD).
+- [ ] M3.2 Phân vùng tương đương cho `parse_intent` (mã SP, màu, size, số lượng, có/không dấu). Xong khi: bảng lớp tương đương trong TEST_PLAN.md và mỗi lớp có ít nhất 1 test.
+- [ ] M3.3 Giá trị biên: số lượng (0, 1, max, âm, chữ), độ dài comment, ngưỡng confidence. Xong khi: test biên pass, giá trị biên ghi trong TEST_PLAN.md.
+- [ ] M3.4 Bảng quyết định cho `intent_policy.apply_decision`. Xong khi: mỗi cột của bảng có đúng 1 test parametrize, tất cả pass.
+- [ ] M3.5 Ma trận truy vết yêu cầu ↔ test. Xong khi: mọi yêu cầu (business rule trong CLAUDE.md, contract) có ít nhất 1 test; yêu cầu thiếu test được ghi rõ.
+
+### M4. Kiểm thử hộp trắng
+- [ ] M4.1 Đo branch coverage (`pytest --cov --cov-branch`). Xong khi: số liệu thật cho từng module ghi vào Nhật ký. Thêm dependency dev phải qua npm/pip đúng quy trình, không sửa lockfile tay.
+- [ ] M4.2 Bổ sung test cho nhánh chưa phủ trong `parse_intent.py`, `intent_policy.py`. Xong khi: branch coverage 2 module này ≥ 90% (hoặc ghi lý do nhánh không thể phủ).
+- [ ] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương).
+
+### M5. Contract test + test ZIP
+- [ ] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate.
+- [ ] M5.2 Test ZIP: đủ module trong `MODULES`, import không cần site-packages, kích thước. Xong khi: test pass và ghi kích thước ZIP vào Nhật ký.
+
+### M6. System test trên staging **[cần duyệt]**
+- [ ] M6.1 Kịch bản end-to-end comment → intent → Commerce trên staging. Xong khi: leader duyệt kịch bản, có log/bằng chứng cho từng ca. Không tự chạy lệnh `aws`/deploy.
+
+### M7. Số liệu cho báo cáo
+- [ ] M7.1 Tổng hợp: số test, coverage, mutation score, số lỗi theo mức độ từ DEFECTS.md. Xong khi: mọi số có nguồn (lệnh hoặc commit) và khớp lần chạy gần nhất.
+
+### M8. Kiểm thử hiệu năng **[cần duyệt]**
+- [ ] M8.1 Kịch bản k6/Locust đẩy comment vào staging, đo độ trễ p50/p95 và tỷ lệ `ai_unavailable`. Xong khi: leader duyệt, có kết quả chạy thật.
+
+### M9. Tối ưu chi phí và tải AWS **[cần duyệt]**
+- [ ] M9.1 Đề xuất reserved concurrency / rate limit chung (TD-12), DLQ + alarm (TD-13). Xong khi: có đề xuất kèm ước tính chi phí; thay đổi `infra/**` chỉ làm sau khi được duyệt.
+
+## Nhật ký
+| Ngày | Task | Số liệu test |
+|---|---|---|
+| 2026-12-11 | M0.1–M0.5 (nhánh `feat/ai-worker-gemini-urllib`) | xem CI của PR |
+| 2026-12-12 | M0.6 leader duyệt ngoại lệ fallback; tạo PROGRESS/TEST_PLAN/DEFECTS/ARCHITECTURE | 790 passed, 34 skipped |
