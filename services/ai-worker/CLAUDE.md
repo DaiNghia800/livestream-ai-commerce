@@ -2,6 +2,8 @@
 
 Python, không có DB. Nhận `comment.created` (`contracts/examples/comment-created.v1.json`) và trả kết quả intent cho Commerce qua SQS. Phiên bản Python của CI xem trong `.github/workflows/ci.yml`. Chạy mọi lệnh từ **Git root**.
 
+Đầu phiên đọc `docs/PROGRESS.md`; cuối task cập nhật nó.
+
 ## Lệnh
 ```sh
 pip install -r services/ai-worker/requirements.txt
