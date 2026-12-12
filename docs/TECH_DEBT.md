@@ -97,3 +97,8 @@ Danh sách các điểm lệch giữa code, tài liệu và cấu hình được
 
 - **Rủi ro:** con số pass (hơn 800) tạo cảm giác test phủ kín, nhưng các hành vi trong những test này (nhận diện mã sản phẩm, luồng AI-first, guard comment) thực tế không được kiểm tra; lỗi hồi quy ở đó sẽ lọt qua CI.
 - **Đề xuất:** rà từng test và xếp vào một trong ba nhóm: xoá (hành vi đã bỏ có chủ ý), sửa cho chạy lại (hành vi vẫn đúng), hoặc chuyển sang `pytest.mark.xfail(strict=True, reason="TD-14: ...")` để test tự báo khi đã được sửa. Không dùng `skip` không có mã TD.
+
+## TD-15. `.env.example` dùng DB `liveorder` thay vì `commerce_db`
+- **Mô tả:** `.env.example` đặt `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/liveorder` và `POSTGRES_DB=liveorder`, trong khi `infra/postgres/init.sql` chỉ tạo `commerce_db` và `realtime_db`. `RUN_LOCAL.md` và CLAUDE.md ở root đều ghi Commerce dùng `commerce_db`.
+- **Rủi ro:** ai copy `.env.example` thành `.env` rồi chạy Commerce sẽ trỏ vào một DB không tồn tại (hoặc DB mặc định do container tạo ra, không có schema), gây lỗi kết nối hay migration chạy nhầm chỗ.
+- **Đề xuất:** sửa `.env.example` cho thống nhất với `commerce_db` ở một PR riêng (không gộp vào nhánh ai-worker), kiểm tra lại `docker-compose.yml` xem `POSTGRES_DB` có được dùng không trước khi đổi.
