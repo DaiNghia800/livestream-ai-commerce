@@ -5,7 +5,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 
 ## Trạng thái hiện tại
 - Mốc đang làm: **M2 (TEST_PLAN)**. M1 xong trên nhánh `feat/ai-worker-m1-architecture`, PR vào `dev` chờ duyệt.
-- M0 xong về code (nhánh `feat/ai-worker-gemini-urllib`, commit `73ab382`…`ca61891`). Ngoại lệ fallback `gemini_rest` đã được leader duyệt ngày 2026-12-12. PR vào `dev` chưa tạo/merge (máy chưa có `gh`).
+- M0 xong về code (nhánh `feat/ai-worker-gemini-urllib`, commit `73ab382`…`ca61891`). Ngoại lệ fallback `gemini_rest` đã được leader duyệt ngày 2026-12-12. Đã merge vào `dev` qua PR #90.
 - Test (2026-12-14, nhánh `feat/ai-worker-m1-architecture`): `796 passed, 34 skipped` (34 skip là TD-14).
 
 ## Task tiếp theo
