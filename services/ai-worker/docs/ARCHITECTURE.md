@@ -81,7 +81,58 @@ Ghi chú:
 - Danh mục sản phẩm (`catalogue.py`) chỉ được lấy khi `parse_purchase_intent` nhận `session_id`, nhưng `process_comment` không truyền tham số này, nên AI hiện không thấy danh mục (TD-11).
 
 ## 4. Transport (M1.2)
-TODO: `lambda_handler.py` (SQS batch, `batchItemFailures`, `COMMERCE_RESULT_QUEUE_URL`) và `sqs_worker.py` (local).
+Hai transport dùng chung lõi `process_comment_event` nhưng khác nhau về envelope kết quả, biến môi trường và cách xác nhận message. Đối chiếu với [lambda_handler.py](../lambda_handler.py) và [sqs_worker.py](../sqs_worker.py); test `tests/test_architecture_doc.py` kiểm các tên dưới đây có thật trong code.
+
+### 4.1 Lambda (`lambda_handler.handler`)
+```text
+SQS queue comment.created ──(batch Records[])──► Lambda handler(event, context)
+  │
+  ├─ Kiểm tra toàn batch TRƯỚC khi xử lý:
+  │    event không có Records list, hoặc record thiếu messageId,
+  │    hoặc `AI_WORKER_USE_AI` khác true/false/rỗng
+  │    → raise ValueError → CẢ batch thất bại, SQS giao lại toàn bộ
+  │
+  └─ Với từng record:
+       body thiếu / không phải chuỗi / JSON sai (kể cả NaN, Infinity)
+         → error_type input → failure_kind "invalid_input"
+       process_comment_event(comment, use_ai=`AI_WORKER_USE_AI`)
+         status=error → failure_kind theo bảng mục 5
+         status=ok    → decision phải thuộc 3 giá trị hợp lệ
+              │
+              ├─ có `COMMERCE_RESULT_QUEUE_URL`
+              │     → send_message envelope `ai-worker.intent-result` v1
+              │       ──► SQS queue kết quả ──► Commerce (ConsumeAiResultsJob)
+              │     lỗi publish → failure_kind "technical"
+              ├─ không có URL và đang chạy trên Lambda (`AWS_LAMBDA_FUNCTION_NAME`)
+              │     → failure_kind "technical" (không xác nhận khi kết quả không có chỗ đi)
+              └─ không có URL, chạy local → xác nhận, không publish
+       exception bất ngờ → failure_kind "unexpected"
+       ghi 1 dòng log JSON (ID đã che nếu không đúng charset, không log content)
+       failure_kind khác None → thêm {`itemIdentifier`: messageId}
+
+return {`batchItemFailures`: [...]}   SQS chỉ giao lại các message trong danh sách
+```
+
+Điểm cần nhớ:
+- Envelope `ai-worker.intent-result` gồm `schema_name`, `schema_version`, `event_id`, `comment_id`, `session_id`, `customer_id`, `source_schema_version`, `occurred_at`, `content`, `intent`. Không có `error_type`, nên Commerce không phân biệt được kết quả fallback `ai_unavailable` (chỉ thấy `needs_clarification` + `uncertain_intent`).
+- Publish trước, xác nhận sau: nếu Lambda chết sau khi publish thì message được giao lại và publish lần nữa. Đây là at-least-once, Commerce phải dedupe theo `event_id`.
+- Lỗi input (`invalid_input`) cũng nằm trong `batchItemFailures`, nên message hỏng sẽ được giao lại tới khi hết `maxReceiveCount`; có tới DLQ hay không phụ thuộc cấu hình queue ở `infra/` (TD-13).
+- `ai_unavailable` là lỗi "thông tin": kết quả vẫn được publish và message được xác nhận.
+
+### 4.2 Worker local (`sqs_worker.py`)
+```text
+`SQS_QUEUE_URL` ──receive_message(Max=1, Wait=20 s, Visibility=120 s)──► run_once
+  json.loads(Body) → build_result → process_comment_event(event)   (use_ai mặc định True)
+     status ≠ ok → ValueError → log, KHÔNG xoá message (SQS giao lại sau 120 s)
+  send_message envelope `comment.analyzed` ──► `AI_WORKER_RESULT_QUEUE_URL`
+  delete_message input   (chỉ sau khi gửi kết quả thành công)
+```
+
+Khác với Lambda:
+- Envelope `comment.analyzed` (`schema_version`, `event_type`, 4 ID, `status`, `intent`), không có `content`/`occurred_at`.
+- Đọc queue kết quả từ biến `AI_WORKER_RESULT_QUEUE_URL`, không phải `COMMERCE_RESULT_QUEUE_URL`; từ chối chạy nếu queue vào và ra trùng nhau.
+- Không đọc `AI_WORKER_USE_AI`: luôn cho phép AI nếu có key.
+- Commerce hiện có hai consumer cho hai envelope này (TD-07).
 
 ## 5. Xử lý lỗi (M1.3)
 TODO: bảng `error_type` (`ai_errors.py`) → raise / fallback regex (`ai_unavailable`) / decision.

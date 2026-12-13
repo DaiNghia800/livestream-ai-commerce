@@ -26,3 +26,38 @@ def test_component_and_flow_sections_are_filled():
     for heading in ("## 2. Thành phần", "## 3. Luồng xử lý"):
         section = doc.split(heading, 1)[1].split("\n## ", 1)[0]
         assert "TODO" not in section, heading
+
+
+def _section(doc: str, heading: str) -> str:
+    return doc.split(heading, 1)[1].split("\n## ", 1)[0]
+
+
+def test_transport_section_matches_lambda_handler():
+    import lambda_handler
+
+    section = _section(_doc(), "## 4. Transport")
+    assert "TODO" not in section
+    envelope = lambda_handler._result_message(
+        {"event_id": "e", "comment_id": "c", "session_id": "s", "customer_id": "u",
+         "schema_version": 1, "occurred_at": "t", "content": "x"},
+        {"intent": {}},
+    )
+    for term in (
+        "batchItemFailures",
+        "itemIdentifier",
+        lambda_handler._RESULT_QUEUE_ENV,
+        lambda_handler._AI_ENV,
+        "AWS_LAMBDA_FUNCTION_NAME",
+        envelope["schema_name"],
+    ):
+        assert f"`{term}`" in section, term
+
+
+def test_transport_section_matches_sqs_worker():
+    import sqs_worker
+
+    section = _section(_doc(), "## 4. Transport")
+    source = Path(sqs_worker.__file__).read_text(encoding="utf-8")
+    for term in ("SQS_QUEUE_URL", "AI_WORKER_RESULT_QUEUE_URL", "comment.analyzed"):
+        assert term in source, term
+        assert f"`{term}`" in section, term
