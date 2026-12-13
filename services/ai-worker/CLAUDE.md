@@ -13,7 +13,8 @@ python -X utf8 -B services/ai-worker/read_example.py --offline [--file <json>]
 python -X utf8 -B services/ai-worker/smoke_gemini.py --dry-run
 python -X utf8 -B services/ai-worker/scripts/build_lambda_zip.py --output <đường dẫn zip mới>
 ```
-- CI chạy `python -m pytest services/ai-worker/tests/ -v --tb=short` (không có `--basetemp`). Trên Windows, lệnh này có thể báo `PermissionError` khi setup do không đọc được `%TEMP%\pytest-of-<user>`; khi đó thêm `--basetemp` như trên.
+- **Trên Windows luôn chạy pytest kèm `--basetemp=<thư mục mới, ngoài repo>`** (vd. thư mục tạo bằng `mktemp -d`). Không có cờ này, setup `tmp_path` báo `PermissionError` vì không đọc được `%TEMP%\pytest-of-<user>`: lần chạy 2026-12-14 ra 43 lỗi giả dù code không đổi. Không đặt `--basetemp` trong repo.
+- CI chạy `python -m pytest services/ai-worker/tests/ -v --tb=short` trên Linux, không cần `--basetemp`.
 - `read_example.py` và `smoke_gemini.py` mặc định chạy offline. Chỉ `--allow-ai` mới gọi AI thật (tốn quota, cần key): không dùng cờ này trong test hay CI.
 - `pytest.ini` ở root có `testpaths = services tests`. Chạy `pytest` mà không truyền đường dẫn sẽ gom luôn `tests/contracts`, phần mà CI không chạy.
 
@@ -22,7 +23,7 @@ python -X utf8 -B services/ai-worker/scripts/build_lambda_zip.py --output <đư�
 - Kết quả `intent.decision` là `no_purchase`, `needs_clarification` hoặc `purchase_candidate`, kèm `reason_codes`. `status=ok` chỉ có nghĩa là xử lý không gặp lỗi kỹ thuật, không phải "đã có đơn".
 - Transport: `lambda_handler.py` (SQS batch, trả `batchItemFailures`, bật AI qua `AI_WORKER_USE_AI`, publish kết quả nếu có `COMMERCE_RESULT_QUEUE_URL`) và `sqs_worker.py` (worker chạy local).
 - Chọn provider AI và client: `parse_intent._try_ai` / `_try_gemini`. Tên model, số lần retry, timeout và rate limit nằm trong các file `*_client.py`/`gemini_rest.py`. Danh sách biến môi trường xem ở `services/ai-worker/README.md` và `.env.example`.
-- Danh sách module được đóng vào Lambda ZIP là hằng `MODULES` trong `scripts/build_lambda_zip.py`; `tests/test_lambda_package.py` kiểm tra đúng danh sách này. Module nào không có trong `MODULES` thì không tồn tại trên Lambda.
+- Danh sách module được đóng vào Lambda ZIP là hằng `MODULES` trong `scripts/build_lambda_zip.py`; `tests/test_lambda_package.py` kiểm tra đúng danh sách này. Module nào không có trong `MODULES` thì không tồn tại trên Lambda. Hiện có 10 module, gồm `gemini_rest.py` và `prompt_text.py` nhưng không có `gemini_client.py`, `openai_client.py`, `catalogue.py`. Vì vậy `AI_WORKER_USE_AI=true` trên Lambda không gây `ImportError`: `_try_gemini` không import được `gemini_client` thì dùng `gemini_rest`. Đừng ghi số module cố định ở tài liệu khác; dẫn về `MODULES`.
 
 ## Cảnh báo để không làm hỏng
 - `tests/conftest.py` chặn socket, `time.sleep`, dotenv và xoá các biến AI. Test mới phải mock mọi I/O; đừng nới các chặn này ra.
