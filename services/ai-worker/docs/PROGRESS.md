@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-12, nhánh `chore/ai-worker-progress-docs`): `790 passed, 34 skipped` (34 skip là TD-14).
 
 ## Task tiếp theo
-- **M1.3**: bảng phân loại lỗi `error_type` → hành vi trong [ARCHITECTURE.md](ARCHITECTURE.md).
+- **M1.4**: ADR ngắn cho các quyết định đã duyệt (fallback `gemini_rest`, bỏ cache) trong [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Checklist
 
@@ -24,7 +24,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 ### M1. ARCHITECTURE
 - [x] M1.1 Thành phần + luồng xử lý (validate → guard → regex → AI → apply_decision). Xong khi: mỗi module `.py` ở gốc `services/ai-worker/` được nhắc ít nhất 1 lần trong ARCHITECTURE.md (kiểm bằng script/grep). Test: `tests/test_architecture_doc.py`.
 - [x] M1.2 Sơ đồ transport Lambda/SQS và `sqs_worker` local, chỗ publish kết quả, `batchItemFailures`. Xong khi: có sơ đồ và đối chiếu được với `lambda_handler.py`. Test: `tests/test_architecture_doc.py::test_transport_*`.
-- [ ] M1.3 Bảng phân loại lỗi (`ai_errors.py`) → hành vi (raise / fallback / decision). Xong khi: mọi `error_type` trong `ai_errors.py` có trong bảng.
+- [x] M1.3 Bảng phân loại lỗi (`ai_errors.py`) → hành vi (raise / fallback / decision). Xong khi: mọi `error_type` trong `ai_errors.py` có trong bảng. Test: `test_error_table_covers_every_error_type`.
 - [ ] M1.4 Ghi các quyết định đã duyệt (ADR ngắn): fallback `gemini_rest`, bỏ cache. Xong khi: mỗi ADR dẫn tới commit/PR.
 
 ### M2. TEST_PLAN
@@ -67,3 +67,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-12 | M0.6 leader duyệt ngoại lệ fallback; tạo PROGRESS/TEST_PLAN/DEFECTS/ARCHITECTURE | 790 passed, 34 skipped |
 | 2026-12-14 | M1.1 thành phần + luồng xử lý; ghi D-07, D-08 | 792 passed, 34 skipped |
 | 2026-12-14 | M1.2 sơ đồ transport Lambda + `sqs_worker`; ghi D-09 | 794 passed, 34 skipped |
+| 2026-12-14 | M1.3 bảng `error_type` → hành vi | 795 passed, 34 skipped |

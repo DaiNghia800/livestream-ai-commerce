@@ -135,7 +135,35 @@ Khác với Lambda:
 - Commerce hiện có hai consumer cho hai envelope này (TD-07).
 
 ## 5. Xử lý lỗi (M1.3)
-TODO: bảng `error_type` (`ai_errors.py`) → raise / fallback regex (`ai_unavailable`) / decision.
+Lỗi AI đi qua `ai_errors.AIParsingError(error_type, message)`. Lỗi input do `process_comment.py` (và phần đọc body của `lambda_handler.py`) trả về dưới dạng `{status: "error", error_type}`. Tập mã hợp lệ là `_ERROR_TYPES` trong `lambda_handler.py`; mã lạ bị đổi thành `None` và xếp `unexpected`. Test `test_error_table_covers_every_error_type` bắt mã mới chưa có trong bảng.
+
+Hành vi lỗi AI phụ thuộc client (mục 2):
+- **SDK** (`gemini_client.py`, `openai_client.py`, chỉ chạy local): mọi `AIParsingError` được ném lên → `status=error`. Riêng lỗi tạm thời được retry trong client trước (Gemini: `GEMINI_MAX_RETRIES`, ngân sách 30 s; OpenAI: `MAX_RETRIES` = 2).
+- **REST** (`gemini_rest.py`, client duy nhất trong Lambda ZIP): đúng 1 request, không retry. `parse_intent._try_gemini` quyết định ném lên hay fallback regex (ADR-01).
+
+| error_type | Sinh ra ở đâu | Client SDK | `gemini_rest` | Kết quả processor | `failure_kind` Lambda → SQS |
+|---|---|---|---|---|---|
+| `invalid_event` | event không phải object | — | — | `status=error` | `invalid_input` → giao lại |
+| `wrong_event_type` | `event_type` ≠ `comment.created` | — | — | `status=error` | `invalid_input` → giao lại |
+| `missing_field` | thiếu field bắt buộc; record SQS thiếu `body` | — | — | `status=error` | `invalid_input` → giao lại |
+| `invalid_type` | sai kiểu `schema_version`/ID/`occurred_at`/`content`; `body` không phải chuỗi | — | — | `status=error` | `invalid_input` → giao lại |
+| `unsupported_schema` | `schema_version` ≠ 1 | — | — | `status=error` | `invalid_input` → giao lại |
+| `invalid_format` | `occurred_at` không phải ISO-8601 có múi giờ; `body` không phải JSON | — | — | `status=error` | `invalid_input` → giao lại |
+| `empty_content` | `content` rỗng sau `strip()` | — | — | `status=error` | `invalid_input` → giao lại |
+| `ai_timeout` | hết thời gian chờ / hết ngân sách retry | ném lên | fallback regex | SDK: `status=error`; REST: `ai_unavailable` | `transient` → giao lại (chỉ xảy ra với SDK) |
+| `ai_network` | lỗi kết nối, lỗi giao tiếp lạ | ném lên | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
+| `ai_rate_limit` | HTTP 429 / `RESOURCE_EXHAUSTED`; với REST còn do bộ giới hạn trong process (`GEMINI_MIN_INTERVAL_SECONDS`, TD-12) | ném lên (sau retry) | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
+| `ai_transient` | HTTP 408 / 5xx | ném lên (sau retry) | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
+| `ai_invalid_response` | JSON/schema AI trả về sai | ném lên | fallback regex | như trên | `technical` → giao lại (chỉ SDK) |
+| `ai_authentication` | HTTP 401 / 403 | ném lên | **ném lên** | `status=error` | `technical` → giao lại (TD-13) |
+| `ai_configuration` | thiếu key, `GEMINI_MAX_RETRIES` sai, HTTP 4xx khác (vd. sai model) | ném lên | **ném lên** | `status=error` | `technical` → giao lại (TD-13) |
+| `ai_unavailable` | `parse_intent._fallback_ai_unavailable` sau khi `gemini_rest` fallback | — | — | `status=ok`, decision không bao giờ là `purchase_candidate`, gắn `error_type` | `None` → xác nhận, vẫn publish |
+
+Ngoài bảng:
+- Lỗi cấp batch (thiếu `Records`, record thiếu `messageId`, `AI_WORKER_USE_AI` sai giá trị) → `handler` raise, cả batch được giao lại (mục 4.1).
+- Lỗi publish kết quả hoặc không có `COMMERCE_RESULT_QUEUE_URL` khi chạy trên Lambda → `technical`.
+- Exception không thuộc `AIParsingError` (bug) → `unexpected`; log không chứa nội dung exception.
+- `failure_kind` chỉ để chẩn đoán trong log: mọi giá trị khác `None` đều dẫn tới cùng một hành vi là đưa vào `batchItemFailures`.
 
 ## 6. Quyết định đã duyệt (M1.4)
 - ADR-01: fallback `gemini_rest` khi lỗi tạm thời, hạ `purchase_candidate` xuống `needs_clarification`. Leader duyệt 2026-12-12.

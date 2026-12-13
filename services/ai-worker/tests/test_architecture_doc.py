@@ -61,3 +61,26 @@ def test_transport_section_matches_sqs_worker():
     for term in ("SQS_QUEUE_URL", "AI_WORKER_RESULT_QUEUE_URL", "comment.analyzed"):
         assert term in source, term
         assert f"`{term}`" in section, term
+
+
+def _raised_ai_error_types() -> set[str]:
+    import re
+
+    found = set()
+    for path in SERVICE_DIR.glob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        found.update(re.findall(r'AIParsingError\(\s*"(ai_[a-z_]+)"', text))
+        found.update(re.findall(r'error_type = "(ai_[a-z_]+)"', text))
+    return found
+
+
+def test_error_table_covers_every_error_type():
+    import lambda_handler
+
+    section = _section(_doc(), "## 5. Xử lý lỗi")
+    assert "TODO" not in section
+    raised = _raised_ai_error_types()
+    assert raised <= lambda_handler._ERROR_TYPES
+    rows = [line for line in section.splitlines() if line.startswith("| `")]
+    documented = {line.split("`")[1] for line in rows}
+    assert lambda_handler._ERROR_TYPES <= documented
