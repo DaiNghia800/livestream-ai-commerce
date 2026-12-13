@@ -84,3 +84,16 @@ def test_error_table_covers_every_error_type():
     rows = [line for line in section.splitlines() if line.startswith("| `")]
     documented = {line.split("`")[1] for line in rows}
     assert lambda_handler._ERROR_TYPES <= documented
+
+
+def test_every_adr_links_to_a_commit_or_pr():
+    import re
+
+    section = _section(_doc(), "## 6. Quyết định đã duyệt")
+    adrs = re.split(r"\n(?=### ADR-)", section)[1:]
+    assert len(adrs) >= 2
+    for adr in adrs:
+        title = adr.splitlines()[0]
+        assert re.search(r"`[0-9a-f]{7,40}`|PR #\d+", adr), title
+        for heading in ("Bối cảnh", "Quyết định", "Hệ quả"):
+            assert f"**{heading}:**" in adr, (title, heading)

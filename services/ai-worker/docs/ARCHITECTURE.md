@@ -1,6 +1,6 @@
 # Kiến trúc AI Worker
 
-Trạng thái: **khung**, hoàn thiện ở M1 (xem [PROGRESS.md](PROGRESS.md)). Tóm tắt hiện có nằm ở [../CLAUDE.md](../CLAUDE.md) mục "Kiến trúc".
+Trạng thái: **hoàn thiện M1** (2026-12-14, xem [PROGRESS.md](PROGRESS.md)). Test `tests/test_architecture_doc.py` giữ tài liệu khớp với code. Tóm tắt ngắn nằm ở [CLAUDE.md](../../../CLAUDE.md) gốc, mục "AI Worker".
 
 ## 1. Bối cảnh
 AI Worker không có DB. Nhận `comment.created` qua SQS, trả kết quả intent cho Commerce qua SQS. Commerce là nguồn sự thật; kết quả AI không tự cho phép tạo đơn.
@@ -166,8 +166,19 @@ Ngoài bảng:
 - `failure_kind` chỉ để chẩn đoán trong log: mọi giá trị khác `None` đều dẫn tới cùng một hành vi là đưa vào `batchItemFailures`.
 
 ## 6. Quyết định đã duyệt (M1.4)
-- ADR-01: fallback `gemini_rest` khi lỗi tạm thời, hạ `purchase_candidate` xuống `needs_clarification`. Leader duyệt 2026-12-12.
-- ADR-02: bỏ cache kết quả `gemini_rest` cho tới khi caller truyền `session_id` (commit `941c89f`).
+Chỉ ghi quyết định đã có người duyệt hoặc đã merge. Quyết định mới thêm `### ADR-NN`, đủ ba mục và dẫn tới commit/PR (test `test_every_adr_links_to_a_commit_or_pr`).
+
+### ADR-01. `gemini_rest` lỗi tạm thời thì fallback regex, không bao giờ ra `purchase_candidate`
+- **Trạng thái:** đã duyệt (leader, 2026-12-12). Code: `73ab382` (client REST + fallback), `5d73e77` (hạ mức), merge vào `dev` qua PR #90. Ghi nhận duyệt: `5815c3e` (nhánh `chore/claude-md-split`, chưa merge vào `dev`).
+- **Bối cảnh:** Lambda ZIP không có SDK nên chỉ chạy được `gemini_rest` (D-01). Client này chỉ gọi 1 lần, không retry. Retry khi 429 làm tăng chi phí và độ trễ, còn DLQ chưa được kiểm chứng (TD-13), nên ném lỗi tạm thời ra để SQS giao lại là rủi ro.
+- **Quyết định:** với `gemini_rest`, `ai_timeout`, `ai_network`, `ai_rate_limit`, `ai_transient`, `ai_invalid_response` chuyển thành `AIRestFallbackError`; `parse_intent` dùng kết quả regex, hạ `purchase_candidate` xuống `needs_clarification` (+ `uncertain_intent`) và gắn `error_type="ai_unavailable"`. `ai_configuration`, `ai_authentication` vẫn ném lên. Client SDK giữ hành vi cũ (ném mọi lỗi).
+- **Hệ quả:** comment được trả lời nhanh, không tạo đơn sai khi AI vắng mặt (D-04), nhưng khách có thể bị hỏi lại thay vì chốt được. Hành vi local (SDK) và Lambda (REST) khác nhau với cùng một lỗi (mục 5). Envelope kết quả chưa mang `ai_unavailable` sang Commerce (mục 4.1). Test: `tests/test_ai_unavailable.py`.
+
+### ADR-02. Bỏ cache kết quả trong `gemini_rest`
+- **Trạng thái:** đã merge, commit `941c89f`, PR #90.
+- **Bối cảnh:** cache được thiết kế theo khoá `(session_id, content)` nhưng caller không truyền `session_id`, nên hai phiên live (hai danh mục khác nhau) dùng chung kết quả (D-03).
+- **Quyết định:** bỏ hẳn cache; mọi lời gọi đều ra mạng. Tên `clear_cache()` vẫn giữ cho caller cũ, nhưng giờ chỉ reset bộ đếm rate limit.
+- **Hệ quả:** tăng số request Gemini, dễ chạm rate limit hơn (TD-12). Chỉ bật lại cache khi `session_id` được truyền từ `process_comment` xuống (cùng thay đổi với TD-11) và khoá cache có `session_id`. Test: `tests/test_gemini_rest.py::test_two_sessions_same_comment_do_not_share_result`.
 
 ## 7. Hạn chế đã biết
 TD-10, TD-11, TD-12, TD-13, TD-14 trong [docs/TECH_DEBT.md](../../../docs/TECH_DEBT.md).
