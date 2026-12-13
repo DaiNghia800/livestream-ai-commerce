@@ -136,7 +136,8 @@ export function createApp(
       customIvsChatService,
       customCommentRepository,
       customSqsService,
-      customRedisService
+      customRedisService,
+      authRepository
     )
   );
   apiRouter.use("/orders", createOrderRouter());

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -147,21 +147,21 @@ export function StudioProductsPanel({
         </div>
 
         {/* 3. Tab Navigation (Tin nhắn & Sản phẩm) */}
-        <div className="flex items-center justify-between border-b border-outline-variant/40 bg-surface-container-low/50 px-2.5 pt-1.5 shrink-0">
-          <div className="flex items-center">
+        <div className="flex items-center justify-between border-b border-outline-variant/40 bg-surface-container-low/50 px-2.5 pt-1.5 shrink-0 gap-1 overflow-hidden">
+          <div className="flex items-center min-w-0 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => handleTabChange("chat")}
-              className={`flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold border-b-2 transition -mb-[1px] cursor-pointer ${currentTab === "chat"
+              className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold border-b-2 transition -mb-[1px] cursor-pointer whitespace-nowrap shrink-0 ${currentTab === "chat"
                 ? "border-primary text-primary bg-surface-container-lowest rounded-t-lg shadow-2xs"
                 : "border-transparent text-outline hover:text-on-surface"
                 }`}
             >
               <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${currentTab === "chat" ? "text-primary" : "text-outline"}`} aria-hidden="true" />
-              <span>Tin nhắn ({totalChatCount})</span>
+              <span className="whitespace-nowrap">Tin nhắn ({totalChatCount})</span>
               {needsReviewCount > 0 && (
                 <span
-                  className="px-1.5 py-0.2 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-extrabold"
+                  className="px-1.5 py-0.2 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-extrabold whitespace-nowrap shrink-0"
                   title={`${needsReviewCount} tin nhắn cần xử lý`}
                 >
                   <span className="hidden sm:inline">{needsReviewCount} cần xử lý</span>
@@ -173,13 +173,13 @@ export function StudioProductsPanel({
             <button
               type="button"
               onClick={() => handleTabChange("products")}
-              className={`flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold border-b-2 transition -mb-[1px] cursor-pointer ${currentTab === "products"
+              className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold border-b-2 transition -mb-[1px] cursor-pointer whitespace-nowrap shrink-0 ${currentTab === "products"
                 ? "border-primary text-primary bg-surface-container-lowest rounded-t-lg shadow-2xs"
                 : "border-transparent text-outline hover:text-on-surface"
                 }`}
             >
               <ShoppingBag className={`h-3.5 w-3.5 shrink-0 ${currentTab === "products" ? "text-primary" : "text-outline"}`} aria-hidden="true" />
-              <span>Sản phẩm ({totalProductsCount})</span>
+              <span className="whitespace-nowrap">Sản phẩm ({totalProductsCount})</span>
             </button>
           </div>
 
@@ -188,11 +188,11 @@ export function StudioProductsPanel({
             <button
               type="button"
               onClick={onOpenAddProduct}
-              className="inline-flex items-center gap-1 px-2.5 py-1 mb-1 text-[11px] font-bold text-primary hover:text-primary-container bg-primary/10 hover:bg-primary/20 rounded-lg border border-primary/30 transition cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1 px-2 py-1 mb-1 text-[11px] font-bold text-primary hover:text-primary-container bg-primary/10 hover:bg-primary/20 rounded-lg border border-primary/30 transition cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
               title="Gán sản phẩm từ kho trực tiếp vào phiên live"
             >
-              <Plus className="h-3 w-3" />
-              <span>Thêm SP</span>
+              <Plus className="h-3 w-3 shrink-0" />
+              <span className="whitespace-nowrap">Thêm SP</span>
             </button>
           )}
         </div>

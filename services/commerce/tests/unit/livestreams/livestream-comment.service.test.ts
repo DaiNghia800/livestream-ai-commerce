@@ -455,7 +455,7 @@ describe("LivestreamCommentService Unit Tests", () => {
         "app:order_needs_clarification",
         expect.objectContaining({
           customerName: "Minh Hằng",
-          reviewReason: "Thao tác quá nhanh (Trùng lặp 5s)",
+          reviewReason: "Thao tác quá nhanh (Trùng lặp 2s)",
         })
       );
     });
@@ -755,6 +755,16 @@ describe("LivestreamCommentService Unit Tests", () => {
     it("chuẩn hóa Chốt Mã 1 x1 thành Chốt Mã 1 1 cái", () => {
       const normalized = normalizeCommentForAi("Chốt Mã 1 x1");
       expect(normalized).toBe("Chốt Mã 1 1 cái");
+    });
+
+    it("chuẩn hóa Chốt Mã 3x1 viết liền thành Chốt Mã 3 1 cái", () => {
+      const normalized = normalizeCommentForAi("Chốt Mã 3x1");
+      expect(normalized).toBe("Chốt Mã 3 1 cái");
+    });
+
+    it("chuẩn hóa cú pháp sl và * thành cái", () => {
+      expect(normalizeCommentForAi("Chốt Mã 1 sl: 2")).toBe("Chốt Mã 1 2 cái");
+      expect(normalizeCommentForAi("Chốt Mã 3 * 2")).toBe("Chốt Mã 3 2 cái");
     });
 
     it("giữ nguyên từ khóa mua khi người dùng đã có chốt / mua", () => {

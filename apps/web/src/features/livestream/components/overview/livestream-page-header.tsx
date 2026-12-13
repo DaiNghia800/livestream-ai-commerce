@@ -3,8 +3,10 @@ import { CalendarDays, ChevronRight, CirclePlus } from "lucide-react";
 
 export function LivestreamPageHeader({
   onOpenSchedule,
+  isAdmin = false,
 }: {
   onOpenSchedule?: () => void;
+  isAdmin?: boolean;
 } = {}) {
   return (
     <header className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -22,13 +24,20 @@ export function LivestreamPageHeader({
             Livestream
           </span>
           <ChevronRight className="h-3.5 w-3.5 text-outline shrink-0" aria-hidden="true" />
-          <span className="text-primary font-semibold">Danh sách phiên</span>
+          <span className="text-primary font-semibold">
+            {isAdmin ? "Giám sát & Quản lý phiên" : "Danh sách phiên"}
+          </span>
         </nav>
 
         {/* Page Heading */}
         <h1 className="text-2xl md:text-[26px] font-bold tracking-tight text-on-surface">
-          Quản lý Livestream
+          {isAdmin ? "Quản lý & Giám sát Livestream" : "Quản lý Livestream"}
         </h1>
+        {isAdmin && (
+          <p className="mt-0.5 text-xs text-outline">
+            Theo dõi, kiểm duyệt và hỗ trợ các phiên phát sóng của tất cả các shop trên sàn
+          </p>
+        )}
       </div>
 
       {/* Action CTA Buttons */}
@@ -42,14 +51,15 @@ export function LivestreamPageHeader({
           <span>Lịch phát sóng</span>
         </button>
 
-        <Link
-          href="/admin/livestream/create"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:text-white shadow-xs transition-all hover:bg-primary-container active:scale-[0.98]"
-        >
-          <CirclePlus className="h-4 w-4" aria-hidden="true" />
-          <span>Tạo phiên Livestream</span>
-        </Link>
-
+        {!isAdmin && (
+          <Link
+            href="/admin/livestream/create"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:text-white shadow-xs transition-all hover:bg-primary-container active:scale-[0.98]"
+          >
+            <CirclePlus className="h-4 w-4" aria-hidden="true" />
+            <span>Tạo phiên Livestream</span>
+          </Link>
+        )}
       </div>
     </header>
   );

@@ -216,7 +216,7 @@ export class DraftOrderService {
 
       await client.query("COMMIT");
 
-      return { ...result, rejected };
+      return { ...result, rejected, merged };
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);
 

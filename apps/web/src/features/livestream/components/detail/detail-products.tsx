@@ -5,9 +5,10 @@ import { DetailProductRow } from "./detail-product-row";
 
 interface DetailProductsProps {
   session: Livestream;
+  isAdmin?: boolean;
 }
 
-export function DetailProducts({ session }: DetailProductsProps) {
+export function DetailProducts({ session, isAdmin = false }: DetailProductsProps) {
   const products = session.products || [];
   const hasProducts = products.length > 0;
   const isEditable = session.status === "DRAFT" || session.status === "SCHEDULED";
@@ -32,8 +33,8 @@ export function DetailProducts({ session }: DetailProductsProps) {
           </span>
         </div>
 
-        {/* Quick action: Chỉnh sửa nếu là phiên nháp / sắp diễn ra */}
-        {isEditable && (
+        {/* Quick action: Chỉnh sửa nếu là phiên nháp / sắp diễn ra (chỉ dành cho Chủ shop) */}
+        {isEditable && !isAdmin && (
           <Link
             href={`/admin/livestream/${session.id}/edit`}
             className="inline-flex items-center gap-1.5 h-8 px-3 bg-white border border-outline-variant hover:bg-surface-container rounded-md text-xs font-medium text-on-surface transition-colors shadow-2xs"
@@ -100,10 +101,12 @@ export function DetailProducts({ session }: DetailProductsProps) {
           </h4>
           <p className="text-xs text-on-surface-variant mt-1 max-w-sm">
             {isEditable
-              ? "Hãy mở màn hình chỉnh sửa để gán danh mục sản phẩm vào phiên bán trước giờ phát sóng."
+              ? isAdmin
+                ? "Chủ shop chưa gán danh mục sản phẩm vào phiên này."
+                : "Hãy mở màn hình chỉnh sửa để gán danh mục sản phẩm vào phiên bán trước giờ phát sóng."
               : "Phiên phát này không gắn danh sách sản phẩm mẫu nào."}
           </p>
-          {isEditable && (
+          {isEditable && !isAdmin && (
             <Link
               href={`/admin/livestream/${session.id}/edit`}
               className="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary rounded-lg hover:bg-primary-container transition-colors shadow-xs"

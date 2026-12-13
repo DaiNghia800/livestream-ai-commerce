@@ -17,6 +17,10 @@ export interface IRedisService {
     livestreamId: string,
     limit?: number
   ): Promise<LivestreamComment[] | null>;
+  markCommentOrderCreated(
+    livestreamId: string,
+    commentId: string
+  ): Promise<void>;
   disconnect(): Promise<void>;
 }
 
@@ -133,6 +137,39 @@ export class RedisService implements IRedisService {
     }
   }
 
+  /**
+   * Updates an existing cached comment in Redis to set orderCreated = true.
+   * Ensures that subsequent polling calls receive the updated order status immediately.
+   */
+  async markCommentOrderCreated(
+    livestreamId: string,
+    commentId: string
+  ): Promise<void> {
+    if (!this.client || !this.connected || !livestreamId || !commentId) return;
+
+    const key = `live:comments:${livestreamId}`;
+    try {
+      const rawList = await this.client.lrange(key, 0, -1);
+      if (!rawList || rawList.length === 0) return;
+
+      for (let i = 0; i < rawList.length; i++) {
+        try {
+          const parsed = JSON.parse(rawList[i]);
+          if (parsed && (parsed.id === commentId || (parsed as any).commentId === commentId)) {
+            parsed.orderCreated = true;
+            await this.client.lset(key, i, JSON.stringify(parsed));
+            console.log(`[RedisService] Marked comment ${commentId} as orderCreated in Redis buffer`);
+            break;
+          }
+        } catch {
+          // Ignore corrupted single item
+        }
+      }
+    } catch (err) {
+      console.warn(`[RedisService] Failed to mark comment order in Redis:`, err);
+    }
+  }
+
   async get(key: string): Promise<string | null> {
     if (!this.client || !this.connected) return null;
     try {
@@ -239,6 +276,18 @@ export class InMemoryRedisService implements IRedisService {
     const list = this.comments.get(livestreamId);
     if (!list || list.length === 0) return null;
     return [...list.slice(0, limit)].reverse();
+  }
+
+  async markCommentOrderCreated(
+    livestreamId: string,
+    commentId: string
+  ): Promise<void> {
+    const list = this.comments.get(livestreamId);
+    if (!list || !commentId) return;
+    const item = list.find((c) => c.id === commentId || (c as any).commentId === commentId);
+    if (item) {
+      item.orderCreated = true;
+    }
   }
 
   async disconnect(): Promise<void> {

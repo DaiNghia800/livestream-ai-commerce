@@ -85,8 +85,8 @@ export function validateCommentContent(content: string, role: string): void {
 }
 
 /**
- * Chuẩn hóa bình luận tiếng Việt tự nhiên sang định dạng chuẩn hợp đồng (A12 / SP01) cho AI Worker.
- * Ví dụ: "chốt mã 2 2 cái" -> "Chốt SP02 2 cái", "Mã 1 x1" -> "Chốt SP01 1 cái".
+ * Chuẩn hóa bình luận tiếng Việt tự nhiên sang định dạng chuẩn cho AI Worker.
+ * Ví dụ: "Chốt Mã 2 x1" -> "Chốt Mã 2 1 cái", "Chốt Mã 3x1" -> "Chốt Mã 3 1 cái", "Mã 1 sl: 2" -> "Mã 1 2 cái".
  */
 export function normalizeCommentForAi(rawContent: string): string {
   let text = rawContent.trim();
@@ -94,11 +94,18 @@ export function normalizeCommentForAi(rawContent: string): string {
   // 1. Chuẩn hóa ký tự nhân × (\u00d7) sang x
   text = text.replace(/×/g, "x");
 
-  // 2. Chuẩn hóa cú pháp nhanh: "x1" -> "1 cái", "x 2" -> "2 cái" để AI Worker hiểu đúng số lượng, tránh nhầm "x1" là mã sản phẩm
-  text = text.replace(/\bx\s*(\d+)\b/gi, "$1 cái");
+  // 2. Chuẩn hóa cú pháp số lượng kèm x hoặc *:
+  // - "x1", "x 2", "*1", "* 2"
+  // - "3x1", "3*1" (dính liền với mã) -> "3 1 cái"
+  // - "sl: 2", "sl 2", "số lượng: 2" -> "2 cái"
+  text = text.replace(/(?:\s|^|(?<=\d))[x*]\s*(\d+)\b/gi, " $1 cái");
+  text = text.replace(/\b(?:sl|số\s*lượng)[:=]?\s*(\d+)\b/gi, " $1 cái");
 
   // 3. Chuẩn hóa các cách viết tắt: "#1", "số 1", "mã số 1" về dạng đồng nhất "Mã 1"
   text = text.replace(/(?:mã\s*số|số|#)\s*0*(\d{1,3})\b/gi, "Mã $1");
+
+  // 4. Thu gọn khoảng trắng thừa
+  text = text.replace(/\s+/g, " ").trim();
 
   return text;
 }
@@ -224,6 +231,10 @@ export class LivestreamCommentService {
 
     // Broadcast tới AWS IVS Chat Room qua SendEventCommand (hiển thị tức thì trên WebSocket của Studio và Viewers)
     // Nếu client đã gửi trực tiếp qua WebSocket (skipIvsBroadcast: true), chỉ đẩy vào SQS mà không broadcast lại để tránh trùng tin nhắn
+    console.log(
+      `[TRACE-COMMENT-IN] 💬 Nhận bình luận mới: commentId=${savedComment.id}, userId=${savedComment.userId} (${savedComment.username}), content="${savedComment.content}"`
+    );
+
     if (!input.skipIvsBroadcast && livestream.chatRoomArn && this.ivsChatService) {
       try {
         const attributes: Record<string, string> = {
@@ -262,6 +273,9 @@ export class LivestreamCommentService {
     if (filterResult.shouldProcess) {
       // Chuẩn hóa cú pháp livestream (Mã 1 -> SP01, x1 -> 1 cái) giúp AI Worker bóc tách chính xác
       const aiContent = normalizeCommentForAi(savedComment.content);
+      console.log(
+        `[TRACE-SQS-PUSH] 🚀 Chuẩn bị đẩy vào AWS SQS: commentId=${savedComment.id}, rawContent="${savedComment.content}" -> aiContent="${aiContent}"`
+      );
       const event: CommentCreatedEvent = {
         schema_version: 1,
         event_id: crypto.randomUUID(),
@@ -286,9 +300,9 @@ export class LivestreamCommentService {
         `[CommentFilter] Skipped SQS (reason: ${filterResult.reason}): "${savedComment.content}" (role: ${savedComment.role})`
       );
 
-      // Nếu bị chặn do gửi trùng lặp quá nhanh (anti-flood duplicate trong vòng 5 giây), thông báo tức thời cho người dùng
+      // Nếu bị chặn do gửi trùng lặp quá nhanh (anti-flood duplicate trong vòng 2 giây), thông báo tức thời cho người dùng
       if (filterResult.reason === "duplicate_flood") {
-        (savedComment as any).warning = `@${savedComment.username || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 5 giây để hệ thống hoàn tất lượt chốt trước đó nhé!`;
+        (savedComment as any).warning = `@${savedComment.username || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 2 giây để hệ thống hoàn tất lượt chốt trước đó nhé!`;
         (savedComment as any).filterReason = "duplicate_flood";
 
         if (livestream.chatRoomArn && this.ivsChatService) {
@@ -301,8 +315,8 @@ export class LivestreamCommentService {
                 customerId: savedComment.userId,
                 customerName: savedComment.username || "Khách",
                 productCode: "",
-                message: `@${savedComment.username || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 5 giây để hệ thống hoàn tất lượt chốt trước đó nhé!`,
-                reviewReason: "Thao tác quá nhanh (Trùng lặp 5s)",
+                message: `@${savedComment.username || "Bạn"} ơi, bạn gửi bình luận trùng lặp quá nhanh! Vui lòng chờ 2 giây để hệ thống hoàn tất lượt chốt trước đó nhé!`,
+                reviewReason: "Thao tác quá nhanh (Trùng lặp 2s)",
                 reasonCodes: "duplicate_flood,order_cooldown",
                 isInvalidCode: "false",
               }

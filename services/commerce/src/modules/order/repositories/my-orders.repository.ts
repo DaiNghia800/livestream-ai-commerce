@@ -12,6 +12,7 @@
 
 import type { PoolClient } from "pg";
 import type { OrderStatus } from "../types/order.types.js";
+import { toDeterministicUuid } from "../../../shared/utils/uuid.util.js";
 
 export interface DonMua {
   id: string;
@@ -87,13 +88,13 @@ export async function listMyOrders(
                 AND sh.status NOT IN ('CANCELLED', 'REJECTED')
               ORDER BY sh.created_at DESC LIMIT 1) AS shipment
        FROM orders o
-       JOIN customer_identities ci ON ci.customer_id = o.customer_id
+       LEFT JOIN customer_identities ci ON ci.customer_id = o.customer_id
        LEFT JOIN livestreams l ON l.id = o.livestream_id
-      WHERE ci.user_id = $1
+      WHERE (ci.user_id = $1 OR o.customer_id = $4)
         AND ($2::text[] IS NULL OR o.status = ANY($2))
       ORDER BY o.created_at DESC
       LIMIT $3`,
-    [userId, opts.statuses ?? null, opts.limit]
+    [userId, opts.statuses ?? null, opts.limit, toDeterministicUuid(String(userId))]
   );
   return r.rows;
 }

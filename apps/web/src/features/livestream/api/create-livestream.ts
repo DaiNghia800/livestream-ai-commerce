@@ -37,6 +37,66 @@ export const DEFAULT_DEV_MERCHANT_ID =
   process.env.NEXT_PUBLIC_DEFAULT_MERCHANT_ID ||
   "a0000000-0000-0000-0000-000000000001";
 
+const UUID_V4_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isValidUuid(id: string): boolean {
+  return UUID_V4_REGEX.test(id);
+}
+
+/**
+ * Lấy merchant_id của người dùng hiện tại (Shop Owner đã đăng nhập).
+ * Nếu không có, dự phòng về DEFAULT_DEV_MERCHANT_ID cho dev/demo.
+ */
+export function getActiveMerchantId(): string {
+  if (typeof window === "undefined") return DEFAULT_DEV_MERCHANT_ID;
+  try {
+    const rawAdmin = localStorage.getItem("admin_auth_user");
+    if (rawAdmin) {
+      const parsed = JSON.parse(rawAdmin);
+      const mId = parsed.merchant_id || parsed.merchantId || parsed.user?.merchant_id;
+      if (mId && typeof mId === "string" && isValidUuid(mId)) {
+        return mId;
+      }
+    }
+    const rawUser = localStorage.getItem("auth_user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      const mId = parsed.merchant_id || parsed.merchantId || parsed.user?.merchant_id;
+      if (mId && typeof mId === "string" && isValidUuid(mId)) {
+        return mId;
+      }
+    }
+  } catch {
+    // Fallback to default dev merchant id
+  }
+  return DEFAULT_DEV_MERCHANT_ID;
+}
+
+/**
+ * Lấy role của người dùng hiện tại (admin, merchant, user...)
+ */
+export function getActiveUserRole(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const rawAdmin = localStorage.getItem("admin_auth_user");
+    if (rawAdmin) {
+      const parsed = JSON.parse(rawAdmin);
+      const role = parsed.role || parsed.user?.role;
+      if (role && typeof role === "string") return role.toLowerCase();
+    }
+    const rawUser = localStorage.getItem("auth_user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      const role = parsed.role || parsed.user?.role;
+      if (role && typeof role === "string") return role.toLowerCase();
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
 // Base URL for Commerce API
 export const COMMERCE_API_BASE_URL =
   process.env.NEXT_PUBLIC_COMMERCE_API_URL || "http://localhost:8000";
@@ -80,7 +140,7 @@ export function formatScheduledAt(
  */
 export async function createLivestream(
   payload: CreateLivestreamPayload,
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId: string = getActiveMerchantId()
 ): Promise<CreatedLivestreamResult> {
   const url = `${COMMERCE_API_BASE_URL}/api/livestreams`;
 

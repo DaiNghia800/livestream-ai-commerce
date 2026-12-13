@@ -1,7 +1,8 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
@@ -27,12 +28,16 @@ import { ReportConversionFunnel } from "./report-conversion-funnel";
 import { ReportTopProducts } from "./report-top-products";
 import { ReportAiInsights } from "./report-ai-insights";
 import { ReportCommentLog } from "./report-comment-log";
+import { ReportPlatformSettlement } from "./report-platform-settlement";
 
 interface LivestreamReportProps {
   livestreamId: string;
 }
 
 export function LivestreamReport({ livestreamId }: LivestreamReportProps) {
+  const pathname = usePathname();
+  const isAdmin = pathname.startsWith("/admin");
+
   const [session, setSession] = useState<Livestream | null>(() => {
     const found = mockLivestreams.find((s) => s.id === livestreamId);
     if (found) return found;
@@ -233,13 +238,13 @@ export function LivestreamReport({ livestreamId }: LivestreamReportProps) {
         </div>
         <div className="pt-2 flex items-center justify-center gap-3">
           <Link
-            href={`/shop/livestream/${session.id}`}
+            href={isAdmin ? `/admin/livestream/${session.id}` : `/shop/livestream/${session.id}`}
             className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition shadow-xs"
           >
             <span>Xem thông tin phiên</span>
           </Link>
           <Link
-            href="/admin/livestream"
+            href={isAdmin ? "/admin/livestream" : "/shop/livestream"}
             className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-outline-variant text-on-surface text-xs font-semibold rounded-lg hover:bg-surface-container transition"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -270,14 +275,14 @@ export function LivestreamReport({ livestreamId }: LivestreamReportProps) {
         </div>
         <div className="pt-2 flex items-center justify-center gap-3">
           <Link
-            href={`/shop/livestream/${session.id}/edit`}
+            href={isAdmin ? `/admin/livestream/${session.id}` : `/shop/livestream/${session.id}/edit`}
             className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition shadow-xs"
           >
             <FileEdit className="h-3.5 w-3.5" />
-            <span>Tiếp tục chỉnh sửa phiên</span>
+            <span>{isAdmin ? "Xem chi tiết phiên" : "Tiếp tục chỉnh sửa phiên"}</span>
           </Link>
           <Link
-            href="/admin/livestream"
+            href={isAdmin ? "/admin/livestream" : "/shop/livestream"}
             className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-outline-variant text-on-surface text-xs font-semibold rounded-lg hover:bg-surface-container transition"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -305,7 +310,7 @@ export function LivestreamReport({ livestreamId }: LivestreamReportProps) {
         </div>
         <div className="pt-2">
           <Link
-            href={`/shop/livestream/${session.id}`}
+            href={isAdmin ? `/admin/livestream/${session.id}` : `/shop/livestream/${session.id}`}
             className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition shadow-xs"
           >
             <span>Về chi tiết phiên</span>
@@ -324,7 +329,18 @@ export function LivestreamReport({ livestreamId }: LivestreamReportProps) {
         status={session.status}
         recordingUrl={reportData.recordingUrl}
         recordingDuration={reportData.recordingDuration}
+        shopName={session.shopName || undefined}
+        isAdmin={isAdmin}
       />
+
+      {/* 1.1 Platform Admin Settlement & Commission Breakdown */}
+      {isAdmin && (
+        <ReportPlatformSettlement
+          shopName={session.shopName || undefined}
+          merchantId={session.merchantId}
+          orderSummary={reportData.orderStatusSummary}
+        />
+      )}
 
       {/* 2. AI Strategic Insights (Khuyến nghị thông minh từ AI) */}
       <ReportAiInsights insights={reportData.aiInsights} />
