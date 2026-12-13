@@ -227,7 +227,7 @@ export class PaymentService {
       // này. Hết hàng thì đơn bị huỷ (OUT_OF_STOCK_AT_PAYMENT), khoản thu
       // vẫn PAID để shop hoàn tiền.
       if (updated.status === "PAID") {
-        await this.lifecycle.giuHangSauThanhToan(client, payment.orderId);
+        await this.lifecycle.holdStockAfterPayment(client, payment.orderId);
       }
 
       await appendOutboxEvent(client, {
@@ -389,7 +389,7 @@ export class PaymentService {
       // này. Hết hàng thì đơn bị huỷ (OUT_OF_STOCK_AT_PAYMENT), khoản thu
       // vẫn PAID để shop hoàn tiền.
       if (updated.status === "PAID") {
-        await this.lifecycle.giuHangSauThanhToan(client, payment.orderId);
+        await this.lifecycle.holdStockAfterPayment(client, payment.orderId);
       }
 
       await appendOutboxEvent(client, {

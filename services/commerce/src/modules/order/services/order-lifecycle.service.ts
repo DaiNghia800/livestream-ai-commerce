@@ -55,6 +55,7 @@ import {
   appendOutboxEvent,
   applyBestPrice,
   loadOrder,
+  previewGoodsAtBestPrice,
   upsertReservation,
 } from "../repositories/order.repository.js";
 import { bumpRisk } from "../repositories/customer-risk.repository.js";
@@ -93,9 +94,20 @@ import type { Order, OrderStatus } from "../types/order.types.js";
  * COMPLETED/CANCELLED/RETURNED thì địa chỉ là dữ liệu lịch sử —
  * sửa vào chỉ làm sai chứng từ của một việc đã xong.
  */
-const SUA_DUOC_DIA_CHI = new Set<OrderStatus>(["AWAITING_PAYMENT", "CONFIRMED", "PROCESSING"]);
+const ADDRESS_EDITABLE_STATUSES = new Set<OrderStatus>(["AWAITING_PAYMENT", "CONFIRMED", "PROCESSING"]);
 
 export type ShippingInfo = ConfirmOrderInput;
+
+/**
+ * Phí ship đã báo giá xong TRƯỚC transaction xác nhận, kèm đúng đầu vào
+ * đã dùng để báo giá. Trong transaction chỉ đối chiếu đầu vào, không
+ * gọi hãng lần nữa.
+ */
+interface PreQuotedShipping {
+  quote: ShippingOption;
+  weightGram: number;
+  codAmount: string;
+}
 
 export class OrderLifecycleService {
   constructor(
@@ -127,7 +139,7 @@ export class OrderLifecycleService {
     } finally {
       client.release();
     }
-    return this.baoGiaTheoDiaChi(input, this.demMon(order), this.tienHang(order), {
+    return this.quoteForAddress(input, this.countItems(order), this.goodsAmountOf(order), {
       recipientName: order.recipientName ?? "Khách",
       recipientPhone: order.recipientPhone ?? "",
     });
@@ -141,50 +153,50 @@ export class OrderLifecycleService {
   async quoteShippingOptionsForCart(
     input: CartShippingOptionsInput
   ): Promise<{ weightGram: number; items: ShippingOption[] }> {
-    return this.baoGiaTheoDiaChi(input, input.itemCount, input.goodsAmount, {
+    return this.quoteForAddress(input, input.itemCount, input.goodsAmount, {
       recipientName: "Khách",
       recipientPhone: "",
     });
   }
 
-  private async baoGiaTheoDiaChi(
+  private async quoteForAddress(
     input: ShippingOptionsInput,
-    soMon: number,
-    tienHang: string,
-    nguoiNhan: Pick<ShippingAddress, "recipientName" | "recipientPhone">
+    itemCount: number,
+    goodsAmount: string,
+    recipient: Pick<ShippingAddress, "recipientName" | "recipientPhone">
   ): Promise<{ weightGram: number; items: ShippingOption[] }> {
     const ward = findCurrentWard(input.provinceName, input.wardCode);
     if (!ward) throw new Error("Invalid selected ward");
     const to: ShippingAddress = {
-      ...nguoiNhan,
+      ...recipient,
       provinceName: input.provinceName,
       districtName: null,
       wardName: ward.name,
       streetLine: input.streetLine,
       isNewFormat: true,
     };
-    const weightGram = this.uocKhoiLuong(soMon);
+    const weightGram = this.estimateWeightGram(itemCount);
     const items = await this.shippingQuotes.quoteOptions({
       to,
       weightGram,
       // Tiền hàng chưa gồm ship: lúc này phí còn chưa chọn.
-      codAmount: input.paymentMethod === "ONLINE" ? "0" : tienHang,
+      codAmount: input.paymentMethod === "ONLINE" ? "0" : goodsAmount,
       insuranceValue: "0",
     });
     return { weightGram, items };
   }
 
-  private demMon(order: Order): number {
+  private countItems(order: Order): number {
     return order.items.reduce((tong, item) => tong + item.quantity, 0);
   }
 
   /** Mỗi món một mức cấu hình, chặn trần 50 kg là giới hạn chung của các hãng. */
-  private uocKhoiLuong(soMon: number): number {
-    return Math.min(50_000, Math.max(1, soMon) * config.shippingQuoteWeightGram);
+  private estimateWeightGram(itemCount: number): number {
+    return Math.min(50_000, Math.max(1, itemCount) * config.shippingQuoteWeightGram);
   }
 
   /** Tiền hàng = tổng trừ phí ship đã ghi (0 khi chưa chọn). */
-  private tienHang(order: Order): string {
+  private goodsAmountOf(order: Order): string {
     return String(Math.max(0, Number(order.totalAmount) - Number(order.shippingFee ?? "0")));
   }
 
@@ -208,11 +220,11 @@ export class OrderLifecycleService {
       // Đơn đã xác nhận/huỷ/hết hạn thì chỉ trả về để hiển thị, không
       // hồi sinh. Khách mở lại link cũ phải thấy đúng trạng thái thật.
       if (order.status === "DRAFT" || order.status === "PENDING_CONFIRMATION") {
-        const conMo = await markConfirmLinkOpened(client, order.id);
+        const stillOpen = await markConfirmLinkOpened(client, order.id);
 
         // Chỉ ghi lịch sử khi thật sự đổi trạng thái, không ghi mỗi lần
         // khách F5 trang.
-        if (conMo && order.status === "DRAFT") {
+        if (stillOpen && order.status === "DRAFT") {
           await recordStatusHistory(client, {
             orderId: order.id,
             fromStatus: "DRAFT",
@@ -243,6 +255,12 @@ export class OrderLifecycleService {
     shipping: ShippingInfo,
     viewerUserId: number | null = null
   ): Promise<Order> {
+    // Gọi hãng vận chuyển TRƯỚC khi mở transaction. Hãng chậm tới 6 giây
+    // thì cũng chỉ khách này chờ, không ai bị giữ kết nối hay khoá dòng.
+    const preQuote = shipping.shippingOption
+      ? await this.quoteBeforeConfirm(token, shipping, shipping.shippingOption, viewerUserId)
+      : null;
+
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -261,26 +279,7 @@ export class OrderLifecycleService {
         return current;
       }
 
-      let shippingAddress: string;
-      let address: ReturnType<typeof tachDiaChi>;
-      if ("wardCode" in shipping) {
-        const selectedWard = findCurrentWard(shipping.provinceName, shipping.wardCode);
-        if (!selectedWard) throw new Error("Invalid selected ward");
-        shippingAddress = [shipping.streetLine, selectedWard.name, shipping.provinceName].join(", ");
-        address = {
-          daChuanHoa: true,
-          provinceName: shipping.provinceName,
-          districtName: null,
-          wardName: selectedWard.name,
-          streetLine: shipping.streetLine,
-          isNewFormat: true,
-          lyDo: [],
-          goiYTinh: null,
-        };
-      } else {
-        shippingAddress = shipping.shippingAddress;
-        address = tachDiaChi(shippingAddress);
-      }
+      const { shippingAddress, address } = this.resolveShippingAddress(shipping);
       await saveShippingInfo(client, {
         orderId: order.id,
         recipientName: shipping.recipientName,
@@ -310,46 +309,33 @@ export class OrderLifecycleService {
       // lần chốt lại có thể không còn hàng.
       await applyBestPrice(client, order.id);
 
-      // Dịch vụ vận chuyển khách chọn: báo giá LẠI ở server rồi mới ghi.
-      // Con số client gửi chỉ để đối chiếu — lệch là từ chối, khách
-      // thấy bảng giá mới và chọn lại. Ghi TRƯỚC khoản thu để số tiền
-      // khoản thu (đọc lại bên dưới) đã gồm phí ship.
+      // Dịch vụ vận chuyển khách chọn: phí đã được server báo giá LẠI ở
+      // bước trước transaction. Ở đây chỉ đối chiếu xem đơn có đổi giữa
+      // hai bước không (số món, hay tiền thu hộ sau khi áp giá tốt nhất):
+      // đổi thì phí cũ không còn đúng, trả 409 để khách báo giá lại. Ghi
+      // TRƯỚC khoản thu để số tiền khoản thu (đọc lại bên dưới) đã gồm
+      // phí ship.
       if (shipping.shippingOption) {
-        if (!address.daChuanHoa) {
+        if (!preQuote) {
+          // Bước trước thấy đơn đã xác nhận, giờ lại là nháp: không có
+          // đường nào như vậy, nhưng không được ghi đơn thiếu phí ship.
+          throw new InvalidOrderStateError(order.id, order.status, "xác nhận");
+        }
+        const beforeShipping = await loadOrder(client, order.id);
+        const codNow =
+          shipping.paymentMethod === "ONLINE" ? "0" : this.goodsAmountOf(beforeShipping);
+        if (
+          this.estimateWeightGram(this.countItems(beforeShipping)) !== preQuote.weightGram ||
+          Number(codNow) !== Number(preQuote.codAmount)
+        ) {
           throw new ShippingQuoteChangedError(
-            shipping.shippingOption.carrier,
-            shipping.shippingOption.serviceCode,
+            preQuote.quote.carrier,
+            preQuote.quote.serviceCode,
             shipping.shippingOption.fee,
-            "không báo giá được vì địa chỉ chưa chuẩn hoá"
+            "đơn vừa thay đổi, cần báo giá lại"
           );
         }
-        const truocShip = await loadOrder(client, order.id);
-        const quote = await this.shippingQuotes.quoteOne(
-          shipping.shippingOption.carrier,
-          shipping.shippingOption.serviceCode,
-          {
-            to: {
-              recipientName: shipping.recipientName,
-              recipientPhone: shipping.recipientPhone,
-              provinceName: address.provinceName ?? "",
-              districtName: address.districtName,
-              wardName: address.wardName ?? "",
-              streetLine: address.streetLine ?? shippingAddress,
-              isNewFormat: address.isNewFormat,
-            },
-            weightGram: this.uocKhoiLuong(this.demMon(truocShip)),
-            codAmount: shipping.paymentMethod === "ONLINE" ? "0" : this.tienHang(truocShip),
-            insuranceValue: "0",
-          }
-        );
-        if (Number(quote.fee) !== Number(shipping.shippingOption.fee)) {
-          throw new ShippingQuoteChangedError(
-            quote.carrier,
-            quote.serviceCode,
-            shipping.shippingOption.fee,
-            quote.fee
-          );
-        }
+        const quote = preQuote.quote;
         await setShippingChoice(client, {
           orderId: order.id,
           carrier: quote.carrier,
@@ -360,8 +346,8 @@ export class OrderLifecycleService {
 
       // Chọn trả online: chưa giữ tồn, đơn chờ tiền về (AWAITING_PAYMENT).
       // COD (hay không chọn): giữ tồn ngay như trước.
-      const choThanhToan = shipping.paymentMethod === "ONLINE";
-      const changed = choThanhToan
+      const awaitingOnlinePayment = shipping.paymentMethod === "ONLINE";
+      const changed = awaitingOnlinePayment
         ? await markAwaitingPayment(client, order.id)
         : await markConfirmed(client, order.id);
       if (!changed) {
@@ -381,9 +367,9 @@ export class OrderLifecycleService {
       // Giữ ĐỦ hoặc không giữ gì: khách vừa đọc tổng tiền rồi mới bấm,
       // âm thầm bớt số lượng sau lưng họ là đổi hợp đồng.
       //
-      // Trả online thì KHÔNG giữ ở đây: tiền về mới giữ (giuHangSauThanhToan).
-      if (!choThanhToan) {
-        await this.giuTonChoDon(client, order.id);
+      // Trả online thì KHÔNG giữ ở đây: tiền về mới giữ (holdStockAfterPayment).
+      if (!awaitingOnlinePayment) {
+        await this.holdStockForOrder(client, order.id);
       }
 
       // Ghi phương thức khách vừa chọn — CHỈ khi họ có chọn.
@@ -404,11 +390,11 @@ export class OrderLifecycleService {
       }
 
       if (shipping.paymentMethod) {
-        const sauGia = await loadOrder(client, order.id);
+        const afterBestPrice = await loadOrder(client, order.id);
         await insertPayment(client, {
           orderId: order.id,
           method: shipping.paymentMethod,
-          amount: sauGia.totalAmount,
+          amount: afterBestPrice.totalAmount,
           txnRef: `${order.orderCode}-pay`.slice(0, 64),
           // COD không qua cổng nào; ONLINE để trống tới khi khách
           // chọn cổng cụ thể ở bước sau.
@@ -419,20 +405,20 @@ export class OrderLifecycleService {
       await recordStatusHistory(client, {
         orderId: order.id,
         fromStatus: order.status,
-        toStatus: choThanhToan ? "AWAITING_PAYMENT" : "CONFIRMED",
-        note: choThanhToan
+        toStatus: awaitingOnlinePayment ? "AWAITING_PAYMENT" : "CONFIRMED",
+        note: awaitingOnlinePayment
           ? "Khách xác nhận qua link, chờ thanh toán online"
           : "Khách xác nhận qua link",
       });
 
       await appendOutboxEvent(client, {
         aggregateId: order.id,
-        eventType: choThanhToan ? "order.awaiting_payment" : "order.confirmed",
+        eventType: awaitingOnlinePayment ? "order.awaiting_payment" : "order.confirmed",
         payload: { orderId: order.id, orderCode: order.orderCode },
       });
 
       // Tồn khả dụng vừa giảm — màn hình shop phải thấy ngay.
-      if (!choThanhToan) {
+      if (!awaitingOnlinePayment) {
         await appendInventoryChangedEvents(client, {
           orderId: order.id,
           reason: "ORDER_CONFIRMED",
@@ -451,6 +437,103 @@ export class OrderLifecycleService {
   }
 
   /**
+   * Địa chỉ giao từ yêu cầu xác nhận. Không đọc database.
+   *
+   * Địa chỉ chọn từ danh mục phường thì đã chuẩn hoá sẵn; địa chỉ gõ tay
+   * (luồng cũ) đi qua bộ tách thận trọng.
+   */
+  private resolveShippingAddress(shipping: ShippingInfo): {
+    shippingAddress: string;
+    address: ReturnType<typeof tachDiaChi>;
+  } {
+    if ("wardCode" in shipping) {
+      const selectedWard = findCurrentWard(shipping.provinceName, shipping.wardCode);
+      if (!selectedWard) throw new Error("Invalid selected ward");
+      return {
+        shippingAddress: [shipping.streetLine, selectedWard.name, shipping.provinceName].join(", "),
+        address: {
+          daChuanHoa: true,
+          provinceName: shipping.provinceName,
+          districtName: null,
+          wardName: selectedWard.name,
+          streetLine: shipping.streetLine,
+          isNewFormat: true,
+          lyDo: [],
+          goiYTinh: null,
+        },
+      };
+    }
+    return {
+      shippingAddress: shipping.shippingAddress,
+      address: tachDiaChi(shipping.shippingAddress),
+    };
+  }
+
+  /**
+   * Báo giá lại dịch vụ khách chọn, NGOÀI transaction xác nhận.
+   *
+   * Mượn kết nối đúng một nhịp để đọc đơn (cùng kiểm tra token, chủ đơn
+   * như lúc xác nhận) rồi trả ngay, sau đó mới gọi hãng. Khối lượng và
+   * tiền thu hộ tính theo giá tốt nhất ĐỌC TRƯỚC — cùng công thức với
+   * applyBestPrice chạy trong transaction — nên đơn không đổi gì thì
+   * transaction đối chiếu khớp.
+   *
+   * Trả null khi đơn đã xác nhận rồi: transaction sẽ trả nguyên trạng,
+   * không cần làm phiền hãng nào.
+   */
+  private async quoteBeforeConfirm(
+    token: string,
+    shipping: ShippingInfo,
+    option: NonNullable<ShippingInfo["shippingOption"]>,
+    viewerUserId: number | null
+  ): Promise<PreQuotedShipping | null> {
+    const client = await this.pool.connect();
+    let goods: { itemCount: number; goodsAmount: string };
+    try {
+      const order = await findOrderByConfirmToken(client, token);
+      if (!order) throw new OrderNotFoundError(`token ${token.slice(0, 8)}…`);
+      await this.requireViewer(client, token, viewerUserId);
+      if (order.status === "CONFIRMED" || order.status === "AWAITING_PAYMENT") {
+        return null;
+      }
+      goods = await previewGoodsAtBestPrice(client, order.id);
+    } finally {
+      client.release();
+    }
+
+    const { shippingAddress, address } = this.resolveShippingAddress(shipping);
+    if (!address.daChuanHoa) {
+      throw new ShippingQuoteChangedError(
+        option.carrier,
+        option.serviceCode,
+        option.fee,
+        "không báo giá được vì địa chỉ chưa chuẩn hoá"
+      );
+    }
+    const weightGram = this.estimateWeightGram(goods.itemCount);
+    const codAmount =
+      shipping.paymentMethod === "ONLINE" ? "0" : String(Number(goods.goodsAmount));
+    const quote = await this.shippingQuotes.quoteOne(option.carrier, option.serviceCode, {
+      to: {
+        recipientName: shipping.recipientName,
+        recipientPhone: shipping.recipientPhone,
+        provinceName: address.provinceName ?? "",
+        districtName: address.districtName,
+        wardName: address.wardName ?? "",
+        streetLine: address.streetLine ?? shippingAddress,
+        isNewFormat: address.isNewFormat,
+      },
+      weightGram,
+      codAmount,
+      insuranceValue: "0",
+    });
+    if (Number(quote.fee) !== Number(option.fee)) {
+      throw new ShippingQuoteChangedError(quote.carrier, quote.serviceCode, option.fee, quote.fee);
+    }
+    return { quote, weightGram, codAmount };
+  }
+
+  /**
    * GIỮ TỒN cho mọi dòng của đơn — nơi duy nhất tồn được giữ.
    *
    * Đơn nháp không giữ gì, nên N khách cùng chốt món cuối đều tới được
@@ -461,7 +544,7 @@ export class OrderLifecycleService {
    * Giữ ĐỦ hoặc không giữ gì: khách vừa đọc tổng tiền rồi mới bấm, âm
    * thầm bớt số lượng sau lưng họ là đổi hợp đồng.
    */
-  private async giuTonChoDon(client: PoolClient, orderId: string): Promise<void> {
+  private async holdStockForOrder(client: PoolClient, orderId: string): Promise<void> {
     for (const item of await findOrderItemsForHold(client, orderId)) {
       await holdStock(client, item.skuId, item.quantity);
       await upsertReservation(client, {
@@ -484,7 +567,7 @@ export class OrderLifecycleService {
    * Đơn không còn chờ thanh toán (COD, đã huỷ, đã giữ rồi) thì không
    * làm gì: khoản thu COD về lúc giao cũng đi qua đây.
    */
-  async giuHangSauThanhToan(
+  async holdStockAfterPayment(
     client: PoolClient,
     orderId: string
   ): Promise<"CONFIRMED" | "OUT_OF_STOCK" | "SKIPPED"> {
@@ -493,7 +576,7 @@ export class OrderLifecycleService {
 
     await client.query("SAVEPOINT giu_hang");
     try {
-      await this.giuTonChoDon(client, orderId);
+      await this.holdStockForOrder(client, orderId);
     } catch (err) {
       if (!(err instanceof OutOfStockError)) throw err;
       // Trả lại những dòng đã giữ dở, rồi huỷ đơn — KHÔNG huỷ khoản thu.
@@ -586,7 +669,7 @@ export class OrderLifecycleService {
 
       const order = await this.requireOrder(client, orderId);
 
-      if (!SUA_DUOC_DIA_CHI.has(order.status)) {
+      if (!ADDRESS_EDITABLE_STATUSES.has(order.status)) {
         throw new InvalidOrderStateError(
           orderId,
           order.status,
@@ -607,7 +690,7 @@ export class OrderLifecycleService {
       const provinceName = traTinh(input.provinceName).tinh as string;
       const districtName = input.districtName ?? null;
 
-      const diaChi = {
+      const addressFields = {
         recipientName: input.recipientName,
         recipientPhone: input.recipientPhone,
         provinceName,
@@ -621,10 +704,10 @@ export class OrderLifecycleService {
 
       const addressId = await findAddressIdOfOrder(client, orderId);
       if (addressId) {
-        await updateAddress(client, addressId, diaChi);
+        await updateAddress(client, addressId, addressFields);
       } else {
-        const moi = await insertAddress(client, diaChi);
-        await attachAddressToOrder(client, orderId, moi);
+        const newAddressId = await insertAddress(client, addressFields);
+        await attachAddressToOrder(client, orderId, newAddressId);
       }
 
       // Giữ cột chuỗi cũ khớp với bản đã tách. Để lệch thì màn đơn
@@ -850,10 +933,10 @@ export class OrderLifecycleService {
       // Trả tồn SAU khi đã giành được quyền đổi trạng thái. Đơn nháp
       // không có lượt giữ nào nên vòng này rỗng; đơn đã xác nhận thì
       // trả hết. releaseStock có guard riêng nên gọi trùng cũng vô hại.
-      let daTra = 0;
+      let releasedCount = 0;
       for (const reservationId of await findHoldingReservationIds(client, orderId)) {
         if (await releaseStock(client, reservationId, opts.releaseReason)) {
-          daTra += 1;
+          releasedCount += 1;
         }
       }
 
@@ -887,7 +970,7 @@ export class OrderLifecycleService {
 
       // Hàng vừa trả về kho thì tồn khả dụng tăng lại — chỉ phát khi
       // thật sự có gì trả; huỷ đơn nháp không làm con số nào đổi.
-      if (daTra > 0) {
+      if (releasedCount > 0) {
         await appendInventoryChangedEvents(client, {
           orderId,
           reason: opts.releaseReason,
