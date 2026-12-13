@@ -4,12 +4,12 @@
 Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
 
 ## Trạng thái hiện tại
-- Mốc đang làm: **M1 (ARCHITECTURE)**.
+- Mốc đang làm: **M1 (ARCHITECTURE)**, nhánh `feat/ai-worker-m1-architecture`.
 - M0 xong về code (nhánh `feat/ai-worker-gemini-urllib`, commit `73ab382`…`ca61891`). Ngoại lệ fallback `gemini_rest` đã được leader duyệt ngày 2026-12-12. PR vào `dev` chưa tạo/merge (máy chưa có `gh`).
 - Test (2026-12-12, nhánh `chore/ai-worker-progress-docs`): `790 passed, 34 skipped` (34 skip là TD-14).
 
 ## Task tiếp theo
-- **M1.1**: điền phần "Thành phần" và "Luồng xử lý" trong [ARCHITECTURE.md](ARCHITECTURE.md).
+- **M1.2**: sơ đồ transport Lambda/SQS và `sqs_worker` trong [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Checklist
 
@@ -22,7 +22,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M0.6 Leader duyệt ngoại lệ fallback. Commit `5815c3e` (nhánh `chore/claude-md-split`).
 
 ### M1. ARCHITECTURE
-- [ ] M1.1 Thành phần + luồng xử lý (validate → guard → regex → AI → apply_decision). Xong khi: mỗi module `.py` ở gốc `services/ai-worker/` được nhắc ít nhất 1 lần trong ARCHITECTURE.md (kiểm bằng script/grep).
+- [x] M1.1 Thành phần + luồng xử lý (validate → guard → regex → AI → apply_decision). Xong khi: mỗi module `.py` ở gốc `services/ai-worker/` được nhắc ít nhất 1 lần trong ARCHITECTURE.md (kiểm bằng script/grep). Test: `tests/test_architecture_doc.py`.
 - [ ] M1.2 Sơ đồ transport Lambda/SQS và `sqs_worker` local, chỗ publish kết quả, `batchItemFailures`. Xong khi: có sơ đồ và đối chiếu được với `lambda_handler.py`.
 - [ ] M1.3 Bảng phân loại lỗi (`ai_errors.py`) → hành vi (raise / fallback / decision). Xong khi: mọi `error_type` trong `ai_errors.py` có trong bảng.
 - [ ] M1.4 Ghi các quyết định đã duyệt (ADR ngắn): fallback `gemini_rest`, bỏ cache. Xong khi: mỗi ADR dẫn tới commit/PR.
@@ -65,3 +65,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 |---|---|---|
 | 2026-12-11 | M0.1–M0.5 (nhánh `feat/ai-worker-gemini-urllib`) | xem CI của PR |
 | 2026-12-12 | M0.6 leader duyệt ngoại lệ fallback; tạo PROGRESS/TEST_PLAN/DEFECTS/ARCHITECTURE | 790 passed, 34 skipped |
+| 2026-12-14 | M1.1 thành phần + luồng xử lý; ghi D-07, D-08 | 792 passed, 34 skipped |
