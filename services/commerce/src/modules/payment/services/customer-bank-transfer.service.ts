@@ -106,7 +106,7 @@ export class CustomerBankTransferService {
    * Không trả số tài khoản hay mã QR ở đây — hỏi tình trạng không
    * phải lý do để lộ thêm dữ liệu.
    */
-  async tinhTrangThu(token: string): Promise<{
+  async collectionStatus(token: string): Promise<{
     method: string | null;
     status: string | null;
     amount: string | null;
@@ -137,7 +137,7 @@ export class CustomerBankTransferService {
    * shop không biết mình còn thiếu gì để bật, mà khách cũng không
    * hiểu vì sao chỉ có mỗi một lựa chọn.
    */
-  async congThanhToan(token: string) {
+  async listGateways(token: string) {
     const client = await this.pool.connect();
     try {
       const order = await findOrderByConfirmToken(client, token);
@@ -157,7 +157,7 @@ export class CustomerBankTransferService {
    * công khai, khách không đăng nhập, và lộ orderId là ai đoán ra mã
    * cũng trả tiền hộ hoặc dò được đơn của người khác.
    */
-  async batDauThanhToan(
+  async startCheckout(
     token: string,
     gateway: string | undefined,
     clientIp: string
@@ -180,12 +180,12 @@ export class CustomerBankTransferService {
       client.release();
     }
 
-    const kq = await this.paymentService.startCheckout({
+    const result = await this.paymentService.startCheckout({
       orderId,
       gateway,
       clientIp,
     });
-    return { payUrl: kq.payUrl, provider: kq.provider };
+    return { payUrl: result.payUrl, provider: result.provider };
   }
 
   private qrUrl(bank: typeof config.customerBankTransfer, payment: Payment): string {

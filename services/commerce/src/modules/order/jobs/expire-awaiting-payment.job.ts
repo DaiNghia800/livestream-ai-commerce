@@ -11,7 +11,7 @@ import type { Pool } from "pg";
 import { findAwaitingPaymentOlderThan } from "../repositories/order-lifecycle.repository.js";
 import type { OrderLifecycleService } from "../services/order-lifecycle.service.js";
 
-export const LY_DO_QUA_HAN_THANH_TOAN = "PAYMENT_TIMEOUT";
+export const PAYMENT_TIMEOUT_REASON = "PAYMENT_TIMEOUT";
 
 export interface ExpireAwaitingPaymentOptions {
   /** Quá chừng này phút chưa trả thì huỷ; 0 = không bao giờ. */
@@ -56,7 +56,7 @@ export class ExpireAwaitingPaymentJob {
 
     for (const orderId of ids) {
       try {
-        await this.lifecycle.cancelOrder(orderId, LY_DO_QUA_HAN_THANH_TOAN);
+        await this.lifecycle.cancelOrder(orderId, PAYMENT_TIMEOUT_REASON);
         result.cancelled += 1;
       } catch (err) {
         // Đơn vừa được trả tiền hoặc huỷ tay ngay trước đó: bỏ qua, lượt sau quét lại.

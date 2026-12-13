@@ -199,7 +199,7 @@ describe("Chống trùng theo mã bình luận (tầng 2)", () => {
 });
 
 describe("Duyệt — ghi vào đơn nháp, trả lượt giữ về kho", () => {
-  const diaChi = {
+  const address = {
     recipientName: "Phạm Thu Hằng",
     recipientPhone: "0912345678",
     shippingAddress: "22 Lê Lợi, phường Vĩnh Ninh, Huế",
@@ -228,15 +228,15 @@ describe("Duyệt — ghi vào đơn nháp, trả lượt giữ về kho", () =>
 
     // Đơn nháp không giữ gì: lượt giữ của đề nghị đóng lại, tồn về kho.
     expect(await readStock(pool, sku)).toEqual({ onHand: 10, held: 0, sellable: 10 });
-    const cuaDeNghi = await readReservations(requestId);
-    expect(cuaDeNghi).toHaveLength(1);
-    expect(cuaDeNghi[0].status).toBe("RELEASED");
-    expect(cuaDeNghi[0].order_id).toBeNull();
-    const cuaDon = await pool.query(
+    const forRequest = await readReservations(requestId);
+    expect(forRequest).toHaveLength(1);
+    expect(forRequest[0].status).toBe("RELEASED");
+    expect(forRequest[0].order_id).toBeNull();
+    const forOrder = await pool.query(
       `SELECT 1 FROM reservations WHERE order_id = $1`,
       [approved.body.order.id]
     );
-    expect(cuaDon.rows).toHaveLength(0);
+    expect(forOrder.rows).toHaveLength(0);
   });
 
   it("khách xác nhận đơn vừa duyệt thì giữ đúng số đã ghi", async () => {
@@ -253,7 +253,7 @@ describe("Duyệt — ghi vào đơn nháp, trả lượt giữ về kho", () =>
 
     const confirmed = await request(app)
       .post(`/api/orders/confirm/${approved.body.order.confirmToken}`)
-      .send(diaChi);
+      .send(address);
 
     expect(confirmed.status).toBe(200);
     expect((await readStock(pool, sku)).held).toBe(2);
@@ -608,13 +608,13 @@ describe("Hàng đợi cho nhân viên", () => {
     expect(bad.status).toBe(400);
 
     // Dán từ clipboard hay dính xuống dòng: vẫn phải hiểu đúng id.
-    const dinhXuongDong = await request(app).get(`/api/purchase-requests?livestreamId=${livestreamId}%0A`);
-    expect(dinhXuongDong.status).toBe(200);
-    expect(dinhXuongDong.body.items).toHaveLength(2);
+    const newlineInjection = await request(app).get(`/api/purchase-requests?livestreamId=${livestreamId}%0A`);
+    expect(newlineInjection.status).toBe(200);
+    expect(newlineInjection.body.items).toHaveLength(2);
 
     // Không phải UUID thì 400, không để Postgres ném 500.
-    const khongPhaiUuid = await request(app).get("/api/purchase-requests?livestreamId=abc");
-    expect(khongPhaiUuid.status).toBe(400);
+    const notUuid = await request(app).get("/api/purchase-requests?livestreamId=abc");
+    expect(notUuid.status).toBe(400);
   });
 
   it("xem chi tiết một đề nghị kèm câu bình luận gốc", async () => {

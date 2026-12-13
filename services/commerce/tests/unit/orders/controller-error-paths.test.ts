@@ -358,7 +358,7 @@ describe("PurchaseRequestController", () => {
   it("duyệt: nội dung thừa trường bị chặn 400", async () => {
     const res = fakeRes();
     await controller(new Error("khong toi day")).approve(
-      fakeReq({ params: { requestId: "r" }, body: { khongHopLe: true } }),
+      fakeReq({ params: { requestId: "r" }, body: { invalid: true } }),
       res
     );
     expect(res.statusCode).toBe(400);

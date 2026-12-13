@@ -35,13 +35,13 @@ export class MomoGateway implements PaymentGateway {
 
   constructor(private readonly config: MomoConfig) {
     assertSandbox(config.createUrl, "momo");
-    const thieu = [
+    const missing = [
       ...(config.partnerCode ? [] : ["MOMO_PARTNER_CODE"]),
       ...(config.accessKey ? [] : ["MOMO_ACCESS_KEY"]),
       ...(config.secretKey ? [] : ["MOMO_SECRET_KEY"]),
     ];
-    if (thieu.length > 0) {
-      throw new GatewayNotConfiguredError("momo", thieu);
+    if (missing.length > 0) {
+      throw new GatewayNotConfiguredError("momo", missing);
     }
     this.timeoutMs = config.timeoutMs ?? 8_000;
   }

@@ -72,7 +72,7 @@ export interface GoshipConfig {
  *              thái ở đây là nói sai tình hình
  *   916      — giao một phần, cần người xem chứ không tự quyết được
  */
-const ANH_XA: Record<string, ShipmentStatus> = {
+const STATUS_MAP: Record<string, ShipmentStatus> = {
   "900": "CREATED",
   "901": "CREATED",
   "902": "CREATED",
@@ -103,8 +103,8 @@ const ANH_XA: Record<string, ShipmentStatus> = {
  *
  * Mã Goship luôn có chữ (GS…), nên điều kiện này không loại nhầm.
  */
-function nhatMaVanDon(...ungVien: unknown[]): string | null {
-  for (const v of ungVien) {
+function pickTrackingCode(...candidates: unknown[]): string | null {
+  for (const v of candidates) {
     if (v == null) continue;
     const s = String(v).trim();
     if (s === "" || /^\d+$/.test(s)) continue;
@@ -114,9 +114,9 @@ function nhatMaVanDon(...ungVien: unknown[]): string | null {
 }
 
 /** Mốc Goship đã chuyển tiền thu hộ về tài khoản shop. */
-const MA_TIEN_VE = "911";
+const COD_TRANSFERRED_STATUS = "911";
 
-interface DiaDanh {
+interface Place {
   id: number | string;
   name: string;
 }
@@ -138,7 +138,7 @@ interface Rate {
  * nhầm chỗ thì người dùng nhận đúng một chữ `error` và không có
  * đường nào lần ra nguyên nhân.
  */
-function lyDoLoi(json: unknown, mapDinh: string): string {
+function errorReason(json: unknown, fallback: string): string {
   const j = (json ?? {}) as {
     data?: { errors?: unknown };
     message?: string;
@@ -150,12 +150,12 @@ function lyDoLoi(json: unknown, mapDinh: string): string {
   }
   if (errs && typeof errs === "object") {
     // Có endpoint trả về dạng { ten_truong: ["câu lỗi"] }
-    const gom = Object.entries(errs).map(
+    const joined = Object.entries(errs).map(
       ([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`
     );
-    if (gom.length > 0) return gom.join("; ");
+    if (joined.length > 0) return joined.join("; ");
   }
-  return j.message || j.status || mapDinh;
+  return j.message || j.status || fallback;
 }
 
 export class GoshipCarrier implements ShippingCarrier {
@@ -163,10 +163,10 @@ export class GoshipCarrier implements ShippingCarrier {
   readonly supportsApi = true;
 
   private token = "";
-  private tokenHetHan = 0;
+  private tokenExpiresAt = 0;
 
   constructor(private readonly cfg: GoshipConfig) {
-    const thieu = missingKeys({
+    const missing = missingKeys({
       GOSHIP_USERNAME: cfg.username,
       GOSHIP_PASSWORD: cfg.password,
       GOSHIP_CLIENT_ID: cfg.clientId,
@@ -174,19 +174,19 @@ export class GoshipCarrier implements ShippingCarrier {
       // Secret, cấu hình đã tự suy ra.
       GOSHIP_CLIENT_SECRET: cfg.clientSecret,
     });
-    if (thieu.length > 0) {
-      throw new CarrierNotConfiguredError("goship", thieu);
+    if (missing.length > 0) {
+      throw new CarrierNotConfiguredError("goship", missing);
     }
     assertSandbox(cfg.baseUrl, "goship");
   }
 
   // ── Xác thực ─────────────────────────────────────────────────────
 
-  private async layToken(): Promise<string> {
+  private async getToken(): Promise<string> {
     // Tài liệu nói token sống rất lâu, nhưng vẫn trừ hao theo
     // `expires_in` họ trả về: tin vào con số trong tài liệu rồi một
     // ngày nó đổi thì cả hệ thống hỏng mà không ai hiểu vì sao.
-    if (this.token && Date.now() < this.tokenHetHan - 60_000) {
+    if (this.token && Date.now() < this.tokenExpiresAt - 60_000) {
       return this.token;
     }
 
@@ -210,30 +210,30 @@ export class GoshipCarrier implements ShippingCarrier {
     if (!res.ok || !json.access_token) {
       throw new CarrierRejectedError(
         "goship",
-        lyDoLoi(json, `Đăng nhập hỏng (HTTP ${res.status})`),
+        errorReason(json, `Đăng nhập hỏng (HTTP ${res.status})`),
         json
       );
     }
 
     this.token = json.access_token;
-    this.tokenHetHan = Date.now() + (json.expires_in ?? 86400) * 1000;
+    this.tokenExpiresAt = Date.now() + (json.expires_in ?? 86400) * 1000;
     return this.token;
   }
 
-  private async goi<T>(
-    duongDan: string,
-    phuongThuc: "GET" | "POST" | "DELETE",
-    than?: unknown
+  private async callApi<T>(
+    path: string,
+    method: "GET" | "POST" | "DELETE",
+    body?: unknown
   ): Promise<T> {
-    const token = await this.layToken();
-    const res = await fetch(`${this.cfg.baseUrl}${duongDan}`, {
-      method: phuongThuc,
+    const token = await this.getToken();
+    const res = await fetch(`${this.cfg.baseUrl}${path}`, {
+      method,
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
         "Content-Type": "application/json",
       },
-      body: than ? JSON.stringify(than) : undefined,
+      body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(20_000),
     });
 
@@ -247,7 +247,7 @@ export class GoshipCarrier implements ShippingCarrier {
     if (!res.ok || (json.code !== undefined && json.code !== 200)) {
       throw new CarrierRejectedError(
         "goship",
-        lyDoLoi(json, `HTTP ${res.status}`),
+        errorReason(json, `HTTP ${res.status}`),
         json
       );
     }
@@ -257,11 +257,11 @@ export class GoshipCarrier implements ShippingCarrier {
     // `json.data ?? json` không đủ: mảng rỗng vẫn là giá trị thật nên
     // toán tử ?? cho qua, và ta nhận về một mảng không có gì.
     const d = json.data;
-    const rong =
+    const empty =
       d == null ||
       (Array.isArray(d) && d.length === 0) ||
       (typeof d === "object" && !Array.isArray(d) && Object.keys(d).length === 0);
-    return (rong ? json : d) as T;
+    return (empty ? json : d) as T;
   }
 
   // ── Tra mã địa danh ──────────────────────────────────────────────
@@ -270,7 +270,7 @@ export class GoshipCarrier implements ShippingCarrier {
   // cách xử lý: khớp theo tên, và địa chỉ 2 cấp thì quét ngược từ
   // phường để tìm quận.
 
-  private readonly cacheDiaDanh = new Map<string, Promise<DiaDanh[]>>();
+  private readonly placeCache = new Map<string, Promise<Place[]>>();
 
   /**
    * Nhớ LỜI HỨA, không nhớ kết quả.
@@ -280,24 +280,24 @@ export class GoshipCarrier implements ShippingCarrier {
    * `/cities` — gấp đôi lưu lượng vô ích mỗi lần khởi động nguội, mà
    * Goship thì có hạn mức gọi.
    */
-  private danhMuc(duongDan: string): Promise<DiaDanh[]> {
-    const san = this.cacheDiaDanh.get(duongDan);
-    if (san) return san;
+  private fetchCatalog(path: string): Promise<Place[]> {
+    const cached = this.placeCache.get(path);
+    if (cached) return cached;
 
-    const dang = this.goi<DiaDanh[]>(duongDan, "GET")
-      .then((ds) => (Array.isArray(ds) ? ds : []))
+    const loading = this.callApi<Place[]>(path, "GET")
+      .then((list) => (Array.isArray(list) ? list : []))
       .catch((err) => {
         // Hỏng thì BỎ khỏi cache. Giữ lại một lời hứa đã thất bại là
         // một lần mạng chập làm hãng chết hẳn tới khi khởi động lại.
-        this.cacheDiaDanh.delete(duongDan);
+        this.placeCache.delete(path);
         throw err;
       });
 
-    this.cacheDiaDanh.set(duongDan, dang);
-    return dang;
+    this.placeCache.set(path, loading);
+    return loading;
   }
 
-  private static chuan(s: string): string {
+  private static normalize(s: string): string {
     return s
       .normalize("NFD")
       .replace(/[̀-ͯ]/g, "")
@@ -308,113 +308,113 @@ export class GoshipCarrier implements ShippingCarrier {
       .trim();
   }
 
-  private static chuanBo(s: string): string {
-    return GoshipCarrier.chuan(s).replace(
+  private static normalizeLoose(s: string): string {
+    return GoshipCarrier.normalize(s).replace(
       /^(tinh|thanh pho|tp|quan|huyen|thi xa|tx|phuong|xa|thi tran|tt)\s+/,
       ""
     );
   }
 
-  private static tim(ds: DiaDanh[], can: string, loai: string): DiaDanh {
-    const nguyen = ds.filter(
-      (x) => GoshipCarrier.chuan(x.name) === GoshipCarrier.chuan(can)
+  private static find(list: Place[], can: string, kind: string): Place {
+    const exact = list.filter(
+      (x) => GoshipCarrier.normalize(x.name) === GoshipCarrier.normalize(can)
     );
-    if (nguyen.length === 1) return nguyen[0];
+    if (exact.length === 1) return exact[0];
 
-    const boTienTo = ds.filter(
-      (x) => GoshipCarrier.chuanBo(x.name) === GoshipCarrier.chuanBo(can)
+    const withoutPrefix = list.filter(
+      (x) => GoshipCarrier.normalizeLoose(x.name) === GoshipCarrier.normalizeLoose(can)
     );
-    if (boTienTo.length === 1) return boTienTo[0];
+    if (withoutPrefix.length === 1) return withoutPrefix[0];
 
-    if (boTienTo.length > 1) {
+    if (withoutPrefix.length > 1) {
       throw new CarrierRejectedError(
         "goship",
-        `${loai} "${can}" khớp nhiều mục: ${boTienTo.map((x) => x.name).join(" / ")}. ` +
+        `${kind} "${can}" khớp nhiều mục: ${withoutPrefix.map((x) => x.name).join(" / ")}. ` +
           `Ghi đầy đủ tên để phân biệt.`
       );
     }
     throw new CarrierRejectedError(
       "goship",
-      `Không tìm thấy ${loai} "${can}" trong danh mục của Goship.`
+      `Không tìm thấy ${kind} "${can}" trong danh mục của Goship.`
     );
   }
 
-  private readonly cacheMa = new Map<
+  private readonly codeCache = new Map<
     string,
     { city: number | string; district: number | string; ward: number | string }
   >();
 
-  private async traMa(to: {
+  private async lookupCodes(to: {
     provinceName: string;
     districtName: string | null;
     wardName: string;
   }) {
-    const khoa = `${to.provinceName}|${to.districtName ?? ""}|${to.wardName}`;
-    const san = this.cacheMa.get(khoa);
-    if (san) return san;
+    const key = `${to.provinceName}|${to.districtName ?? ""}|${to.wardName}`;
+    const cached = this.codeCache.get(key);
+    if (cached) return cached;
 
-    const cities = await this.danhMuc("/cities");
-    const city = GoshipCarrier.tim(cities, to.provinceName, "tỉnh/thành");
+    const cities = await this.fetchCatalog("/cities");
+    const city = GoshipCarrier.find(cities, to.provinceName, "tỉnh/thành");
 
     // Tài liệu của Goship ghi đường dẫn này là "/districs" — gõ
     // thiếu chữ t. API thật là "/districts"; tin theo tài liệu thì
     // nhận 404 trống rỗng, không gợi ý gì về nguyên nhân.
-    const districts = await this.danhMuc(`/cities/${city.id}/districts`);
+    const districts = await this.fetchCatalog(`/cities/${city.id}/districts`);
 
-    let district: DiaDanh;
-    let ward: DiaDanh;
+    let district: Place;
+    let ward: Place;
 
     if (to.districtName) {
-      district = GoshipCarrier.tim(districts, to.districtName, "quận/huyện");
-      ward = GoshipCarrier.tim(
-        await this.danhMuc(`/districts/${district.id}/wards`),
+      district = GoshipCarrier.find(districts, to.districtName, "quận/huyện");
+      ward = GoshipCarrier.find(
+        await this.fetchCatalog(`/districts/${district.id}/wards`),
         to.wardName,
         "phường/xã"
       );
     } else {
       // Địa chỉ 2 cấp: quét ngược từ tên phường như đã làm với GHN.
-      const ungVien: Array<{ district: DiaDanh; ward: DiaDanh }> = [];
+      const candidates: Array<{ district: Place; ward: Place }> = [];
       for (const d of districts) {
-        const wards = await this.danhMuc(`/districts/${d.id}/wards`);
-        const khop = wards.find(
-          (w) => GoshipCarrier.chuanBo(w.name) === GoshipCarrier.chuanBo(to.wardName)
+        const wards = await this.fetchCatalog(`/districts/${d.id}/wards`);
+        const match = wards.find(
+          (w) => GoshipCarrier.normalizeLoose(w.name) === GoshipCarrier.normalizeLoose(to.wardName)
         );
-        if (khop) ungVien.push({ district: d, ward: khop });
+        if (match) candidates.push({ district: d, ward: match });
       }
 
-      if (ungVien.length > 1) {
+      if (candidates.length > 1) {
         throw new CarrierRejectedError(
           "goship",
           `"${to.wardName}" có ở nhiều quận/huyện: ` +
-            `${ungVien.map((u) => u.district.name).join(" / ")}. ` +
+            `${candidates.map((u) => u.district.name).join(" / ")}. ` +
             `Bổ sung tên quận/huyện vào địa chỉ.`
         );
       }
-      if (ungVien.length === 0) {
+      if (candidates.length === 0) {
         throw new CarrierRejectedError(
           "goship",
           `Không tìm thấy phường/xã "${to.wardName}" ở ${to.provinceName}. ` +
             `Thử ghi địa chỉ theo kiểu cũ có quận/huyện.`
         );
       }
-      district = ungVien[0].district;
-      ward = ungVien[0].ward;
+      district = candidates[0].district;
+      ward = candidates[0].ward;
     }
 
-    const kq = { city: city.id, district: district.id, ward: ward.id };
-    this.cacheMa.set(khoa, kq);
-    return kq;
+    const result = { city: city.id, district: district.id, ward: ward.id };
+    this.codeCache.set(key, result);
+    return result;
   }
 
-  private async diaChiGui() {
-    return this.traMa({
+  private async senderAddress() {
+    return this.lookupCodes({
       provinceName: this.cfg.fromProvince,
       districtName: this.cfg.fromDistrict || null,
       wardName: this.cfg.fromWard,
     });
   }
 
-  private goiHang(request: QuoteRequest) {
+  private packageInfo(request: QuoteRequest) {
     return {
       cod: Number(request.codAmount),
       amount: Number(request.insuranceValue),
@@ -426,28 +426,28 @@ export class GoshipCarrier implements ShippingCarrier {
   }
 
   /** Hỏi giá, trả về NGUYÊN danh sách để bên gọi chọn. */
-  private async bangGia(request: QuoteRequest): Promise<Rate[]> {
-    const [gui, nhan] = await Promise.all([
-      this.diaChiGui(),
-      this.traMa(request.to),
+  private async fetchRates(request: QuoteRequest): Promise<Rate[]> {
+    const [sender, receiver] = await Promise.all([
+      this.senderAddress(),
+      this.lookupCodes(request.to),
     ]);
 
-    const data = await this.goi<Rate[]>("/rates", "POST", {
+    const data = await this.callApi<Rate[]>("/rates", "POST", {
       shipment: {
-        address_from: gui,
-        address_to: nhan,
-        parcel: this.goiHang(request),
+        address_from: sender,
+        address_to: receiver,
+        parcel: this.packageInfo(request),
       },
     });
 
-    const ds = Array.isArray(data) ? data : [];
-    if (ds.length === 0) {
+    const list = Array.isArray(data) ? data : [];
+    if (list.length === 0) {
       throw new CarrierRejectedError(
         "goship",
         "Không hãng nào nhận tuyến này. Kiểm tra lại địa chỉ hoặc cân nặng."
       );
     }
-    return ds;
+    return list;
   }
 
   /**
@@ -458,43 +458,43 @@ export class GoshipCarrier implements ShippingCarrier {
    * lặng lẽ đổi sang hãng khác — shop chọn hãng là có lý do, đổi
    * ngầm là giao sai cam kết với khách.
    */
-  private chon(ds: Rate[], serviceCode?: string | null): Rate {
+  private pick(list: Rate[], serviceCode?: string | null): Rate {
     if (!serviceCode) {
-      return [...ds].sort(
+      return [...list].sort(
         (a, b) => Number(a.total_fee ?? 0) - Number(b.total_fee ?? 0)
       )[0];
     }
 
-    const khop = ds.find(
+    const match = list.find(
       (r) =>
         r.carrier_short_name?.toLowerCase() === serviceCode.toLowerCase() ||
         r.id === serviceCode
     );
-    if (!khop) {
+    if (!match) {
       throw new CarrierRejectedError(
         "goship",
         `Hãng "${serviceCode}" không nhận tuyến này. Đang có: ` +
-          ds.map((r) => r.carrier_short_name ?? r.carrier_name).join(", ")
+          list.map((r) => r.carrier_short_name ?? r.carrier_name).join(", ")
       );
     }
-    return khop;
+    return match;
   }
 
   // ── Các việc của một hãng ────────────────────────────────────────
 
   async quoteFee(request: QuoteRequest): Promise<QuoteResult> {
-    const chonDuoc = this.chon(await this.bangGia(request), request.serviceCode);
+    const picked = this.pick(await this.fetchRates(request), request.serviceCode);
     return {
       carrier: this.name,
-      serviceCode: chonDuoc.carrier_short_name ?? chonDuoc.id,
-      fee: String(chonDuoc.total_fee ?? 0),
-      etaText: chonDuoc.expected ?? null,
+      serviceCode: picked.carrier_short_name ?? picked.id,
+      fee: String(picked.total_fee ?? 0),
+      etaText: picked.expected ?? null,
     };
   }
 
   /** Danh sách đầy đủ để màn tạo vận đơn bày ra cho shop so sánh. */
   async quoteAll(request: QuoteRequest): Promise<QuoteResult[]> {
-    return (await this.bangGia(request)).map((r) => ({
+    return (await this.fetchRates(request)).map((r) => ({
       carrier: this.name,
       serviceCode: r.carrier_short_name ?? r.id,
       fee: String(r.total_fee ?? 0),
@@ -502,30 +502,30 @@ export class GoshipCarrier implements ShippingCarrier {
     }));
   }
 
-  private diaChiDayDu(to: ShippingAddress, ma: Awaited<ReturnType<GoshipCarrier["traMa"]>>) {
+  private fullAddress(to: ShippingAddress, code: Awaited<ReturnType<GoshipCarrier["lookupCodes"]>>) {
     return {
       name: to.recipientName,
       phone: to.recipientPhone,
       street: to.streetLine,
       address: formatAddressLine(to),
-      city: ma.city,
-      district: ma.district,
-      ward: ma.ward,
+      city: code.city,
+      district: code.district,
+      ward: code.ward,
     };
   }
 
   async createShipment(
     request: CreateShipmentRequest
   ): Promise<CreateShipmentResult> {
-    const ds = await this.bangGia(request);
-    const rate = this.chon(ds, request.serviceCode);
+    const list = await this.fetchRates(request);
+    const rate = this.pick(list, request.serviceCode);
 
-    const [gui, nhan] = await Promise.all([
-      this.diaChiGui(),
-      this.traMa(request.to),
+    const [sender, receiver] = await Promise.all([
+      this.senderAddress(),
+      this.lookupCodes(request.to),
     ]);
 
-    const data = await this.goi<{
+    const data = await this.callApi<{
       id?: string;
       code?: string;
       gcode?: string;
@@ -540,11 +540,11 @@ export class GoshipCarrier implements ShippingCarrier {
           name: this.cfg.fromName,
           phone: this.cfg.fromPhone,
           street: this.cfg.fromStreet,
-          ...gui,
+          ...sender,
         },
-        address_to: this.diaChiDayDu(request.to, nhan),
+        address_to: this.fullAddress(request.to, receiver),
         parcel: {
-          ...this.goiHang(request),
+          ...this.packageInfo(request),
           // Mã của ta đi theo đơn để khớp webhook đến sớm.
           metadata: request.clientOrderCode,
         },
@@ -568,8 +568,8 @@ export class GoshipCarrier implements ShippingCarrier {
     // lần Goship từ chối sẽ lưu vào đơn mã vận đơn "200", và lỗi chỉ
     // lộ ra lúc khách bấm tra cứu. Mã Goship luôn có chữ (GS…), nên
     // chuỗi toàn số chắc chắn không phải mã vận đơn.
-    const ma = nhatMaVanDon(data?.id, data?.gcode, data?.code);
-    if (!ma) {
+    const code = pickTrackingCode(data?.id, data?.gcode, data?.code);
+    if (!code) {
       throw new CarrierRejectedError(
         "goship",
         "Goship không trả về mã vận đơn",
@@ -578,7 +578,7 @@ export class GoshipCarrier implements ShippingCarrier {
     }
 
     return {
-      trackingCode: String(ma),
+      trackingCode: String(code),
       serviceCode: data.carrier_short_name ?? rate.carrier_short_name ?? null,
       fee: data.fee != null ? String(data.fee) : String(rate.total_fee ?? 0),
       expectedDeliveryText: data.expected ?? rate.expected ?? null,
@@ -587,7 +587,7 @@ export class GoshipCarrier implements ShippingCarrier {
   }
 
   async cancelShipment(trackingCode: string): Promise<void> {
-    await this.goi(
+    await this.callApi(
       `/shipments/${encodeURIComponent(trackingCode)}`,
       "DELETE"
     );
@@ -602,7 +602,7 @@ export class GoshipCarrier implements ShippingCarrier {
     };
     type GoshipShipment = { id?: string; history?: GoshipHistory[] };
 
-    const result = await this.goi<unknown>(
+    const result = await this.callApi<unknown>(
       `/shipments/search?code=${encodeURIComponent(trackingCode)}`,
       "GET"
     );
@@ -626,7 +626,7 @@ export class GoshipCarrier implements ShippingCarrier {
       const code = String(entry.status);
       return [{
         eventCode: code,
-        mappedStatus: ANH_XA[code] ?? null,
+        mappedStatus: STATUS_MAP[code] ?? null,
         occurredAt: new Date(seconds * 1000),
         description: entry.status_desc ?? entry.status_text ?? code,
       }];
@@ -646,7 +646,7 @@ export class GoshipCarrier implements ShippingCarrier {
     headers: Record<string, string | undefined>,
     rawBody?: Buffer | string
   ): WebhookEvent {
-    const kyGui = headers["x-goship-hmac-sha256"];
+    const sentSignature = headers["x-goship-hmac-sha256"];
 
     // Ký trên thân NGUYÊN BẢN. Goship chạy PHP nên escape tiếng Việt
     // thành \uXXXX khi tạo JSON, còn JSON.stringify của Node giữ
@@ -657,54 +657,54 @@ export class GoshipCarrier implements ShippingCarrier {
     // dạng thô. KHÔNG dùng nó để xác thực: ai chặn được một gói tin
     // là có khoá và giả mạo được mọi gói sau. Chữ ký HMAC đổi theo
     // từng gói nên chặn được cả việc phát lại.
-    const duLieu = rawBody ?? JSON.stringify(body ?? {});
+    const data = rawBody ?? JSON.stringify(body ?? {});
 
-    const mong = crypto
+    const expected = crypto
       .createHmac("sha256", this.cfg.webhookSecret)
-      .update(duLieu)
+      .update(data)
       .digest("base64");
 
-    const hopLe =
-      typeof kyGui === "string" &&
-      kyGui.length === mong.length &&
-      crypto.timingSafeEqual(Buffer.from(kyGui), Buffer.from(mong));
+    const valid =
+      typeof sentSignature === "string" &&
+      sentSignature.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(sentSignature), Buffer.from(expected));
 
-    if (!hopLe) {
+    if (!valid) {
       throw new WebhookAuthError("goship");
     }
 
     const b = (body ?? {}) as Record<string, unknown>;
-    const ma = String(b.status ?? "");
-    const laTienVe = ma === MA_TIEN_VE;
+    const code = String(b.status ?? "");
+    const isCodTransfer = code === COD_TRANSFERRED_STATUS;
 
     // Tính MỘT LẦN rồi dùng lại cho cả việc khớp vận đơn lẫn mã đối
     // soát COD. Hai chỗ đó mà lấy từ hai nguồn khác nhau là sớm muộn
     // lệch nhau.
-    const maVanDon = nhatMaVanDon(b.gcode, b.id, b.code);
-    const maCuaTa = b.metadata
+    const trackingCode = pickTrackingCode(b.gcode, b.id, b.code);
+    const ourCode = b.metadata
       ? String(b.metadata)
       : b.order_id
         ? String(b.order_id)
         : null;
 
     return {
-      eventCode: ma || "unknown",
-      mappedStatus: laTienVe ? null : (ANH_XA[ma] ?? null),
+      eventCode: code || "unknown",
+      mappedStatus: isCodTransfer ? null : (STATUS_MAP[code] ?? null),
       occurredAt: b.update_time
         ? new Date(Number(b.update_time) * 1000)
         : new Date(),
-      description: String(b.status_text ?? b.message ?? b.description ?? ma),
+      description: String(b.status_text ?? b.message ?? b.description ?? code),
       // `metadata` là mã của ta gửi kèm lúc tạo; `order_id` là mã bên
       // hệ thống Goship.
-      clientOrderCode: maCuaTa,
+      clientOrderCode: ourCode,
       // `gcode` và `id` đều là mã của Goship — thứ ta đã lưu lúc tạo.
       // Thực tế gói tin của họ dùng `id`; chỉ đọc `gcode` là không
       // khớp được vận đơn nào, và mọi webhook rơi vào UNKNOWN_SHIPMENT
       // trong im lặng. Riêng mốc 911 chỉ về qua webhook, nên bỏ sót ở
       // đây là tiền COD không bao giờ được ghi sổ.
-      trackingCode: maVanDon,
+      trackingCode,
       codTransferred:
-        laTienVe && b.cod != null
+        isCodTransfer && b.cod != null
           ? {
               amount: String(b.cod),
               // Mã đối soát phải ỔN ĐỊNH giữa các lần hãng gửi lại,
@@ -713,7 +713,7 @@ export class GoshipCarrier implements ShippingCarrier {
               // mỗi lần gửi lại sinh một mã khác. Tới được nhánh này
               // nghĩa là đã khớp được vận đơn, nên chắc chắn có ít
               // nhất một trong hai mã ổn định dưới đây.
-              reference: maVanDon ?? maCuaTa ?? `cod-${ma}`,
+              reference: trackingCode ?? ourCode ?? `cod-${code}`,
             }
           : null,
       weightGram: b.weight != null ? Math.round(Number(b.weight)) : null,
@@ -723,13 +723,13 @@ export class GoshipCarrier implements ShippingCarrier {
 
   /** Ký một gói tin như Goship sẽ làm. Dùng cho test và demo. */
   signWebhook(body: unknown | Buffer | string): string {
-    const duLieu =
+    const data =
       Buffer.isBuffer(body) || typeof body === "string"
         ? body
         : JSON.stringify(body ?? {});
     return crypto
       .createHmac("sha256", this.cfg.webhookSecret)
-      .update(duLieu)
+      .update(data)
       .digest("base64");
   }
 }

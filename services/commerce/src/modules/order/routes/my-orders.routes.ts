@@ -1,7 +1,7 @@
 /**
  * GET /me/orders — đơn mua của chính người đang đăng nhập.
  *
- * `?group=CHO_XAC_NHAN|DANG_XU_LY|DANG_GIAO|HOAN_THANH|DA_HUY` lọc theo
+ * `?group=AWAITING_CONFIRMATION|AWAITING_PAYMENT|PROCESSING|SHIPPING|COMPLETED|CANCELLED` lọc theo
  * tab; bỏ trống là tất cả. Id lấy từ token, URL không có chỗ gõ id
  * người khác.
  */
@@ -14,7 +14,7 @@ import {
   IAuthRepository,
   PostgresAuthRepository,
 } from "../../login/repositories/auth.repository.js";
-import { listMyOrders, NHOM_TRANG_THAI } from "../repositories/my-orders.repository.js";
+import { listMyOrders, STATUS_GROUPS } from "../repositories/my-orders.repository.js";
 
 export function createMyOrdersRouter(
   customRepository?: IAuthRepository,
@@ -27,10 +27,10 @@ export function createMyOrdersRouter(
   router.use(authenticate(repository));
   router.get("/", async (req: Request, res: Response) => {
     const group = typeof req.query.group === "string" ? req.query.group : "";
-    if (group && !(group in NHOM_TRANG_THAI)) {
+    if (group && !(group in STATUS_GROUPS)) {
       res.status(400).json({
         error: "BadRequest",
-        message: `group phải là một trong: ${Object.keys(NHOM_TRANG_THAI).join(", ")}`,
+        message: `group phải là một trong: ${Object.keys(STATUS_GROUPS).join(", ")}`,
       });
       return;
     }
@@ -38,7 +38,7 @@ export function createMyOrdersRouter(
     const client = await pool.connect();
     try {
       const items = await listMyOrders(client, req.auth!.userId, {
-        statuses: group ? NHOM_TRANG_THAI[group] : null,
+        statuses: group ? STATUS_GROUPS[group] : null,
         // Khách thường vài chục đơn; chặn trần để một cú gọi không kéo cả bảng.
         limit: 100,
       });

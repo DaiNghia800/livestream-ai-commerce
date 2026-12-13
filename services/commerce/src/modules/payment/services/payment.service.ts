@@ -49,7 +49,7 @@ import {
 
 /** Chỉ thu tiền cho đơn đã chốt địa chỉ và chưa bị huỷ. */
 // AWAITING_PAYMENT: đơn chọn online đang chờ tiền; khách chọn cổng ở đây.
-const THU_DUOC = new Set(["AWAITING_PAYMENT", "CONFIRMED", "PROCESSING", "COMPLETED"]);
+const COLLECTIBLE_STATUSES = new Set(["AWAITING_PAYMENT", "CONFIRMED", "PROCESSING", "COMPLETED"]);
 
 export interface CreatePaymentParams {
   orderId: string;
@@ -113,7 +113,7 @@ export class PaymentService {
 
       // Đơn nháp chưa có địa chỉ giao hàng, đơn đã huỷ thì không còn
       // gì để thu. Chặn ở đây thay vì để khoản thu mồ côi nằm lại.
-      if (!THU_DUOC.has(order.status)) {
+      if (!COLLECTIBLE_STATUSES.has(order.status)) {
         throw new InvalidOrderStateError(order.id, order.status, "tạo khoản thu");
       }
 
@@ -204,7 +204,7 @@ export class PaymentService {
         }
       }
 
-      const laMoi = await insertTransaction(client, {
+      const isNew = await insertTransaction(client, {
         paymentId: payment.id,
         provider: params.provider,
         providerTxnId: params.providerTxnId,
@@ -215,7 +215,7 @@ export class PaymentService {
       // Webhook bắn lại cùng giao dịch. Trả về trạng thái hiện tại để
       // ngân hàng nhận 2xx và thôi thử lại — báo lỗi sẽ khiến họ bắn
       // mãi, còn cộng tiền lần nữa thì sổ sách sai.
-      if (!laMoi) {
+      if (!isNew) {
         const current = await loadPayment(client, payment.id);
         await client.query("COMMIT");
         return current;
@@ -336,7 +336,7 @@ export class PaymentService {
     if (!parsed.signatureValid) {
       return { outcome: "INVALID_SIGNATURE", payment: null, confirmToken: null };
     }
-    const ghiNhanDuoc = channel === "IPN" || this.options.trustSignedReturn;
+    const canRecord = channel === "IPN" || this.options.trustSignedReturn;
 
     const client = await this.pool.connect();
     try {
@@ -357,7 +357,7 @@ export class PaymentService {
         return { outcome: "INVALID_AMOUNT", payment: null, confirmToken };
       }
 
-      if (!ghiNhanDuoc || !parsed.succeeded) {
+      if (!canRecord || !parsed.succeeded) {
         const current = await loadPayment(client, payment.id);
         await client.query("COMMIT");
         return {
@@ -367,7 +367,7 @@ export class PaymentService {
         };
       }
 
-      const laMoi = await insertTransaction(client, {
+      const isNew = await insertTransaction(client, {
         paymentId: payment.id,
         provider: gateway.name,
         providerTxnId: parsed.providerTxnId,
@@ -375,7 +375,7 @@ export class PaymentService {
         rawPayload: parsed.rawPayload,
       });
 
-      if (!laMoi) {
+      if (!isNew) {
         // Cổng bắn lại gói đã xử lý. Phải trả "đã ghi nhận" chứ không
         // phải lỗi, nếu không họ bắn mãi.
         const current = await loadPayment(client, payment.id);

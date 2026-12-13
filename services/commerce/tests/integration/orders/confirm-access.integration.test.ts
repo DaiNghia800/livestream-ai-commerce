@@ -21,7 +21,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function dangKy(): Promise<string> {
+async function register(): Promise<string> {
   const res = await request(app)
     .post("/api/auth/register")
     .send({ full_name: "Lê Trần Tiến", email: `k-${crypto.randomUUID()}@example.com`, password: "mat-khau-123" });
@@ -29,7 +29,7 @@ async function dangKy(): Promise<string> {
   return res.body.access_token as string;
 }
 
-async function taoNhap(customerId: string) {
+async function createDraft(customerId: string) {
   const sku = await createSkuWithStock(pool, 10);
   const res = await request(app)
     .post("/api/orders/draft")
@@ -39,7 +39,7 @@ async function taoNhap(customerId: string) {
   return res.body.confirmToken as string;
 }
 
-const diaChi = {
+const address = {
   recipientName: "Lê Trần Tiến",
   recipientPhone: "0989541246",
   shippingAddress: "88 Trần Phú, Nha Trang, Khánh Hoà",
@@ -52,22 +52,22 @@ describe("Nối mã khách với tài khoản", () => {
   });
 
   it("nối được, gọi lại cùng tài khoản vô hại, tài khoản khác đòi cùng mã thì 409", async () => {
-    const a = await dangKy();
-    const b = await dangKy();
-    const ma = crypto.randomUUID();
+    const a = await register();
+    const b = await register();
+    const customerId = crypto.randomUUID();
 
-    expect((await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${a}`).send({ customerId: ma })).status).toBe(204);
-    expect((await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${a}`).send({ customerId: ma })).status).toBe(204);
+    expect((await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${a}`).send({ customerId })).status).toBe(204);
+    expect((await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${a}`).send({ customerId })).status).toBe(204);
 
     // Hai người dùng chung một máy: người sau không được cướp mã — cướp
     // mã là cướp luôn quyền mở mọi đơn cũ của người trước.
-    const cuop = await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${b}`).send({ customerId: ma });
-    expect(cuop.status).toBe(409);
-    expect(cuop.body.error).toBe("CustomerIdClaimed");
+    const hijack = await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${b}`).send({ customerId });
+    expect(hijack.status).toBe(409);
+    expect(hijack.body.error).toBe("CustomerIdClaimed");
   });
 
   it("customerId không phải UUID thì 400", async () => {
-    const a = await dangKy();
+    const a = await register();
     const res = await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${a}`).send({ customerId: "abc" });
     expect(res.status).toBe(400);
   });
@@ -75,47 +75,47 @@ describe("Nối mã khách với tài khoản", () => {
 
 describe("Mở link xác nhận", () => {
   it("đơn CHƯA nối: ai có link cũng mở và xác nhận được (như cũ)", async () => {
-    const token = await taoNhap(crypto.randomUUID());
+    const token = await createDraft(crypto.randomUUID());
     expect((await request(app).get(`/api/orders/confirm/${token}`)).status).toBe(200);
-    expect((await request(app).post(`/api/orders/confirm/${token}`).send(diaChi)).status).toBe(200);
+    expect((await request(app).post(`/api/orders/confirm/${token}`).send(address)).status).toBe(200);
   });
 
   it("đơn ĐÃ nối: chưa đăng nhập → 401, sai tài khoản → 403, đúng tài khoản → 200", async () => {
-    const chu = await dangKy();
-    const nguoiLa = await dangKy();
-    const ma = crypto.randomUUID();
-    await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${chu}`).send({ customerId: ma });
-    const token = await taoNhap(ma);
+    const owner = await register();
+    const stranger = await register();
+    const customerId = crypto.randomUUID();
+    await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${owner}`).send({ customerId });
+    const token = await createDraft(customerId);
 
-    const khach = await request(app).get(`/api/orders/confirm/${token}`);
-    expect(khach.status).toBe(401);
-    expect(khach.body.error).toBe("LoginRequired");
+    const customer = await request(app).get(`/api/orders/confirm/${token}`);
+    expect(customer.status).toBe(401);
+    expect(customer.body.error).toBe("LoginRequired");
 
-    const la = await request(app).get(`/api/orders/confirm/${token}`).set("Authorization", `Bearer ${nguoiLa}`);
-    expect(la.status).toBe(403);
-    expect(la.body.error).toBe("NotYourOrder");
+    const unknown = await request(app).get(`/api/orders/confirm/${token}`).set("Authorization", `Bearer ${stranger}`);
+    expect(unknown.status).toBe(403);
+    expect(unknown.body.error).toBe("NotYourOrder");
     // Sai tài khoản thì không được xác nhận hộ.
-    expect((await request(app).post(`/api/orders/confirm/${token}`).set("Authorization", `Bearer ${nguoiLa}`).send(diaChi)).status).toBe(403);
+    expect((await request(app).post(`/api/orders/confirm/${token}`).set("Authorization", `Bearer ${stranger}`).send(address)).status).toBe(403);
 
-    const dung = await request(app).get(`/api/orders/confirm/${token}`).set("Authorization", `Bearer ${chu}`);
-    expect(dung.status).toBe(200);
-    expect(dung.body.status).toBe("PENDING_CONFIRMATION");
-    expect((await request(app).post(`/api/orders/confirm/${token}`).set("Authorization", `Bearer ${chu}`).send(diaChi)).status).toBe(200);
+    const correct = await request(app).get(`/api/orders/confirm/${token}`).set("Authorization", `Bearer ${owner}`);
+    expect(correct.status).toBe(200);
+    expect(correct.body.status).toBe("PENDING_CONFIRMATION");
+    expect((await request(app).post(`/api/orders/confirm/${token}`).set("Authorization", `Bearer ${owner}`).send(address)).status).toBe(200);
   });
 
   it("token đăng nhập hỏng/hết hạn được coi như chưa đăng nhập, không chặn đơn chưa nối", async () => {
     // Khách vãng lai còn một token cũ trong trình duyệt không được vì
     // thế mà mất quyền mở link của chính họ.
-    const token = await taoNhap(crypto.randomUUID());
+    const token = await createDraft(crypto.randomUUID());
     const res = await request(app).get(`/api/orders/confirm/${token}`).set("Authorization", "Bearer token-rac");
     expect(res.status).toBe(200);
   });
 
   it("đơn đã nối mà token đăng nhập hỏng thì vẫn 401", async () => {
-    const chu = await dangKy();
-    const ma = crypto.randomUUID();
-    await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${chu}`).send({ customerId: ma });
-    const token = await taoNhap(ma);
+    const owner = await register();
+    const customerId = crypto.randomUUID();
+    await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${owner}`).send({ customerId });
+    const token = await createDraft(customerId);
     const res = await request(app).get(`/api/orders/confirm/${token}`).set("Authorization", "Bearer token-rac");
     expect(res.status).toBe(401);
   });

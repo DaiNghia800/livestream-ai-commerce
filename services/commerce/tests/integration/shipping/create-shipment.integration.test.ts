@@ -33,16 +33,16 @@ beforeEach(() => {
   resetCarrierCache();
 });
 
-interface TaoDonTuy {
+interface CreateOrderOptions {
   status?: string;
   codBlocked?: boolean;
   paidAmount?: string;
-  diaChiChuan?: boolean;
-  coDiaChi?: boolean;
+  normalizedAddress?: boolean;
+  withAddress?: boolean;
 }
 
 /** Dựng một đơn đã xác nhận, có địa chỉ chuẩn hoá, kèm một dòng hàng. */
-async function taoDon(tuy: TaoDonTuy = {}): Promise<{
+async function createOrder(options: CreateOrderOptions = {}): Promise<{
   orderId: string;
   orderCode: string;
 }> {
@@ -50,16 +50,16 @@ async function taoDon(tuy: TaoDonTuy = {}): Promise<{
     status = "CONFIRMED",
     codBlocked = false,
     paidAmount,
-    diaChiChuan = true,
-    coDiaChi = true,
-  } = tuy;
+    normalizedAddress = true,
+    withAddress = true,
+  } = options;
 
   const skuId = await createSkuWithStock(pool, 50);
-  const hau = Math.random().toString(36).slice(2, 8);
-  const orderCode = `LIVE-SHIP-${hau}`;
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const orderCode = `LIVE-SHIP-${suffix}`;
 
   let addressId: string | null = null;
-  if (coDiaChi) {
+  if (withAddress) {
     const a = await pool.query<{ id: string }>(
       `INSERT INTO addresses (
            recipient_name, recipient_phone, province_name, district_name,
@@ -67,7 +67,7 @@ async function taoDon(tuy: TaoDonTuy = {}): Promise<{
        VALUES ('Nguyễn Thuỳ Trang', '0984122899', 'TP. Hồ Chí Minh', NULL,
                'Phường Bến Thành', '128/4 Nguyễn Thị Minh Khai', TRUE, $1)
        RETURNING id`,
-      [diaChiChuan ? new Date() : null]
+      [normalizedAddress ? new Date() : null]
     );
     addressId = a.rows[0].id;
   }
@@ -107,17 +107,17 @@ async function taoDon(tuy: TaoDonTuy = {}): Promise<{
     await pool.query(
       `INSERT INTO payment_transactions (payment_id, provider, provider_txn_id, amount)
        VALUES ($1, 'test', $2, $3)`,
-      [pm.rows[0].id, `SHIPTEST-${hau}`, paidAmount]
+      [pm.rows[0].id, `SHIPTEST-${suffix}`, paidAmount]
     );
   }
 
   return { orderId, orderCode };
 }
 
-function taoVanDon(orderId: string, them: Record<string, unknown> = {}) {
+function createShipment(orderId: string, overrides: Record<string, unknown> = {}) {
   return request(app)
     .post("/api/shipments")
-    .send({ orderId, carrier: "mock", weightGram: 600, ...them });
+    .send({ orderId, carrier: "mock", weightGram: 600, ...overrides });
 }
 
 describe("POST /api/shipments", () => {
@@ -141,60 +141,60 @@ describe("POST /api/shipments", () => {
       });
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.addressNormalized).toBe(true);
-    const shipment = await taoVanDon(draft.body.id);
+    const shipment = await createShipment(draft.body.id);
     expect(shipment.status).toBe(201);
     expect(shipment.body.status).toBe("CREATED");
   });
 
   it("đơn đã xác nhận thì tạo được vận đơn và đơn sang PROCESSING", async () => {
-    const { orderId } = await taoDon();
-    const res = await taoVanDon(orderId);
+    const { orderId } = await createOrder();
+    const res = await createShipment(orderId);
 
     expect(res.status).toBe(201);
     expect(res.body.status).toBe("CREATED");
     expect(res.body.trackingCode).toMatch(/^MOCK/);
     expect(res.body.carrier).toBe("mock");
 
-    const sau = await pool.query<{ status: string }>(
+    const after = await pool.query<{ status: string }>(
       `SELECT status FROM orders WHERE id = $1`,
       [orderId]
     );
-    expect(sau.rows[0].status).toBe("PROCESSING");
+    expect(after.rows[0].status).toBe("PROCESSING");
   });
 
   it("ghi một mốc hành trình ngay khi tạo xong", async () => {
-    const { orderId } = await taoDon();
-    const tao = await taoVanDon(orderId);
+    const { orderId } = await createOrder();
+    const created = await createShipment(orderId);
 
-    const ct = await request(app).get(`/api/shipments/${tao.body.id}`);
+    const ct = await request(app).get(`/api/shipments/${created.body.id}`);
     expect(ct.status).toBe(200);
     expect(ct.body.events).toHaveLength(1);
     expect(ct.body.events[0].mappedStatus).toBe("CREATED");
   });
 
   it("BẤM HAI LẦN chỉ ra một vận đơn", async () => {
-    const { orderId } = await taoDon();
+    const { orderId } = await createOrder();
 
     // Bắn SONG SONG để tái hiện đúng cú bấm đúp: cả hai cùng đọc thấy
     // đơn ở CONFIRMED, và thứ quyết định ai thắng là chỉ mục duy nhất
     // một phần dưới database chứ không phải tầng kiểm tra trạng thái.
     const [lan1, lan2] = await Promise.all([
-      taoVanDon(orderId),
-      taoVanDon(orderId),
+      createShipment(orderId),
+      createShipment(orderId),
     ]);
 
-    const ma = [lan1.status, lan2.status].sort();
-    expect(ma).toEqual([201, 409]);
+    const statuses = [lan1.status, lan2.status].sort();
+    expect(statuses).toEqual([201, 409]);
 
-    const dem = await pool.query<{ n: string }>(
+    const count = await pool.query<{ n: string }>(
       `SELECT count(*) AS n FROM shipments WHERE order_id = $1`,
       [orderId]
     );
-    expect(Number(dem.rows[0].n)).toBe(1);
+    expect(Number(count.rows[0].n)).toBe(1);
   });
 
   it("mất kết nối sau khi hãng tạo đơn vẫn giữ REQUESTED và job nhận lại đúng vận đơn", async () => {
-    const { orderId } = await taoDon();
+    const { orderId } = await createOrder();
     const mock = getCarrier("mock") as MockCarrier;
     const original = mock.createShipment.bind(mock);
     const spy = vi.spyOn(mock, "createShipment").mockImplementation(async (input) => {
@@ -203,14 +203,14 @@ describe("POST /api/shipments", () => {
     });
     let res;
     try {
-      res = await taoVanDon(orderId);
+      res = await createShipment(orderId);
     } finally {
       spy.mockRestore();
     }
 
     expect(res.status).toBe(202);
     expect(res.body.status).toBe("REQUESTED");
-    expect((await taoVanDon(orderId)).status).toBe(409);
+    expect((await createShipment(orderId)).status).toBe(409);
     expect((await request(app).post(`/api/shipments/${res.body.id}/cancel`)).status).toBe(409);
     await pool.query(
       `UPDATE shipments SET created_at = NOW() - interval '6 minutes' WHERE id = $1`,
@@ -227,90 +227,90 @@ describe("POST /api/shipments", () => {
   });
 
   it("đơn chưa xác nhận thì không đẩy đi được", async () => {
-    const { orderId } = await taoDon({ status: "DRAFT" });
-    const res = await taoVanDon(orderId);
+    const { orderId } = await createOrder({ status: "DRAFT" });
+    const res = await createShipment(orderId);
     expect(res.status).toBe(409);
     expect(res.body.error).toBe("ORDER_NOT_READY");
   });
 
   it("đơn đã huỷ cũng vậy", async () => {
-    const { orderId } = await taoDon({ status: "CANCELLED" });
-    expect((await taoVanDon(orderId)).status).toBe(409);
+    const { orderId } = await createOrder({ status: "CANCELLED" });
+    expect((await createShipment(orderId)).status).toBe(409);
   });
 
   it("địa chỉ chưa chuẩn hoá thì chặn từ đây, không đợi hãng từ chối", async () => {
-    const { orderId } = await taoDon({ diaChiChuan: false });
-    const res = await taoVanDon(orderId);
+    const { orderId } = await createOrder({ normalizedAddress: false });
+    const res = await createShipment(orderId);
     expect(res.status).toBe(422);
     expect(res.body.error).toBe("ADDRESS_NOT_NORMALIZED");
   });
 
   it("đơn chưa có địa chỉ giao thì cũng chặn", async () => {
-    const { orderId } = await taoDon({ coDiaChi: false });
-    expect((await taoVanDon(orderId)).status).toBe(422);
+    const { orderId } = await createOrder({ withAddress: false });
+    expect((await createShipment(orderId)).status).toBe(422);
   });
 
   it("đơn CHƯA thanh toán thì bưu tá thu đủ tổng tiền", async () => {
-    const { orderId } = await taoDon();
-    const res = await taoVanDon(orderId);
+    const { orderId } = await createOrder();
+    const res = await createShipment(orderId);
     expect(Number(res.body.codAmount)).toBe(500000);
   });
 
   it("đơn ĐÃ thanh toán online thì KHÔNG thu thêm đồng nào", async () => {
-    const { orderId } = await taoDon({ paidAmount: "500000" });
-    const res = await taoVanDon(orderId);
+    const { orderId } = await createOrder({ paidAmount: "500000" });
+    const res = await createShipment(orderId);
     // Đặt bằng tổng tiền ở đây là thu của khách lần thứ hai
     expect(Number(res.body.codAmount)).toBe(0);
   });
 
   it("đơn trả một phần thì chỉ thu phần còn lại", async () => {
-    const { orderId } = await taoDon({ paidAmount: "200000" });
-    const res = await taoVanDon(orderId);
+    const { orderId } = await createOrder({ paidAmount: "200000" });
+    const res = await createShipment(orderId);
     expect(Number(res.body.codAmount)).toBe(300000);
   });
 
   it("khách bị chặn COD mà còn phải thu thì từ chối", async () => {
-    const { orderId } = await taoDon({ codBlocked: true });
-    const res = await taoVanDon(orderId);
+    const { orderId } = await createOrder({ codBlocked: true });
+    const res = await createShipment(orderId);
     expect(res.status).toBe(422);
     expect(res.body.error).toBe("COD_NOT_ALLOWED");
   });
 
   it("khách bị chặn COD nhưng đã trả hết thì vẫn đi được", async () => {
-    const { orderId } = await taoDon({
+    const { orderId } = await createOrder({
       codBlocked: true,
       paidAmount: "500000",
     });
-    expect((await taoVanDon(orderId)).status).toBe(201);
+    expect((await createShipment(orderId)).status).toBe(201);
   });
 
   it("cân nặng bằng 0 hoặc vượt 50kg bị chặn ngay ở tầng kiểm tra", async () => {
-    const { orderId } = await taoDon();
-    expect((await taoVanDon(orderId, { weightGram: 0 })).status).toBe(400);
-    expect((await taoVanDon(orderId, { weightGram: 60000 })).status).toBe(400);
+    const { orderId } = await createOrder();
+    expect((await createShipment(orderId, { weightGram: 0 })).status).toBe(400);
+    expect((await createShipment(orderId, { weightGram: 60000 })).status).toBe(400);
   });
 
   it("kích thước vượt 200cm mỗi chiều cũng bị chặn", async () => {
-    const { orderId } = await taoDon();
-    expect((await taoVanDon(orderId, { lengthCm: 250 })).status).toBe(400);
+    const { orderId } = await createOrder();
+    expect((await createShipment(orderId, { lengthCm: 250 })).status).toBe(400);
   });
 
   it("hãng lạ thì báo rõ đang hỗ trợ những hãng nào", async () => {
-    const { orderId } = await taoDon();
-    const res = await taoVanDon(orderId, { carrier: "giao-hang-ong-chu" });
+    const { orderId } = await createOrder();
+    const res = await createShipment(orderId, { carrier: "giao-hang-ong-chu" });
     expect(res.status).toBe(400);
   });
 
   it("hãng chưa khai khoá trả 503 kèm tên biến môi trường còn thiếu", async () => {
-    const { orderId } = await taoDon();
-    const res = await taoVanDon(orderId, { carrier: "ghtk" });
+    const { orderId } = await createOrder();
+    const res = await createShipment(orderId, { carrier: "ghtk" });
     expect(res.status).toBe(503);
     expect(res.body.error).toBe("CARRIER_NOT_CONFIGURED");
     expect(res.body.missing).toContain("GHTK_TOKEN");
   });
 
   it("hãng từ chối thì ghi REJECTED kèm nguyên văn lý do", async () => {
-    const { orderId } = await taoDon();
+    const { orderId } = await createOrder();
     const mock = getCarrier("mock") as MockCarrier;
 
     // Ép hãng từ chối: tạo trước một vận đơn mang đúng mã sẽ sinh ra.
@@ -335,39 +335,39 @@ describe("POST /api/shipments", () => {
     });
 
     // Vận đơn thật vẫn tạo được vì mã sinh ngẫu nhiên khác.
-    expect((await taoVanDon(orderId)).status).toBe(201);
+    expect((await createShipment(orderId)).status).toBe(201);
   });
 });
 
 describe("Huỷ vận đơn", () => {
   it("huỷ được khi hãng chưa lấy hàng", async () => {
-    const { orderId } = await taoDon();
-    const tao = await taoVanDon(orderId);
+    const { orderId } = await createOrder();
+    const created = await createShipment(orderId);
 
-    const res = await request(app).post(`/api/shipments/${tao.body.id}/cancel`);
+    const res = await request(app).post(`/api/shipments/${created.body.id}/cancel`);
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("CANCELLED");
   });
 
   it("huỷ xong thì tạo lại được vận đơn mới cho cùng đơn", async () => {
-    const { orderId } = await taoDon();
-    const tao = await taoVanDon(orderId);
-    await request(app).post(`/api/shipments/${tao.body.id}/cancel`);
+    const { orderId } = await createOrder();
+    const created = await createShipment(orderId);
+    await request(app).post(`/api/shipments/${created.body.id}/cancel`);
 
     const order = await pool.query(`SELECT status FROM orders WHERE id=$1`, [orderId]);
     expect(order.rows[0].status).toBe("CONFIRMED");
-    expect((await taoVanDon(orderId)).status).toBe(201);
+    expect((await createShipment(orderId)).status).toBe(201);
   });
 
   it("KHÔNG huỷ được sau khi hãng đã lấy hàng", async () => {
-    const { orderId } = await taoDon();
-    const tao = await taoVanDon(orderId, { carrier: "self" });
+    const { orderId } = await createOrder();
+    const created = await createShipment(orderId, { carrier: "self" });
 
     await request(app)
-      .post(`/api/shipments/${tao.body.id}/status`)
+      .post(`/api/shipments/${created.body.id}/status`)
       .send({ status: "PICKED_UP" });
 
-    const res = await request(app).post(`/api/shipments/${tao.body.id}/cancel`);
+    const res = await request(app).post(`/api/shipments/${created.body.id}/cancel`);
     expect(res.status).toBe(409);
     expect(res.body.error).toBe("CANNOT_CANCEL_SHIPMENT");
   });
@@ -382,11 +382,11 @@ describe("Huỷ vận đơn", () => {
 
 describe("Bấm tay trạng thái (đơn tự giao)", () => {
   it("đi tiến thì được", async () => {
-    const { orderId } = await taoDon();
-    const tao = await taoVanDon(orderId, { carrier: "self" });
+    const { orderId } = await createOrder();
+    const created = await createShipment(orderId, { carrier: "self" });
 
     const res = await request(app)
-      .post(`/api/shipments/${tao.body.id}/status`)
+      .post(`/api/shipments/${created.body.id}/status`)
       .send({ status: "PICKED_UP", description: "Shop đã lấy hàng đi giao" });
 
     expect(res.status).toBe(200);
@@ -394,26 +394,26 @@ describe("Bấm tay trạng thái (đơn tự giao)", () => {
   });
 
   it("KHÔNG cho lùi trạng thái", async () => {
-    const { orderId } = await taoDon();
-    const tao = await taoVanDon(orderId, { carrier: "self" });
+    const { orderId } = await createOrder();
+    const created = await createShipment(orderId, { carrier: "self" });
 
     await request(app)
-      .post(`/api/shipments/${tao.body.id}/status`)
+      .post(`/api/shipments/${created.body.id}/status`)
       .send({ status: "PICKED_UP" });
     await request(app)
-      .post(`/api/shipments/${tao.body.id}/status`)
+      .post(`/api/shipments/${created.body.id}/status`)
       .send({ status: "DELIVERED" });
 
-    const lui = await request(app)
-      .post(`/api/shipments/${tao.body.id}/status`)
+    const backward = await request(app)
+      .post(`/api/shipments/${created.body.id}/status`)
       .send({ status: "PICKED_UP" });
 
     // Gọi vẫn thành công nhưng trạng thái GIỮ NGUYÊN, không lùi
-    expect(lui.body.status).toBe("DELIVERED");
+    expect(backward.body.status).toBe("DELIVERED");
   });
 
   it("mốc tự giao cập nhật đơn và tồn kho trong cùng giao dịch", async () => {
-    const { orderId } = await taoDon();
+    const { orderId } = await createOrder();
     const item = await pool.query<{ id: string; sku_id: string }>(
       `SELECT id, sku_id FROM order_items WHERE order_id = $1`, [orderId]
     );
@@ -424,8 +424,8 @@ describe("Bấm tay trạng thái (đơn tự giao)", () => {
        VALUES ($1, $2, $3, 2, 'HOLDING')`,
       [orderId, itemId, skuId]
     );
-    const tao = await taoVanDon(orderId, { carrier: "self" });
-    const endpoint = `/api/shipments/${tao.body.id}/status`;
+    const created = await createShipment(orderId, { carrier: "self" });
+    const endpoint = `/api/shipments/${created.body.id}/status`;
 
     const skip = await request(app).post(endpoint).send({ status: "DELIVERED" });
     expect(skip.status).toBe(409);
@@ -444,17 +444,17 @@ describe("Bấm tay trạng thái (đơn tự giao)", () => {
   });
 
   it("API không cho bấm tay mốc của hãng thật", async () => {
-    const { orderId } = await taoDon();
-    const tao = await taoVanDon(orderId);
+    const { orderId } = await createOrder();
+    const created = await createShipment(orderId);
     const res = await request(app)
-      .post(`/api/shipments/${tao.body.id}/status`)
+      .post(`/api/shipments/${created.body.id}/status`)
       .send({ status: "PICKED_UP" });
     expect(res.status).toBe(409);
     expect(res.body.error).toBe("INVALID_MANUAL_SHIPMENT_STATUS");
   });
 
   it("hàng tự giao hoàn về được nhập lại kho và đơn sang RETURNED", async () => {
-    const { orderId } = await taoDon();
+    const { orderId } = await createOrder();
     const item = await pool.query<{ id: string; sku_id: string }>(
       `SELECT id, sku_id FROM order_items WHERE order_id = $1`, [orderId]
     );
@@ -465,8 +465,8 @@ describe("Bấm tay trạng thái (đơn tự giao)", () => {
        VALUES ($1, $2, $3, 2, 'HOLDING')`,
       [orderId, itemId, skuId]
     );
-    const tao = await taoVanDon(orderId, { carrier: "self" });
-    const endpoint = `/api/shipments/${tao.body.id}/status`;
+    const created = await createShipment(orderId, { carrier: "self" });
+    const endpoint = `/api/shipments/${created.body.id}/status`;
     await request(app).post(endpoint).send({ status: "PICKED_UP" });
     const returned = await request(app).post(endpoint).send({ status: "RETURNED" });
     expect(returned.status).toBe(200);
@@ -477,11 +477,11 @@ describe("Bấm tay trạng thái (đơn tự giao)", () => {
   });
 
   it("chỉ nhận những mốc người giao hàng thật sự biết", async () => {
-    const { orderId } = await taoDon();
-    const tao = await taoVanDon(orderId, { carrier: "self" });
+    const { orderId } = await createOrder();
+    const created = await createShipment(orderId, { carrier: "self" });
 
     const res = await request(app)
-      .post(`/api/shipments/${tao.body.id}/status`)
+      .post(`/api/shipments/${created.body.id}/status`)
       .send({ status: "IN_TRANSIT" });
 
     expect(res.status).toBe(400);
@@ -501,8 +501,8 @@ describe("Đọc dữ liệu cho màn hình", () => {
   });
 
   it("lọc danh sách theo hãng", async () => {
-    const { orderId } = await taoDon();
-    await taoVanDon(orderId);
+    const { orderId } = await createOrder();
+    await createShipment(orderId);
 
     const res = await request(app).get("/api/shipments?carrier=mock&limit=50");
     expect(res.status).toBe(200);

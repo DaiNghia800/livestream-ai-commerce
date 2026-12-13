@@ -54,7 +54,7 @@ interface FakeOptions {
  * lần tra đầu chưa thấy khoá (kẻ thắng chưa commit), lần sau mới thấy.
  */
 function fakePool(opts: FakeOptions): Pool {
-  let lanTraKhoa = 0;
+  let lockReleases = 0;
 
   const query = vi.fn(async (sql: string) => {
     const s = String(sql);
@@ -64,11 +64,11 @@ function fakePool(opts: FakeOptions): Pool {
     }
 
     if (s.includes("FROM order_idempotency_keys")) {
-      lanTraKhoa += 1;
-      const thay = lanTraKhoa >= opts.seenFromLookup;
+      lockReleases += 1;
+      const observed = lockReleases >= opts.seenFromLookup;
       return {
-        rows: thay ? [{ order_id: ORDER_ID, request_hash: opts.storedHash }] : [],
-        rowCount: thay ? 1 : 0,
+        rows: observed ? [{ order_id: ORDER_ID, request_hash: opts.storedHash }] : [],
+        rowCount: observed ? 1 : 0,
       };
     }
 
@@ -151,7 +151,7 @@ describe("Kẻ thua thua ở ràng buộc duy nhất của bảng orders", () =>
 });
 
 describe("Kẻ thua rơi vào nhánh gộp đơn", () => {
-  const trongPhien = { ...params, livestreamId: LIVESTREAM };
+  const inSession = { ...params, livestreamId: LIVESTREAM };
 
   it("nhận ra mình là bản lặp và KHÔNG giữ thêm tồn", async () => {
     // Lần tra đầu chưa thấy khoá vì kẻ thắng chưa commit. `FOR UPDATE`
@@ -163,18 +163,18 @@ describe("Kẻ thua rơi vào nhánh gộp đơn", () => {
     });
 
     const client = await pool.connect();
-    const result = await service(pool).createDraftOrder(trongPhien, "k-1");
+    const result = await service(pool).createDraftOrder(inSession, "k-1");
 
     expect(result.id).toBe(ORDER_ID);
 
     // Thiếu bước tra lại, request lặp bị hiểu nhầm thành bình luận
     // mới và giữ tồn thêm một lần nữa. Kiểm thẳng: không câu nào đụng
     // vào tồn kho hay tạo lượt giữ.
-    const daChay = (client.query as unknown as { mock: { calls: unknown[][] } })
+    const ran = (client.query as unknown as { mock: { calls: unknown[][] } })
       .mock.calls.map((c) => String(c[0]));
-    expect(daChay.some((q) => q.includes("UPDATE inventory"))).toBe(false);
-    expect(daChay.some((q) => q.includes("INSERT INTO reservations"))).toBe(false);
-    expect(daChay.some((q) => q.includes("ROLLBACK"))).toBe(true);
+    expect(ran.some((q) => q.includes("UPDATE inventory"))).toBe(false);
+    expect(ran.some((q) => q.includes("INSERT INTO reservations"))).toBe(false);
+    expect(ran.some((q) => q.includes("ROLLBACK"))).toBe(true);
   });
 
   it("vân tay khác thì báo 422 ngay cả ở nhánh đua", async () => {
@@ -187,7 +187,7 @@ describe("Kẻ thua rơi vào nhánh gộp đơn", () => {
     // Hai request khác nội dung chạy song song không được im lặng
     // nhận chung một đơn — cùng quy tắc như nhánh thường.
     await expect(
-      service(pool).createDraftOrder(trongPhien, "k-1")
+      service(pool).createDraftOrder(inSession, "k-1")
     ).rejects.toBeInstanceOf(IdempotencyKeyReusedError);
   });
 });

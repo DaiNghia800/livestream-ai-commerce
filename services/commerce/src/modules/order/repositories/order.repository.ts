@@ -5,9 +5,9 @@
  */
 
 import {
-  SQL_DIA_CHI_GIAO,
-  SQL_SDT_NGUOI_NHAN,
-  SQL_TEN_NGUOI_NHAN,
+  SQL_DELIVERY_ADDRESS,
+  SQL_RECIPIENT_PHONE,
+  SQL_RECIPIENT_NAME,
 } from "../../shipping/repositories/shipment.repository.js";
 import crypto from "crypto";
 import type { PoolClient } from "pg";
@@ -472,9 +472,9 @@ export async function loadOrder(
             o.shipping_fee::text    AS "shippingFee",
             o.held_until    AS "heldUntil",
             o.confirm_token AS "confirmToken",
-            ${SQL_TEN_NGUOI_NHAN}  AS "recipientName",
-            ${SQL_SDT_NGUOI_NHAN}  AS "recipientPhone",
-            ${SQL_DIA_CHI_GIAO}    AS "shippingAddress",
+            ${SQL_RECIPIENT_NAME}  AS "recipientName",
+            ${SQL_RECIPIENT_PHONE}  AS "recipientPhone",
+            ${SQL_DELIVERY_ADDRESS}    AS "shippingAddress",
             (a.normalized_at IS NOT NULL) AS "addressNormalized",
             l.title         AS "livestreamTitle",
             o.created_at    AS "createdAt"

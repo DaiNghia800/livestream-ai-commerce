@@ -57,15 +57,15 @@ import {
   markShipmentRejected,
   markShipmentUncertain,
   setTrackingToken,
-  type LocVanDon,
-  type VanDon,
+  type ShipmentFilter,
+  type Shipment,
 } from "../repositories/shipment.repository.js";
-import { apDungMocLon } from "./apply-shipment-status.js";
+import { applyMajorCheckpoint } from "./apply-shipment-status.js";
 import {
-  CHANG_GIA_LAP,
-  dungGoiTin,
-  headerXacThuc,
-  moPhongDuocBat,
+  SIMULATED_LEGS,
+  buildPayload,
+  authHeaders,
+  simulationEnabled,
 } from "./simulate-carrier.service.js";
 import { ShippingWebhookService } from "./shipping-webhook.service.js";
 
@@ -75,9 +75,9 @@ import { ShippingWebhookService } from "./shipping-webhook.service.js";
  * Để sống mãi nghĩa là một cái link chuyển tiếp nhầm sẽ lộ thông tin
  * khách vĩnh viễn. 30 ngày đủ cho cả giao chậm lẫn khiếu nại.
  */
-const TRACKING_SONG_NGAY = 30;
+const TRACKING_TTL_DAYS = 30;
 
-export interface TaoVanDonInput {
+export interface CreateShipmentInput {
   orderId: string;
   carrier?: string;
   serviceCode?: string | null;
@@ -93,7 +93,7 @@ export interface TaoVanDonInput {
 export class ShipmentService {
   constructor(private readonly pool: Pool) {}
 
-  async createShipment(input: TaoVanDonInput): Promise<VanDon> {
+  async createShipment(input: CreateShipmentInput): Promise<Shipment> {
     // Hãng khách đã chọn lúc xác nhận là mặc định; shop vẫn ghi đè
     // được khi hộp thoại nêu rõ, nhưng phần chênh phí là của shop.
     // Phải đọc đơn mới biết, nên hãng được chốt bên trong giao dịch.
@@ -103,9 +103,9 @@ export class ShipmentService {
     // Chặn sớm trước khi chạm database khi đã biết chắc sẽ đi GHN (shop
     // nêu hãng, hoặc hãng mặc định là GHN). Kiểm tra lại bên trong giao
     // dịch vì hãng cuối cùng có thể là hãng khách đã chọn.
-    const hangDuKien = getCarrier(input.carrier ?? undefined);
+    const expectedCarrier = getCarrier(input.carrier ?? undefined);
     if (
-      hangDuKien.name === "ghn" &&
+      expectedCarrier.name === "ghn" &&
       (input.weightGram >= 20000 || Number(serviceCode) === 5)
     ) {
       throw new GhnHeavyShipmentNotSupportedError();
@@ -116,7 +116,7 @@ export class ShipmentService {
     let shipmentId: string;
     let clientOrderCode: string;
     let codAmount: string;
-    let diaChi: ShippingAddress;
+    let address: ShippingAddress;
     let orderCode: string;
     let items: Array<{ name: string; quantity: number; price: string }>;
 
@@ -159,13 +159,13 @@ export class ShipmentService {
       //
       // Đặt bằng tổng tiền cho đơn đã trả VNPay là THU CỦA KHÁCH LẦN
       // THỨ HAI. Đây là lỗi tiền bạc, không phải lỗi hiển thị.
-      const conPhaiThu = Math.max(
+      const stillToCollect = Math.max(
         0,
         Number(order.totalAmount) - Number(order.paidAmount)
       );
-      codAmount = String(conPhaiThu);
+      codAmount = String(stillToCollect);
 
-      if (conPhaiThu > 0 && order.codBlocked) {
+      if (stillToCollect > 0 && order.codBlocked) {
         throw new CodNotAllowedError(order.orderCode);
       }
 
@@ -198,7 +198,7 @@ export class ShipmentService {
 
       shipmentId = id;
       orderCode = order.orderCode;
-      diaChi = {
+      address = {
         recipientName: order.address.recipientName,
         recipientPhone: order.address.recipientPhone,
         provinceName: order.address.provinceName,
@@ -222,10 +222,10 @@ export class ShipmentService {
     }
 
     // ── Giai đoạn 2: gọi hãng, KHÔNG giữ transaction nào ────────────
-    let ketQua: Awaited<ReturnType<typeof carrier.createShipment>>;
+    let result: Awaited<ReturnType<typeof carrier.createShipment>>;
     try {
-      ketQua = await carrier.createShipment({
-        to: diaChi,
+      result = await carrier.createShipment({
+        to: address,
         weightGram: input.weightGram,
         lengthCm: input.lengthCm ?? null,
         widthCm: input.widthCm ?? null,
@@ -241,7 +241,7 @@ export class ShipmentService {
     } catch (err) {
       if (err instanceof CarrierRejectedError) {
         // Hãng xác nhận từ chối: an toàn để giải phóng đơn.
-        await this.ghiTuChoi(shipmentId, err.reason);
+        await this.recordRejection(shipmentId, err.reason);
         throw err;
       }
       // Mất mạng/timeout không chứng minh hãng chưa tạo đơn. Giữ
@@ -277,10 +277,10 @@ export class ShipmentService {
 
       await markShipmentCreated(client2, {
         shipmentId,
-        trackingCode: ketQua.trackingCode,
-        feeQuoted: ketQua.fee,
-        serviceCode: ketQua.serviceCode,
-        expectedDeliveryText: ketQua.expectedDeliveryText,
+        trackingCode: result.trackingCode,
+        feeQuoted: result.fee,
+        serviceCode: result.serviceCode,
+        expectedDeliveryText: result.expectedDeliveryText,
       });
 
       await insertEvent(client2, {
@@ -289,7 +289,7 @@ export class ShipmentService {
         mappedStatus: "CREATED",
         occurredAt: new Date(),
         description: `Đã tạo vận đơn qua ${carrier.name}`,
-        rawPayload: ketQua.raw,
+        rawPayload: result.raw,
       });
 
       // Link theo dõi cho khách. Token ngẫu nhiên chứ không phải mã
@@ -299,7 +299,7 @@ export class ShipmentService {
         client2,
         shipmentId,
         crypto.randomBytes(24).toString("base64url"),
-        TRACKING_SONG_NGAY
+        TRACKING_TTL_DAYS
       );
 
       await client2.query("COMMIT");
@@ -310,21 +310,21 @@ export class ShipmentService {
       client2.release();
     }
 
-    const vanDon = await this.getShipment(shipmentId);
-    return vanDon;
+    const shipment = await this.getShipment(shipmentId);
+    return shipment;
   }
 
   /** Ghi lý do hãng từ chối, dùng transaction riêng vì đang ở nhánh lỗi. */
-  private async ghiTuChoi(shipmentId: string, lyDo: string): Promise<void> {
+  private async recordRejection(shipmentId: string, reason: string): Promise<void> {
     const client = await this.pool.connect();
     try {
-      await markShipmentRejected(client, shipmentId, lyDo);
+      await markShipmentRejected(client, shipmentId, reason);
       await insertEvent(client, {
         shipmentId,
         eventCode: "rejected",
         mappedStatus: "REJECTED",
         occurredAt: new Date(),
-        description: lyDo,
+        description: reason,
         rawPayload: null,
       });
     } finally {
@@ -332,11 +332,11 @@ export class ShipmentService {
     }
   }
 
-  async cancelShipment(shipmentId: string): Promise<VanDon> {
+  async cancelShipment(shipmentId: string): Promise<Shipment> {
     const client = await this.pool.connect();
     try {
-      const vanDon = await findShipmentById(client, shipmentId);
-      if (!vanDon) {
+      const shipment = await findShipmentById(client, shipmentId);
+      if (!shipment) {
         throw new ShipmentNotFoundError(shipmentId);
       }
 
@@ -345,18 +345,18 @@ export class ShipmentService {
       // Đánh dấu trước rồi hãng từ chối huỷ là tình huống tệ nhất: hệ
       // thống báo đã huỷ trong khi shipper vẫn đang đi giao, và không
       // ai đi tìm kiện hàng đó nữa.
-      if (vanDon.trackingCode) {
-        const carrier = getCarrier(vanDon.carrier);
+      if (shipment.trackingCode) {
+        const carrier = getCarrier(shipment.carrier);
         if (carrier.supportsApi) {
-          await carrier.cancelShipment(vanDon.trackingCode);
+          await carrier.cancelShipment(shipment.trackingCode);
         }
       }
 
       await client.query("BEGIN");
       try {
-        const huyDuoc = await markShipmentCancelled(client, shipmentId);
-        if (!huyDuoc) {
-          throw new CannotCancelShipmentError(vanDon.status);
+        const wasCancelled = await markShipmentCancelled(client, shipmentId);
+        if (!wasCancelled) {
+          throw new CannotCancelShipmentError(shipment.status);
         }
 
         await insertEvent(client, {
@@ -367,8 +367,8 @@ export class ShipmentService {
           description: "Shop huỷ vận đơn",
           rawPayload: null,
         });
-        await markOrderReadyForReshipment(client, vanDon.orderId);
-        const cancelled = (await findShipmentById(client, shipmentId)) as VanDon;
+        await markOrderReadyForReshipment(client, shipment.orderId);
+        const cancelled = (await findShipmentById(client, shipmentId)) as Shipment;
         await client.query("COMMIT");
         return cancelled;
       } catch (err) {
@@ -380,14 +380,14 @@ export class ShipmentService {
     }
   }
 
-  async getShipment(shipmentId: string): Promise<VanDon> {
+  async getShipment(shipmentId: string): Promise<Shipment> {
     const client = await this.pool.connect();
     try {
-      const vanDon = await findShipmentById(client, shipmentId);
-      if (!vanDon) {
+      const shipment = await findShipmentById(client, shipmentId);
+      if (!shipment) {
         throw new ShipmentNotFoundError(shipmentId);
       }
-      return vanDon;
+      return shipment;
     } finally {
       client.release();
     }
@@ -396,28 +396,28 @@ export class ShipmentService {
   async getShipmentDetail(shipmentId: string): Promise<unknown> {
     const client = await this.pool.connect();
     try {
-      const vanDon = await findShipmentById(client, shipmentId);
-      if (!vanDon) {
+      const shipment = await findShipmentById(client, shipmentId);
+      if (!shipment) {
         throw new ShipmentNotFoundError(shipmentId);
       }
-      const [events, ben] = await Promise.all([
+      const [events, parties] = await Promise.all([
         listEvents(client, shipmentId),
         findShipmentParties(client, shipmentId),
       ]);
 
       return {
-        ...vanDon,
+        ...shipment,
         events,
-        ...ben,
+        ...parties,
         // Kho gửi nằm trong cấu hình chứ không trong database, nhưng
         // màn chi tiết vẫn cần nó: "hàng đi từ đâu" là câu shop hỏi
         // ngay khi bưu tá báo không tìm thấy điểm lấy.
         // Mốc giả lập được, để giao diện biết vẽ nút nào. Rỗng ở
         // production, và rỗng với hãng không nhận webhook.
-        moPhong: moPhongDuocBat()
-          ? (CHANG_GIA_LAP[vanDon.carrier] ?? [])
+        simulated: simulationEnabled()
+          ? (SIMULATED_LEGS[shipment.carrier] ?? [])
           : [],
-        nguoiGui: {
+        sender: {
           name: config.shipFrom.name,
           phone: config.shipFrom.phone,
           streetLine: config.shipFrom.address,
@@ -444,55 +444,55 @@ export class ShipmentService {
     code: string
   ): Promise<unknown> {
     const client = await this.pool.connect();
-    let vanDon;
+    let shipment;
     try {
-      vanDon = await findShipmentById(client, shipmentId);
+      shipment = await findShipmentById(client, shipmentId);
     } finally {
       client.release();
     }
 
-    if (!vanDon) {
+    if (!shipment) {
       throw new ShipmentNotFoundError(shipmentId);
     }
 
-    const chang = CHANG_GIA_LAP[vanDon.carrier];
-    if (!chang) {
+    const legs = SIMULATED_LEGS[shipment.carrier];
+    if (!legs) {
       throw new InvalidSimulationStepError(
-        `Hãng "${vanDon.carrier}" không nhận webhook nên không giả lập ` +
+        `Hãng "${shipment.carrier}" không nhận webhook nên không giả lập ` +
           `được. Đơn tự giao thì bấm tay, hãng giả thì tự chạy.`
       );
     }
-    if (!chang.some((c) => c.code === code)) {
+    if (!legs.some((c) => c.code === code)) {
       throw new InvalidSimulationStepError(
         `Mốc "${code}" không có trong hành trình của hãng ` +
-          `"${vanDon.carrier}".`
+          `"${shipment.carrier}".`
       );
     }
 
-    const than = JSON.stringify(
-      dungGoiTin(
+    const body = JSON.stringify(
+      buildPayload(
         {
-          carrier: vanDon.carrier,
-          trackingCode: vanDon.trackingCode,
-          clientOrderCode: vanDon.clientOrderCode,
-          codAmount: vanDon.codAmount,
+          carrier: shipment.carrier,
+          trackingCode: shipment.trackingCode,
+          clientOrderCode: shipment.clientOrderCode,
+          codAmount: shipment.codAmount,
         },
         code
       )
     );
 
-    const ketQua = await new ShippingWebhookService(this.pool).handle(
-      vanDon.carrier,
-      JSON.parse(than),
-      headerXacThuc(vanDon.carrier, than),
+    const result = await new ShippingWebhookService(this.pool).handle(
+      shipment.carrier,
+      JSON.parse(body),
+      authHeaders(shipment.carrier, body),
       // Hãng ký theo thân NGUYÊN BẢN, nên phải đưa đúng chuỗi vừa ký.
-      than
+      body
     );
 
-    return { ...ketQua, chiTiet: await this.getShipmentDetail(shipmentId) };
+    return { ...result, detail: await this.getShipmentDetail(shipmentId) };
   }
 
-  async listForMerchant(filter: Partial<LocVanDon>): Promise<unknown[]> {
+  async listForMerchant(filter: Partial<ShipmentFilter>): Promise<unknown[]> {
     const client = await this.pool.connect();
     try {
       return await listShipments(client, {
@@ -512,22 +512,22 @@ export class ShipmentService {
    */
   async pushManualStatus(
     shipmentId: string,
-    to: VanDon["status"],
+    to: Shipment["status"],
     description = "Shop cập nhật"
-  ): Promise<VanDon> {
+  ): Promise<Shipment> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
 
-      const vanDon = await findShipmentById(client, shipmentId);
-      if (!vanDon) {
+      const shipment = await findShipmentById(client, shipmentId);
+      if (!shipment) {
         throw new ShipmentNotFoundError(shipmentId);
       }
 
-      if (vanDon.carrier !== "self") {
+      if (shipment.carrier !== "self") {
         throw new InvalidManualShipmentStatusError("Chỉ vận đơn shop tự giao mới được cập nhật trạng thái bằng tay.");
       }
-      if (vanDon.status === "CREATED" && to !== "PICKED_UP") {
+      if (shipment.status === "CREATED" && to !== "PICKED_UP") {
         throw new InvalidManualShipmentStatusError("Cần ghi nhận đã lấy hàng trước khi cập nhật các mốc giao tiếp theo.");
       }
 
@@ -550,22 +550,22 @@ export class ShipmentService {
       // cầu chạy đua nhau, KHÔNG chặn đi lùi — bấm DELIVERED rồi bấm
       // PICKED_UP thì `from` vẫn khớp và trạng thái tụt ngược. Phép
       // so thứ hạng dưới đây mới là thứ chặn chuyện đó.
-      if (canAdvance(vanDon.status, to)) {
+      if (canAdvance(shipment.status, to)) {
         const changed = await advanceStatus(client, {
           shipmentId,
-          from: vanDon.status,
+          from: shipment.status,
           to,
           occurredAt: now,
-          tangLanGiao: vanDon.status === "FAILED",
+          incrementAttempt: shipment.status === "FAILED",
         });
         if (changed) {
-          await apDungMocLon(client, vanDon, to, description);
+          await applyMajorCheckpoint(client, shipment, to, description);
         }
       }
 
-      const sau = (await findShipmentById(client, shipmentId)) as VanDon;
+      const after = (await findShipmentById(client, shipmentId)) as Shipment;
       await client.query("COMMIT");
-      return sau;
+      return after;
     } catch (err) {
       await client.query("ROLLBACK");
       throw err;

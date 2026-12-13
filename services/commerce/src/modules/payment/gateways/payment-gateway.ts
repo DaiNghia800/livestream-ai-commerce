@@ -149,12 +149,12 @@ export function assertSandbox(url: string, gateway: string): void {
  * ký và chỉ nhận IPv4. Gửi `::1` thì giao dịch bị từ chối mà thông
  * báo không hề nhắc tới IP, nên rất khó lần ra.
  */
-export function chuanHoaIp(ip: string | undefined | null): string {
+export function normalizeIp(ip: string | undefined | null): string {
   if (!ip) return "127.0.0.1";
   const s = ip.trim();
   if (s === "::1" || s === "::") return "127.0.0.1";
   // Dạng ánh xạ IPv4: ::ffff:203.0.113.5
-  const anhXa = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(s);
-  if (anhXa) return anhXa[1];
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(s);
+  if (mapped) return mapped[1];
   return s;
 }

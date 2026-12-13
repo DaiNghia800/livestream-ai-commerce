@@ -21,19 +21,19 @@ import { config } from "../src/config.js";
 const API = `http://localhost:${config.port}${config.apiPrefix}`;
 const pool = new pg.Pool({ connectionString: config.databaseUrl });
 
-async function dungDon(): Promise<{ orderId: string; orderCode: string }> {
-  const hau = Date.now().toString(36);
+async function buildOrder(): Promise<{ orderId: string; orderCode: string }> {
+  const suffix = Date.now().toString(36);
 
   // SKU + tồn kho
   const sp = await pool.query<{ id: string }>(
     `INSERT INTO products (shop_id, code, name)
      VALUES (1, $1, 'Áo thun demo vận chuyển') RETURNING id`,
-    [`SHIPDEMO-${hau}`]
+    [`SHIPDEMO-${suffix}`]
   );
   const sku = await pool.query<{ id: string }>(
     `INSERT INTO product_skus (product_id, sku_code, variant_name, price)
      VALUES ($1, $2, 'M', 250000) RETURNING id`,
-    [sp.rows[0].id, `SHIPDEMO-${hau}-M`]
+    [sp.rows[0].id, `SHIPDEMO-${suffix}-M`]
   );
   const skuId = sku.rows[0].id;
 
@@ -46,7 +46,7 @@ async function dungDon(): Promise<{ orderId: string; orderCode: string }> {
   );
 
   // Địa chỉ BA CẤP — danh mục GHN bản thử chưa nhận địa chỉ 2 cấp.
-  const dc = await pool.query<{ id: string }>(
+  const address = await pool.query<{ id: string }>(
     `INSERT INTO addresses (
          recipient_name, recipient_phone, province_name, district_name,
          ward_name, street_line, is_new_format, normalized_at)
@@ -55,19 +55,19 @@ async function dungDon(): Promise<{ orderId: string; orderCode: string }> {
      RETURNING id`
   );
 
-  const orderCode = `LIVE-SHIP-${hau}`;
-  const don = await pool.query<{ id: string }>(
+  const orderCode = `LIVE-SHIP-${suffix}`;
+  const order = await pool.query<{ id: string }>(
     `INSERT INTO orders (
          order_code, customer_id, merchant_id, source, status,
          total_amount, held_until, address_id, idempotency_key)
      VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'BUTTON', 'CONFIRMED',
              500000, NOW() + interval '2 hours', $2, gen_random_uuid()::text)
      RETURNING id`,
-    [orderCode, dc.rows[0].id]
+    [orderCode, address.rows[0].id]
   );
-  const orderId = don.rows[0].id;
+  const orderId = order.rows[0].id;
 
-  const dong = await pool.query<{ id: string }>(
+  const line = await pool.query<{ id: string }>(
     `INSERT INTO order_items (order_id, sku_id, quantity, requested_qty, unit_price)
      VALUES ($1, $2, 2, 2, 250000) RETURNING id`,
     [orderId, skuId]
@@ -78,22 +78,22 @@ async function dungDon(): Promise<{ orderId: string; orderCode: string }> {
   await pool.query(
     `INSERT INTO reservations (order_id, order_item_id, sku_id, quantity, status)
      VALUES ($1, $2, $3, 2, 'HOLDING')`,
-    [orderId, dong.rows[0].id, skuId]
+    [orderId, line.rows[0].id, skuId]
   );
 
   return { orderId, orderCode };
 }
 
 async function main() {
-  const hang = process.argv[2] ?? config.defaultCarrier;
+  const carrier = process.argv[2] ?? config.defaultCarrier;
 
   // Service phải đang chạy: script gọi qua HTTP để đi đúng toàn bộ
   // đường dẫn thật (kiểm tra dữ liệu, guard nghiệp vụ, controller),
   // chứ không gọi tắt vào service.
-  const song = await fetch(`http://localhost:${config.port}/health`)
+  const alive = await fetch(`http://localhost:${config.port}/health`)
     .then((r) => r.ok)
     .catch(() => false);
-  if (!song) {
+  if (!alive) {
     console.log(
       `\n  ✗ Chưa thấy service ở cổng ${config.port}. Chạy "npm run dev" trước.\n`
     );
@@ -101,13 +101,13 @@ async function main() {
     return;
   }
 
-  const { orderId, orderCode } = await dungDon();
+  const { orderId, orderCode } = await buildOrder();
   console.log(`\n  Đã dựng đơn ${orderCode}`);
 
   const res = await fetch(`${API}/shipments`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ orderId, carrier: hang, weightGram: 600 }),
+    body: JSON.stringify({ orderId, carrier, weightGram: 600 }),
   });
   const body = (await res.json()) as Record<string, unknown>;
 

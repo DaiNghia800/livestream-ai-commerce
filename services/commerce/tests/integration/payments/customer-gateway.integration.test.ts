@@ -28,7 +28,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function donNhap() {
+async function draftOrder() {
   const sku = await createSkuWithStock(pool, 10);
   const res = await request(app)
     .post("/api/orders/draft")
@@ -43,7 +43,7 @@ async function donNhap() {
   return res.body.confirmToken as string;
 }
 
-async function xacNhan(token: string, paymentMethod?: "COD" | "ONLINE") {
+async function confirm(token: string, paymentMethod?: "COD" | "ONLINE") {
   const res = await request(app)
     .post(`/api/orders/confirm/${token}`)
     .send({
@@ -60,7 +60,7 @@ describe("Khách mở phiên thanh toán trực tuyến", () => {
   it("liệt kê đủ các cổng, kèm cổng chưa khai khoá", async () => {
     // Ẩn cổng chưa sẵn sàng thì shop không biết thiếu gì để bật,
     // còn khách không hiểu vì sao chỉ có một lựa chọn.
-    const token = await donNhap();
+    const token = await draftOrder();
 
     const res = await request(app).get(
       `/api/payments/customer/confirm/${token}/gateways`
@@ -81,8 +81,8 @@ describe("Khách mở phiên thanh toán trực tuyến", () => {
   });
 
   it("đơn đã xác nhận thì mở được phiên và trả địa chỉ cổng", async () => {
-    const token = await donNhap();
-    await xacNhan(token, "ONLINE");
+    const token = await draftOrder();
+    await confirm(token, "ONLINE");
 
     const res = await request(app)
       .post(`/api/payments/customer/confirm/${token}/checkout`)
@@ -96,7 +96,7 @@ describe("Khách mở phiên thanh toán trực tuyến", () => {
   it("đơn CHƯA xác nhận thì từ chối, không mở phiên", async () => {
     // Mở phiên cho một đơn chưa chốt là thu tiền của một thứ khách
     // còn chưa đồng ý mua.
-    const token = await donNhap();
+    const token = await draftOrder();
 
     const res = await request(app)
       .post(`/api/payments/customer/confirm/${token}/checkout`)
@@ -114,8 +114,8 @@ describe("Khách mở phiên thanh toán trực tuyến", () => {
   });
 
   it("chọn COD lúc xác nhận thì ghi đúng khoản thu COD", async () => {
-    const token = await donNhap();
-    await xacNhan(token, "COD");
+    const token = await draftOrder();
+    await confirm(token, "COD");
 
     const r = await pool.query<{ method: string; amount: string }>(
       `SELECT p.method, p.amount::text AS amount
@@ -130,8 +130,8 @@ describe("Khách mở phiên thanh toán trực tuyến", () => {
     // Mặc định COD nghe tiện, nhưng mọi lời gọi cũ sẽ lặng lẽ sinh
     // một khoản thu và endpoint tạo khoản thu của module thanh toán
     // gặp ngay xung đột — đổi hành vi mà bên gọi không hề yêu cầu.
-    const token = await donNhap();
-    await xacNhan(token);
+    const token = await draftOrder();
+    await confirm(token);
 
     const r = await pool.query(
       `SELECT 1 FROM payments p JOIN orders o ON o.id = p.order_id
@@ -147,7 +147,7 @@ describe("COD ngay tại bước xác nhận", () => {
     // Trước đây chốt chặn chỉ nằm ở module thanh toán. Chọn COD tại
     // bước xác nhận là lách qua được: đơn chốt xong, khoản thu COD đã
     // ghi, lúc bưu tá tới mới lộ.
-    const token = await donNhap();
+    const token = await draftOrder();
     await pool.query(
       `UPDATE orders SET cod_blocked = TRUE WHERE confirm_token = $1`,
       [token]
@@ -166,18 +166,18 @@ describe("COD ngay tại bước xác nhận", () => {
     expect(res.body.error).toBe("CodNotAllowed");
 
     // Giao dịch phải lùi hết: đơn chưa chốt, không có khoản thu nào.
-    const r = await pool.query<{ status: string; so: string }>(
-      `SELECT o.status, (SELECT count(*) FROM payments p WHERE p.order_id = o.id)::text AS so
+    const r = await pool.query<{ status: string; count: string }>(
+      `SELECT o.status, (SELECT count(*) FROM payments p WHERE p.order_id = o.id)::text AS count
          FROM orders o WHERE o.confirm_token = $1`,
       [token]
     );
     expect(r.rows[0].status).not.toBe("CONFIRMED");
-    expect(r.rows[0].so).toBe("0");
+    expect(r.rows[0].count).toBe("0");
   });
 
   it("khách sạch chọn COD thì chốt xong là xong, khoản thu ghi COD", async () => {
-    const token = await donNhap();
-    const res = await xacNhan(token, "COD");
+    const token = await draftOrder();
+    const res = await confirm(token, "COD");
     expect(res.body.status).toBe("CONFIRMED");
 
     const r = await pool.query<{ method: string; status: string }>(

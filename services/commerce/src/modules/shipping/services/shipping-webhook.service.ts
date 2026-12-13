@@ -28,18 +28,18 @@ import {
   recalcPaidAmount,
 } from "../../payment/repositories/payment.repository.js";
 import { STATUS_RANK, canAdvance, getCarrier } from "../carriers/index.js";
-import { apDungMocLon } from "./apply-shipment-status.js";
+import { applyMajorCheckpoint } from "./apply-shipment-status.js";
 import type { ShipmentStatus } from "../carriers/index.js";
 import {
   advanceStatus,
   findShipmentForEvent,
   insertEvent,
   updateMeasured,
-  type VanDon,
+  type Shipment,
 } from "../repositories/shipment.repository.js";
 
 /** Vì sao một gói tin không dẫn tới thay đổi nào. Dùng để ghi log. */
-export type KetQuaWebhook =
+export type WebhookResult =
   | "APPLIED"
   | "DUPLICATE"
   | "UNKNOWN_SHIPMENT"
@@ -47,8 +47,8 @@ export type KetQuaWebhook =
   | "NO_CHANGE"
   | "OUT_OF_ORDER";
 
-export interface PhanHoiWebhook {
-  ketQua: KetQuaWebhook;
+export interface WebhookResponse {
+  result: WebhookResult;
   shipmentId?: string;
   status?: ShipmentStatus;
 }
@@ -62,7 +62,7 @@ export class ShippingWebhookService {
     body: unknown,
     headers: Record<string, string | undefined>,
     rawBody?: Buffer | string
-  ): Promise<PhanHoiWebhook> {
+  ): Promise<WebhookResponse> {
     const carrier = getCarrier(carrierName);
     const event = carrier.parseWebhook(body, headers, rawBody);
 
@@ -70,7 +70,7 @@ export class ShippingWebhookService {
     try {
       await client.query("BEGIN");
 
-      const vanDon = await findShipmentForEvent(client, {
+      const shipment = await findShipmentForEvent(client, {
         trackingCode: event.trackingCode,
         clientOrderCode: event.clientOrderCode,
       });
@@ -78,15 +78,15 @@ export class ShippingWebhookService {
       // Không tìm thấy: có thể gói tin của tài khoản khác dùng chung
       // webhook, hoặc vận đơn đã bị xoá. Vẫn trả 2xx — bắt hãng gửi
       // lại mãi một sự kiện ta không bao giờ nhận ra là vô ích.
-      if (!vanDon) {
+      if (!shipment) {
         await client.query("COMMIT");
-        return { ketQua: "UNKNOWN_SHIPMENT" };
+        return { result: "UNKNOWN_SHIPMENT" };
       }
 
       // LỚP 2: trùng thì dừng ở đây. Phải nằm TRƯỚC mọi tác dụng phụ,
       // nếu không sự kiện gửi lại sẽ trừ kho thêm một lần nữa.
-      const moi = await insertEvent(client, {
-        shipmentId: vanDon.id,
+      const inserted = await insertEvent(client, {
+        shipmentId: shipment.id,
         eventCode: event.eventCode,
         mappedStatus: event.mappedStatus,
         occurredAt: event.occurredAt,
@@ -94,16 +94,16 @@ export class ShippingWebhookService {
         rawPayload: body,
       });
 
-      if (!moi) {
+      if (!inserted) {
         await client.query("COMMIT");
-        return { ketQua: "DUPLICATE", shipmentId: vanDon.id };
+        return { result: "DUPLICATE", shipmentId: shipment.id };
       }
 
       // Hãng cân lại ở kho trung chuyển rồi sửa cước. Cập nhật kể cả
       // khi sự kiện không mang trạng thái mới.
       if (event.weightGram !== null || event.feeActual !== null) {
         await updateMeasured(client, {
-          shipmentId: vanDon.id,
+          shipmentId: shipment.id,
           weightGram: event.weightGram,
           feeActual: event.feeActual,
         });
@@ -115,9 +115,9 @@ export class ShippingWebhookService {
       // KHÔNG mang trạng thái mới (GHN dùng Type="cod" riêng). Để sau
       // thì nó rơi vào nhánh "mã lạ" và tiền không bao giờ được ghi.
       if (event.codTransferred) {
-        await this.ghiNhanTienCod(
+        await this.recordCodCollected(
           client,
-          vanDon,
+          shipment,
           event.codTransferred,
           carrier.name,
           body
@@ -128,7 +128,7 @@ export class ShippingWebhookService {
       // lỗi, vì một mã chưa biết không đáng để endpoint chết.
       if (!event.mappedStatus) {
         await client.query("COMMIT");
-        return { ketQua: "UNKNOWN_STATUS", shipmentId: vanDon.id };
+        return { result: "UNKNOWN_STATUS", shipmentId: shipment.id };
       }
 
       // LỚP 3: chỉ tiến, không lùi.
@@ -139,30 +139,30 @@ export class ShippingWebhookService {
       // CREATED), cái sau là dấu hiệu sự kiện về sai thứ tự và đáng
       // để ý. Gộp chung thì log đầy OUT_OF_ORDER và không ai còn tin
       // nhãn đó nữa.
-      if (STATUS_RANK[event.mappedStatus] === STATUS_RANK[vanDon.status]) {
+      if (STATUS_RANK[event.mappedStatus] === STATUS_RANK[shipment.status]) {
         await client.query("COMMIT");
-        return { ketQua: "NO_CHANGE", shipmentId: vanDon.id };
+        return { result: "NO_CHANGE", shipmentId: shipment.id };
       }
 
-      if (!canAdvance(vanDon.status, event.mappedStatus)) {
+      if (!canAdvance(shipment.status, event.mappedStatus)) {
         await client.query("COMMIT");
-        return { ketQua: "OUT_OF_ORDER", shipmentId: vanDon.id };
+        return { result: "OUT_OF_ORDER", shipmentId: shipment.id };
       }
 
       await advanceStatus(client, {
-        shipmentId: vanDon.id,
-        from: vanDon.status,
+        shipmentId: shipment.id,
+        from: shipment.status,
         to: event.mappedStatus,
         occurredAt: event.occurredAt,
-        tangLanGiao: vanDon.status === "FAILED",
+        incrementAttempt: shipment.status === "FAILED",
       });
 
-      await apDungMocLon(client, vanDon, event.mappedStatus, event.description);
+      await applyMajorCheckpoint(client, shipment, event.mappedStatus, event.description);
 
       await client.query("COMMIT");
       return {
-        ketQua: "APPLIED",
-        shipmentId: vanDon.id,
+        result: "APPLIED",
+        shipmentId: shipment.id,
         status: event.mappedStatus,
       };
     } catch (err) {
@@ -188,28 +188,28 @@ export class ShippingWebhookService {
    * thì số tiền vẫn đúng, và bất biến
    * `payments.paid_amount == SUM(payment_transactions)` giữ nguyên.
    */
-  private async ghiNhanTienCod(
+  private async recordCodCollected(
     client: Parameters<typeof advanceStatus>[0],
-    vanDon: VanDon,
+    shipment: Shipment,
     cod: { amount: string; reference: string },
-    tenHang: string,
-    goiTinGoc: unknown
+    carrierName: string,
+    rawPayload: unknown
   ): Promise<void> {
-    const provider = `${tenHang}-cod`.slice(0, 20);
+    const provider = `${carrierName}-cod`.slice(0, 20);
 
-    let payment = await findPaymentByOrder(client, vanDon.orderId);
+    let payment = await findPaymentByOrder(client, shipment.orderId);
 
     // Đơn COD thuần có thể chưa có dòng thu tiền nào. Tạo lúc tiền
     // về, với số tiền đúng bằng khoản đã nhờ hãng thu hộ.
     if (!payment) {
       await insertPayment(client, {
-        orderId: vanDon.orderId,
+        orderId: shipment.orderId,
         method: "COD",
-        amount: vanDon.codAmount,
-        txnRef: `COD-${vanDon.clientOrderCode}`.slice(0, 64),
+        amount: shipment.codAmount,
+        txnRef: `COD-${shipment.clientOrderCode}`.slice(0, 64),
         provider,
       });
-      payment = await findPaymentByOrder(client, vanDon.orderId);
+      payment = await findPaymentByOrder(client, shipment.orderId);
     }
 
     if (!payment) return;
@@ -219,7 +219,7 @@ export class ShippingWebhookService {
       provider,
       providerTxnId: cod.reference,
       amount: cod.amount,
-      rawPayload: goiTinGoc,
+      rawPayload,
     });
 
     await recalcPaidAmount(client, payment.id);

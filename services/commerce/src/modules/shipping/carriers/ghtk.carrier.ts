@@ -48,7 +48,7 @@ export interface GhtkConfig {
  * Mã shipper tự báo (123, 45, 49...) được xếp cùng nhóm với mã hệ
  * thống xác nhận, vì với người bán thì ý nghĩa là một.
  */
-const ANH_XA: Record<string, ShipmentStatus> = {
+const STATUS_MAP: Record<string, ShipmentStatus> = {
   "-1": "CANCELLED",
   "1": "CREATED",
   "2": "CREATED",
@@ -71,30 +71,30 @@ export class GhtkCarrier implements ShippingCarrier {
   readonly supportsApi = true;
 
   constructor(private readonly cfg: GhtkConfig) {
-    const thieu = missingKeys({
+    const missing = missingKeys({
       GHTK_TOKEN: cfg.token,
       GHTK_PARTNER_CODE: cfg.partnerCode,
       GHTK_WEBHOOK_SECRET: cfg.webhookSecret,
     });
-    if (thieu.length > 0) {
-      throw new CarrierNotConfiguredError("ghtk", thieu);
+    if (missing.length > 0) {
+      throw new CarrierNotConfiguredError("ghtk", missing);
     }
     assertSandbox(cfg.baseUrl, "ghtk");
   }
 
-  private async goi<T>(
-    duongDan: string,
-    phuongThuc: "GET" | "POST",
-    than?: unknown
+  private async callApi<T>(
+    path: string,
+    method: "GET" | "POST",
+    body?: unknown
   ): Promise<T> {
-    const res = await fetch(`${this.cfg.baseUrl}${duongDan}`, {
-      method: phuongThuc,
+    const res = await fetch(`${this.cfg.baseUrl}${path}`, {
+      method,
       headers: {
         "Content-Type": "application/json",
         Token: this.cfg.token,
         "X-Client-Source": this.cfg.partnerCode,
       },
-      body: than ? JSON.stringify(than) : undefined,
+      body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15_000),
     });
 
@@ -129,7 +129,7 @@ export class GhtkCarrier implements ShippingCarrier {
       value: request.insuranceValue,
     });
 
-    const data = await this.goi<{ fee?: { fee?: number } }>(
+    const data = await this.callApi<{ fee?: { fee?: number } }>(
       `/services/shipment/fee?${q.toString()}`,
       "GET"
     );
@@ -147,7 +147,7 @@ export class GhtkCarrier implements ShippingCarrier {
   ): Promise<CreateShipmentResult> {
     const to = request.to;
 
-    const data = await this.goi<{
+    const data = await this.callApi<{
       order?: { label?: string; fee?: number; estimated_deliver_time?: string };
     }>("/services/shipment/order/?ver=1.5", "POST", {
       products: request.items.map((it) => ({
@@ -197,14 +197,14 @@ export class GhtkCarrier implements ShippingCarrier {
   }
 
   async cancelShipment(trackingCode: string): Promise<void> {
-    await this.goi(
+    await this.callApi(
       `/services/shipment/cancel/${encodeURIComponent(trackingCode)}`,
       "POST"
     );
   }
 
   async getTracking(trackingCode: string): Promise<TrackingEvent[]> {
-    const data = await this.goi<{
+    const data = await this.callApi<{
       order?: { status?: number; status_text?: string; modified?: string };
     }>(`/services/shipment/v2/${encodeURIComponent(trackingCode)}`, "GET");
 
@@ -214,7 +214,7 @@ export class GhtkCarrier implements ShippingCarrier {
     return [
       {
         eventCode: String(st),
-        mappedStatus: ANH_XA[String(st)] ?? null,
+        mappedStatus: STATUS_MAP[String(st)] ?? null,
         occurredAt: data.order?.modified
           ? new Date(data.order.modified)
           : new Date(),
@@ -241,7 +241,7 @@ export class GhtkCarrier implements ShippingCarrier {
 
     return {
       eventCode: st || "unknown",
-      mappedStatus: ANH_XA[st] ?? null,
+      mappedStatus: STATUS_MAP[st] ?? null,
       occurredAt: b.action_time ? new Date(String(b.action_time)) : new Date(),
       description: String(b.reason ?? b.status_text ?? st),
       clientOrderCode: b.partner_id ? String(b.partner_id) : null,

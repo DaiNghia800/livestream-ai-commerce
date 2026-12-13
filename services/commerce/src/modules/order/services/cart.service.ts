@@ -26,7 +26,7 @@ import type { DraftOrderResult, Order } from "../types/order.types.js";
 import type { DraftOrderService } from "./draft-order.service.js";
 import type { OrderLifecycleService } from "./order-lifecycle.service.js";
 
-export const SO_LUONG_TOI_DA = 100;
+export const MAX_QUANTITY = 100;
 
 export interface AddCartItemParams {
   livestreamId: string;
@@ -87,14 +87,14 @@ export class CartService {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
-      const muc = await lockCartOrderOfItem(client, userId, itemId);
-      if (!muc) throw new OrderNotFoundError(itemId);
+      const item = await lockCartOrderOfItem(client, userId, itemId);
+      if (!item) throw new OrderNotFoundError(itemId);
 
       await setCartItemQuantity(client, itemId, quantity);
 
-      const kq = await loadOrder(client, muc.orderId);
+      const result = await loadOrder(client, item.orderId);
       await client.query("COMMIT");
-      return kq;
+      return result;
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);
       throw err;
@@ -109,15 +109,15 @@ export class CartService {
     let orderId: string;
     try {
       await client.query("BEGIN");
-      const muc = await lockCartOrderOfItem(client, userId, itemId);
-      if (!muc) throw new OrderNotFoundError(itemId);
-      orderId = muc.orderId;
+      const item = await lockCartOrderOfItem(client, userId, itemId);
+      if (!item) throw new OrderNotFoundError(itemId);
+      orderId = item.orderId;
 
       await deleteCartItem(client, itemId);
-      const conLai = await countCartItems(client, orderId);
+      const remaining = await countCartItems(client, orderId);
       await client.query("COMMIT");
 
-      if (conLai > 0) {
+      if (remaining > 0) {
         return await loadOrder(client, orderId);
       }
     } catch (err) {

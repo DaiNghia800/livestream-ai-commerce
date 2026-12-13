@@ -152,8 +152,8 @@ describe("Outbox publisher", () => {
     await job.runOnce();
     await job.runOnce();
 
-    const lanGui = transport.received.filter((e) => e.id === event.id);
-    expect(lanGui).toHaveLength(1);
+    const deliveries = transport.received.filter((e) => e.id === event.id);
+    expect(deliveries).toHaveLength(1);
     expect((await readEvent(event.id)).attempts).toBe(1);
   });
 
@@ -232,26 +232,26 @@ describe("Outbox publisher", () => {
 
   it("một sự kiện hỏng không kéo theo những cái còn lại", async () => {
     const transport = new FakeTransport();
-    const hong = await seedEvent("se.hong");
-    const tot = await seedEvent("se.tot");
-    transport.failFor = (e) => e.id === hong.id;
+    const broken = await seedEvent("se.hong");
+    const good = await seedEvent("se.tot");
+    transport.failFor = (e) => e.id === broken.id;
 
     const job = new PublishOutboxJob(pool, transport);
     await job.runOnce();
 
-    expect((await readEvent(hong.id)).status).toBe("PENDING");
-    expect((await readEvent(tot.id)).status).toBe("SENT");
+    expect((await readEvent(broken.id)).status).toBe("PENDING");
+    expect((await readEvent(good.id)).status).toBe("SENT");
   });
 
   it("sự kiện hỏng KHÔNG chặn đường sự kiện mới", async () => {
     const transport = new FakeTransport();
-    const cu = await seedEvent("cu");
-    transport.failFor = (e) => e.id === cu.id;
+    const older = await seedEvent("cu");
+    transport.failFor = (e) => e.id === older.id;
 
     await new PublishOutboxJob(pool, transport).runOnce();
-    expect((await readEvent(cu.id)).status).toBe("PENDING");
+    expect((await readEvent(older.id)).status).toBe("PENDING");
 
-    const moi = await seedEvent("moi");
+    const newer = await seedEvent("moi");
 
     // Hỏi thẳng tầng nhận việc thay vì chạy job: lô của job có hạn
     // suất, mà các file test khác chạy song song cũng đang sinh sự
@@ -267,8 +267,8 @@ describe("Outbox publisher", () => {
         leaseSeconds: 30,
       });
       const ids = claimed.map((e) => e.id);
-      expect(ids).not.toContain(cu.id);
-      expect(ids).toContain(moi.id);
+      expect(ids).not.toContain(older.id);
+      expect(ids).toContain(newer.id);
     } finally {
       client.release();
     }
@@ -434,10 +434,10 @@ describe("Sự kiện tồn kho cho màn hình shop", () => {
       }
     }
 
-    const cuaDonNay = transport.received.filter(
+    const forThisOrder = transport.received.filter(
       (e) => e.aggregateId === draft.id || e.aggregateId === sku
     );
-    expect(cuaDonNay.map((e) => e.eventType).sort()).toEqual([
+    expect(forThisOrder.map((e) => e.eventType).sort()).toEqual([
       "inventory.changed",
       "order.confirmed",
       "order.drafted",

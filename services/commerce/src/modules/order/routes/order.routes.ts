@@ -31,10 +31,10 @@ function optionalAuth(repository: IAuthRepository) {
       return;
     }
     // Nuốt 401 của authenticate(): res giả chỉ gọi next().
-    const resGia = {
+    const fakeRes = {
       status: () => ({ json: () => next() }),
     } as unknown as Response;
-    void strict(req, resGia, next);
+    void strict(req, fakeRes, next);
   };
 }
 
@@ -49,7 +49,7 @@ export function createOrderRouter(
   const router = Router();
   const pool = customPool ?? defaultPool;
   const authRepository = customAuthRepository ?? new PostgresAuthRepository();
-  const taiKhoanTuyChon = optionalAuth(authRepository);
+  const optionalAccount = optionalAuth(authRepository);
 
   const draftController = new OrderController(
     createDraftOrderService(pool)
@@ -128,11 +128,11 @@ export function createOrderRouter(
     }
   });
 
-  router.get("/confirm/:token", taiKhoanTuyChon, lifecycleController.openConfirmLink);
-  router.post("/confirm/:token/shipping-options", taiKhoanTuyChon, lifecycleController.shippingOptions);
+  router.get("/confirm/:token", optionalAccount, lifecycleController.openConfirmLink);
+  router.post("/confirm/:token/shipping-options", optionalAccount, lifecycleController.shippingOptions);
   // Giỏ chưa thành đơn (màn Thanh toán trên trang live) hỏi giá trước khi đặt.
   router.post("/shipping-options", lifecycleController.shippingOptionsForCart);
-  router.post("/confirm/:token", taiKhoanTuyChon, lifecycleController.confirm);
+  router.post("/confirm/:token", optionalAccount, lifecycleController.confirm);
 
   // Luồng shop
   router.post("/draft", draftController.createDraft);

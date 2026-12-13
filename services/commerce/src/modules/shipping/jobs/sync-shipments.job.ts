@@ -35,9 +35,9 @@ import {
   markOrderProcessing,
   setTrackingToken,
   touchSynced,
-  type VanDon,
+  type Shipment,
 } from "../repositories/shipment.repository.js";
-import { apDungMocLon } from "../services/apply-shipment-status.js";
+import { applyMajorCheckpoint } from "../services/apply-shipment-status.js";
 
 export interface SyncShipmentsJobOptions {
   /** Khoảng cách giữa hai lượt quét. Mặc định 2 phút. */
@@ -72,7 +72,7 @@ export interface SyncRunResult {
 }
 
 /** Trạng thái còn sống, tức còn đáng hỏi lại. */
-const CON_SONG = [
+const LIVE_STATUSES = [
   "CREATED",
   "PICKED_UP",
   "IN_TRANSIT",
@@ -111,7 +111,7 @@ export class SyncShipmentsJob {
    * kẹt ở kho trung chuyển cả tuần bị hỏi mấy trăm lần, và hết hạn
    * mức gọi API của hãng.
    */
-  private async timVanDonIm(client: PoolClient): Promise<VanDon[]> {
+  private async findStaleShipments(client: PoolClient): Promise<Shipment[]> {
     const r = await client.query<{ id: string }>(
       `SELECT s.id
          FROM shipments s
@@ -131,15 +131,15 @@ export class SyncShipmentsJob {
           )
         ORDER BY s.last_synced_at NULLS FIRST
         LIMIT $3`,
-      [CON_SONG, this.staleMinutes, this.batchSize]
+      [LIVE_STATUSES, this.staleMinutes, this.batchSize]
     );
 
-    const ds: VanDon[] = [];
+    const list: Shipment[] = [];
     for (const row of r.rows) {
       const v = await findShipmentById(client, row.id);
-      if (v) ds.push(v);
+      if (v) list.push(v);
     }
-    return ds;
+    return list;
   }
 
   /**
@@ -150,66 +150,66 @@ export class SyncShipmentsJob {
    * Nhờ vậy job này và webhook chạy song song mà không giẫm chân —
    * cùng một mốc về theo hai đường thì chỉ một đường ghi được.
    */
-  private async dongBoMot(vanDon: VanDon): Promise<boolean> {
-    const carrier = getCarrier(vanDon.carrier);
-    if (!carrier.supportsApi || !vanDon.trackingCode) return false;
+  private async syncOne(shipment: Shipment): Promise<boolean> {
+    const carrier = getCarrier(shipment.carrier);
+    if (!carrier.supportsApi || !shipment.trackingCode) return false;
 
-    const moc = await carrier.getTracking(vanDon.trackingCode);
+    const checkpoints = await carrier.getTracking(shipment.trackingCode);
 
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
 
-      let doiTrangThai = false;
-      let hienTai = vanDon.status;
+      let statusChanged = false;
+      let current = shipment.status;
 
       // Áp theo đúng thứ tự thời gian của hãng, không theo thứ tự
       // hãng trả về trong mảng.
-      const theoThoiGian = [...moc].sort(
+      const chronological = [...checkpoints].sort(
         (a, b) => a.occurredAt.getTime() - b.occurredAt.getTime()
       );
 
-      for (const m of theoThoiGian) {
-        const moi = await insertEvent(client, {
-          shipmentId: vanDon.id,
+      for (const m of chronological) {
+        const inserted = await insertEvent(client, {
+          shipmentId: shipment.id,
           eventCode: m.eventCode,
           mappedStatus: m.mappedStatus,
           occurredAt: m.occurredAt,
           description: m.description,
           rawPayload: null,
         });
-        if (!moi || !m.mappedStatus) continue;
+        if (!inserted || !m.mappedStatus) continue;
 
-        if (STATUS_RANK[m.mappedStatus] === STATUS_RANK[hienTai]) continue;
-        if (!canAdvance(hienTai, m.mappedStatus)) continue;
+        if (STATUS_RANK[m.mappedStatus] === STATUS_RANK[current]) continue;
+        if (!canAdvance(current, m.mappedStatus)) continue;
 
         await advanceStatus(client, {
-          shipmentId: vanDon.id,
-          from: hienTai,
+          shipmentId: shipment.id,
+          from: current,
           to: m.mappedStatus,
           occurredAt: m.occurredAt,
-          tangLanGiao: hienTai === "FAILED",
+          incrementAttempt: current === "FAILED",
         });
         // Chạy ĐÚNG tác dụng phụ mà webhook chạy. Bỏ qua chỗ này
         // thì job bù được trạng thái nhưng quên trừ kho, và lệch đó
         // chỉ lộ ra ở kỳ kiểm kê.
-        await apDungMocLon(
+        await applyMajorCheckpoint(
           client,
-          { ...vanDon, status: hienTai },
+          { ...shipment, status: current },
           m.mappedStatus,
           m.description
         );
 
-        hienTai = m.mappedStatus as ShipmentStatus;
-        doiTrangThai = true;
+        current = m.mappedStatus as ShipmentStatus;
+        statusChanged = true;
       }
 
       // Luôn đánh dấu đã hỏi, kể cả khi không có tin mới. Thiếu bước
       // này thì vận đơn im lặng bị hỏi lại ở MỌI lượt quét.
-      await touchSynced(client, vanDon.id);
+      await touchSynced(client, shipment.id);
 
       await client.query("COMMIT");
-      return doiTrangThai;
+      return statusChanged;
     } catch (err) {
       await client.query("ROLLBACK");
       throw err;
@@ -231,42 +231,42 @@ export class SyncShipmentsJob {
    *     khi tạo lại. Đoán bừa ở nhánh này thì hoặc bỏ rơi một kiện
    *     hàng thật, hoặc sinh ra kiện thứ hai.
    */
-  private async donMoCoi(kq: SyncRunResult): Promise<void> {
+  private async closeOrphanOrders(result: SyncRunResult): Promise<void> {
     const client = await this.pool.connect();
-    let ds: VanDon[];
+    let list: Shipment[];
     try {
-      ds = await findStuckRequested(client, this.orphanMinutes, this.batchSize);
+      list = await findStuckRequested(client, this.orphanMinutes, this.batchSize);
     } finally {
       client.release();
     }
 
-    for (const v of ds) {
+    for (const v of list) {
       try {
         const carrier = getCarrier(v.carrier);
 
         if (!carrier.findByClientCode) {
           // Không tra cứu được. Chờ đủ lâu rồi mới bỏ, và nói rõ là
           // CHƯA XÁC MINH để người đọc không tưởng hãng đã từ chối.
-          const tuoiPhut =
+          const ageMinutes =
             (Date.now() - new Date(v.createdAt).getTime()) / 60000;
-          if (tuoiPhut >= this.orphanGiveUpMinutes) {
-            await this.danhDauHong(
+          if (ageMinutes >= this.orphanGiveUpMinutes) {
+            await this.markBroken(
               v.id,
               "Không xác minh được bên hãng. Kiểm tra trên trang của hãng " +
                 "trước khi tạo lại, tránh đẩy đi hai lần."
             );
-            kq.abandoned += 1;
+            result.abandoned += 1;
           }
           continue;
         }
 
-        const maHang = await carrier.findByClientCode(v.clientOrderCode);
+        const carrierCode = await carrier.findByClientCode(v.clientOrderCode);
 
-        if (maHang) {
+        if (carrierCode) {
           const client2 = await this.pool.connect();
           try {
             await client2.query("BEGIN");
-            if (await adoptOrphan(client2, v.id, maHang)) {
+            if (await adoptOrphan(client2, v.id, carrierCode)) {
               await setTrackingToken(
                 client2,
                 v.id,
@@ -283,7 +283,7 @@ export class SyncShipmentsJob {
                   "Tìm lại được vận đơn bên hãng sau khi lần tạo đầu mất kết nối",
                 rawPayload: null,
               });
-              kq.adopted += 1;
+              result.adopted += 1;
             }
             await client2.query("COMMIT");
           } catch (err) {
@@ -293,14 +293,14 @@ export class SyncShipmentsJob {
             client2.release();
           }
         } else {
-          await this.danhDauHong(
+          await this.markBroken(
             v.id,
             "Hãng không nhận được yêu cầu tạo đơn. Có thể tạo lại."
           );
-          kq.abandoned += 1;
+          result.abandoned += 1;
         }
       } catch (err) {
-        kq.failed += 1;
+        result.failed += 1;
         console.error(
           `[SyncShipmentsJob] Không dọn được mồ côi ${v.clientOrderCode}:`,
           err instanceof Error ? err.message : err
@@ -309,16 +309,16 @@ export class SyncShipmentsJob {
     }
   }
 
-  private async danhDauHong(shipmentId: string, lyDo: string): Promise<void> {
+  private async markBroken(shipmentId: string, reason: string): Promise<void> {
     const client = await this.pool.connect();
     try {
-      await markShipmentRejected(client, shipmentId, lyDo);
+      await markShipmentRejected(client, shipmentId, reason);
       await insertEvent(client, {
         shipmentId,
         eventCode: "orphan_abandoned",
         mappedStatus: "REJECTED",
         occurredAt: new Date(),
-        description: lyDo,
+        description: reason,
         rawPayload: null,
       });
     } finally {
@@ -327,7 +327,7 @@ export class SyncShipmentsJob {
   }
 
   async runOnce(): Promise<SyncRunResult> {
-    const kq: SyncRunResult = {
+    const result: SyncRunResult = {
       scanned: 0,
       adopted: 0,
       abandoned: 0,
@@ -338,26 +338,26 @@ export class SyncShipmentsJob {
 
     // Dọn mồ côi TRƯỚC: vận đơn vừa được nhận nuôi sẽ sang CREATED và
     // lượt quét ngay bên dưới hỏi luôn hành trình của nó.
-    await this.donMoCoi(kq);
+    await this.closeOrphanOrders(result);
 
     const client = await this.pool.connect();
-    let ds: VanDon[];
+    let list: Shipment[];
     try {
-      ds = await this.timVanDonIm(client);
+      list = await this.findStaleShipments(client);
     } finally {
       client.release();
     }
 
-    kq.scanned = ds.length;
+    result.scanned = list.length;
 
-    for (const v of ds) {
+    for (const v of list) {
       try {
-        if (await this.dongBoMot(v)) kq.updated += 1;
-        else kq.unchanged += 1;
+        if (await this.syncOne(v)) result.updated += 1;
+        else result.unchanged += 1;
       } catch (err) {
         // Một hãng chết không được làm hỏng cả lượt quét: các vận đơn
         // còn lại có thể thuộc hãng khác và vẫn hỏi được.
-        kq.failed += 1;
+        result.failed += 1;
         console.error(
           `[SyncShipmentsJob] Không đồng bộ được ${v.trackingCode}:`,
           err instanceof Error ? err.message : err
@@ -365,7 +365,7 @@ export class SyncShipmentsJob {
       }
     }
 
-    return kq;
+    return result;
   }
 
   start(): void {
@@ -376,11 +376,11 @@ export class SyncShipmentsJob {
       this.running = true;
 
       this.runOnce()
-        .then((kq) => {
-          if (kq.updated || kq.failed || kq.adopted || kq.abandoned) {
+        .then((result) => {
+          if (result.updated || result.failed || result.adopted || result.abandoned) {
             console.log(
-              `[SyncShipmentsJob] quét ${kq.scanned}, cập nhật ${kq.updated}, ` +
-                `nhận nuôi ${kq.adopted}, bỏ ${kq.abandoned}, hỏng ${kq.failed}`
+              `[SyncShipmentsJob] quét ${result.scanned}, cập nhật ${result.updated}, ` +
+                `nhận nuôi ${result.adopted}, bỏ ${result.abandoned}, hỏng ${result.failed}`
             );
           }
         })

@@ -10,9 +10,9 @@
 import type { PoolClient } from "pg";
 
 /** Nhãn để khách phân biệt nhanh trong popup chọn; không tham gia nghiệp vụ. */
-export type NhanDiaChi = "HOME" | "OFFICE";
+export type AddressLabel = "HOME" | "OFFICE";
 
-export interface DiaChiDaLuu {
+export interface SavedAddress {
   id: string;
   recipientName: string;
   recipientPhone: string;
@@ -20,22 +20,22 @@ export interface DiaChiDaLuu {
   wardCode: string;
   wardName: string;
   streetLine: string;
-  label: NhanDiaChi | null;
+  label: AddressLabel | null;
   isDefault: boolean;
   createdAt: string;
 }
 
-export interface GhiDiaChiParams {
+export interface WriteAddressParams {
   recipientName: string;
   recipientPhone: string;
   provinceName: string;
   wardCode: string;
   wardName: string;
   streetLine: string;
-  label: NhanDiaChi | null;
+  label: AddressLabel | null;
 }
 
-const COT = `
+const COLUMNS = `
   id,
   recipient_name  AS "recipientName",
   recipient_phone AS "recipientPhone",
@@ -52,9 +52,9 @@ const COT = `
 export async function listAddresses(
   client: PoolClient,
   userId: number
-): Promise<DiaChiDaLuu[]> {
-  const r = await client.query<DiaChiDaLuu>(
-    `SELECT ${COT} FROM user_addresses
+): Promise<SavedAddress[]> {
+  const r = await client.query<SavedAddress>(
+    `SELECT ${COLUMNS} FROM user_addresses
       WHERE user_id = $1
       ORDER BY is_default DESC, created_at DESC`,
     [userId]
@@ -76,15 +76,15 @@ export async function countAddresses(
 export async function insertAddress(
   client: PoolClient,
   userId: number,
-  p: GhiDiaChiParams,
+  p: WriteAddressParams,
   isDefault: boolean
-): Promise<DiaChiDaLuu> {
-  const r = await client.query<DiaChiDaLuu>(
+): Promise<SavedAddress> {
+  const r = await client.query<SavedAddress>(
     `INSERT INTO user_addresses (
          user_id, recipient_name, recipient_phone, province_name,
          ward_code, ward_name, street_line, label, is_default)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     RETURNING ${COT}`,
+     RETURNING ${COLUMNS}`,
     [
       userId,
       p.recipientName,
@@ -105,9 +105,9 @@ export async function updateAddress(
   client: PoolClient,
   userId: number,
   id: string,
-  p: GhiDiaChiParams
-): Promise<DiaChiDaLuu | null> {
-  const r = await client.query<DiaChiDaLuu>(
+  p: WriteAddressParams
+): Promise<SavedAddress | null> {
+  const r = await client.query<SavedAddress>(
     `UPDATE user_addresses
         SET recipient_name  = $3,
             recipient_phone = $4,
@@ -118,7 +118,7 @@ export async function updateAddress(
             label           = $9,
             updated_at      = NOW()
       WHERE id = $2 AND user_id = $1
-      RETURNING ${COT}`,
+      RETURNING ${COLUMNS}`,
     [
       userId,
       id,

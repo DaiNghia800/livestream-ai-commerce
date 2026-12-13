@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { chuanHoaIp } from "../gateways/index.js";
+import { normalizeIp } from "../gateways/index.js";
 import crypto from "crypto";
 import { ZodError } from "zod";
 import { config } from "../../../config.js";
@@ -204,10 +204,10 @@ export class PaymentController {
       // Trình duyệt khách: đưa về trang xác nhận của đơn trên web, trang
       // đó tự hỏi trạng thái thật. Chỉ trả JSON khi người gọi xin rõ
       // (Postman/test đặt Accept: application/json) hoặc không tìm ra đơn.
-      const muonJson = (req.get("accept") ?? "").includes("application/json");
-      if (confirmToken && !muonJson) {
-        const ketQua = outcome === "SUCCESS" || outcome === "ALREADY_CONFIRMED" ? "ok" : "loi";
-        res.redirect(302, `${config.webBaseUrl}/confirm/${confirmToken}?thanhToan=${ketQua}`);
+      const wantsJson = (req.get("accept") ?? "").includes("application/json");
+      if (confirmToken && !wantsJson) {
+        const result = outcome === "SUCCESS" || outcome === "ALREADY_CONFIRMED" ? "ok" : "error";
+        res.redirect(302, `${config.webBaseUrl}/confirm/${confirmToken}?payment=${result}`);
         return;
       }
       res.json({
@@ -262,8 +262,8 @@ export class PaymentController {
       note:
         "Cổng giả chạy trong máy. Gửi một trong hai gói dưới đây tới " +
         "POST /api/payments/mock/ipn để mô phỏng khách trả tiền hoặc huỷ.",
-      thanhCong: fields("00"),
-      thatBai: fields("24"),
+      success: fields("00"),
+      failure: fields("24"),
     });
   };
 
@@ -278,9 +278,9 @@ export class PaymentController {
   private clientIp(req: Request): string {
     const forwarded = req.header("x-forwarded-for");
     if (forwarded) {
-      return chuanHoaIp(forwarded.split(",")[0]);
+      return normalizeIp(forwarded.split(",")[0]);
     }
-    return chuanHoaIp(req.ip || req.socket?.remoteAddress);
+    return normalizeIp(req.ip || req.socket?.remoteAddress);
   }
 
   /**

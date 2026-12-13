@@ -77,30 +77,30 @@ async function main() {
   // Cùng một thân request và CÙNG một khoá — đúng kịch bản webhook
   // bị gửi lại. Đây mới là thứ cần chứng minh: lần hai phải ra đơn
   // cũ và KHÔNG giữ thêm tồn.
-  const than = {
+  const body = {
     customerId: crypto.randomUUID(),
     merchantId: crypto.randomUUID(),
     source: "BUTTON",
     lines: [{ skuId, quantity: 2 }],
   };
-  const khoa = crypto.randomUUID();
+  const idempotencyKey = crypto.randomUUID();
 
-  const order = await post("/orders/draft", than, { "Idempotency-Key": khoa });
+  const order = await post("/orders/draft", body, { "Idempotency-Key": idempotencyKey });
   console.log(
     `1. Chốt đơn          ${order.orderCode} · ${order.status} · ${order.totalAmount}đ · ${await stock(skuId)}`,
   );
 
-  const lap = await post("/orders/draft", than, { "Idempotency-Key": khoa });
+  const repeat = await post("/orders/draft", body, { "Idempotency-Key": idempotencyKey });
   console.log(
-    `   gửi lại y hệt     ra đơn ${lap.orderCode === order.orderCode ? "CŨ (đúng)" : "MỚI (SAI)"} · ${await stock(skuId)}`,
+    `   gửi lại y hệt     ra đơn ${repeat.orderCode === order.orderCode ? "CŨ (đúng)" : "MỚI (SAI)"} · ${await stock(skuId)}`,
   );
 
   // Cùng khoá nhưng khác số lượng là lỗi phía gọi, không phải gửi lại.
   try {
     await post(
       "/orders/draft",
-      { ...than, lines: [{ skuId, quantity: 5 }] },
-      { "Idempotency-Key": khoa },
+      { ...body, lines: [{ skuId, quantity: 5 }] },
+      { "Idempotency-Key": idempotencyKey },
     );
     console.log("   khoá dùng lại     KHÔNG bị chặn (SAI)");
   } catch {
@@ -127,15 +127,15 @@ async function main() {
     baseUrl: config.publicBaseUrl,
     secret: config.mockGatewaySecret,
   });
-  const goi = {
+  const payload = {
     txnRef: payment.txnRef,
     amount: payment.amount,
     providerTxnId: `MOCK-${Date.now()}`,
     resultCode: "00",
   };
   const settled = await post("/payments/mock/ipn", {
-    ...goi,
-    signature: gateway.sign(goi),
+    ...payload,
+    signature: gateway.sign(payload),
   });
   console.log(`5. Cổng báo tiền về  ${settled.result ?? "OK"}`);
 
