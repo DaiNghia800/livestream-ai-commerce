@@ -85,9 +85,15 @@ export function PinnedProductCard({
             GHIM
           </span>
 
-          <span className="font-mono text-on-surface font-bold text-[10px] bg-surface-container px-1.5 py-0.2 rounded border border-outline-variant/40 shrink-0">
-            {product.orderCode || product.sku}
+          <span className="font-mono text-primary font-bold text-[10px] bg-primary/10 px-1.5 py-0.2 rounded border border-primary/20 shrink-0">
+            {product.displayCode || `Mã ${product.displayIndex || 1}`}
           </span>
+
+          {product.sku && (
+            <span className="font-mono text-outline text-[9px] bg-surface-container px-1 py-0.2 rounded border border-outline-variant/40 shrink-0 hidden sm:inline" title={`Mã SKU: ${product.sku}`}>
+              {product.sku}
+            </span>
+          )}
 
           <span className="font-bold text-on-surface truncate text-[11px]" title={product.name}>
             {product.name}
@@ -158,9 +164,15 @@ export function PinnedProductCard({
               GHIM
             </span>
 
-            <span className="font-mono text-on-surface font-bold text-[10px] bg-surface-container border border-outline-variant/40 px-1.5 py-0.2 rounded shrink-0">
-              Mã: {product.orderCode || product.id}
+            <span className="font-mono text-primary font-bold text-[10px] bg-primary/10 border border-primary/20 px-1.5 py-0.2 rounded shrink-0">
+              {product.displayCode || `Mã ${product.displayIndex || 1}`}
             </span>
+
+            {product.sku && (
+              <span className="font-mono text-outline text-[10px] bg-surface-container border border-outline-variant/40 px-1.5 py-0.2 rounded shrink-0 hidden sm:inline" title={`Mã SKU: ${product.sku}`}>
+                SKU: {product.sku}
+              </span>
+            )}
 
             <span className="text-xs sm:text-[13px] font-extrabold text-amber-800 tabular-nums shrink-0">
               {product.price.toLocaleString("vi-VN")} ₫
@@ -323,9 +335,14 @@ export function PinnedProductCard({
           </div>
 
           <div className="flex items-center gap-2 mt-1 text-[11px]">
-            <span className="font-mono text-on-surface font-bold bg-surface-container px-1.5 py-0.2 rounded border border-outline-variant/40">
-              Mã: {product.orderCode || product.id}
+            <span className="font-mono text-primary font-bold bg-primary/10 px-1.5 py-0.2 rounded border border-primary/20">
+              {product.displayCode || `Mã ${product.displayIndex || 1}`}
             </span>
+            {product.sku && (
+              <span className="font-mono text-outline bg-surface-container px-1.5 py-0.2 rounded border border-outline-variant/40" title={`Mã SKU: ${product.sku}`}>
+                SKU: {product.sku}
+              </span>
+            )}
             <span className="text-outline">
               Tồn kho:{" "}
               <strong className={isOutOfStock ? "text-rose-600" : "text-on-surface"}>

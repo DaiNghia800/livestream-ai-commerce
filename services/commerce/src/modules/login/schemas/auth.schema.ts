@@ -88,6 +88,13 @@ export const AcceptShopInvitationSchema = z
   })
   .strict();
 
+export const RefreshTokenRequestSchema = z
+  .object({
+    refresh_token: z.string().trim().min(1, "Vui lòng cung cấp refresh_token"),
+  })
+  .strict();
+
 export type CreateShopInvitation = z.infer<typeof CreateShopInvitationSchema>;
 export type ShopInvitationsQuery = z.infer<typeof ShopInvitationsQuerySchema>;
 export type AcceptShopInvitation = z.infer<typeof AcceptShopInvitationSchema>;
+export type RefreshTokenRequest = z.infer<typeof RefreshTokenRequestSchema>;

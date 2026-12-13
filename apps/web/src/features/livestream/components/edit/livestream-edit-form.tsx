@@ -21,7 +21,7 @@ import {
   mapBackendLivestreamToFrontend,
   updateLivestream,
 } from "../../api/get-livestreams";
-import { formatScheduledAt } from "../../api/create-livestream";
+import { formatScheduledAt, getActiveMerchantId } from "../../api/create-livestream";
 import { requestCoverPresign } from "../../api/request-cover-presign";
 import { uploadFileToS3 } from "../../api/upload-file-to-s3";
 import {
@@ -306,11 +306,13 @@ function LivestreamEditContent({ session }: { session: Livestream }) {
         const existingIds = new Set(existingProducts.map((p) => p.id));
         const currentIds = new Set(products.map((p) => p.id));
 
+        const effectiveMerchantId = session.merchantId || getActiveMerchantId();
+
         // Remove deleted products
         for (const oldP of existingProducts) {
           if (!currentIds.has(oldP.id)) {
             try {
-              await removeLivestreamProduct(session.id, oldP.id);
+              await removeLivestreamProduct(session.id, oldP.id, effectiveMerchantId);
             } catch (err) {
               console.warn(`[LivestreamEditForm] Lỗi xóa sản phẩm ${oldP.id}:`, err);
             }
@@ -322,11 +324,15 @@ function LivestreamEditContent({ session }: { session: Livestream }) {
           const p = products[i];
           if (!existingIds.has(p.id)) {
             try {
-              await addLivestreamProduct(session.id, {
-                productId: p.id,
-                displayOrder: i,
-                isFeatured: i === 0,
-              });
+              await addLivestreamProduct(
+                session.id,
+                {
+                  productId: p.id,
+                  displayOrder: i,
+                  isFeatured: i === 0,
+                },
+                effectiveMerchantId
+              );
             } catch (err) {
               console.warn(`[LivestreamEditForm] Lỗi thêm sản phẩm ${p.id}:`, err);
             }

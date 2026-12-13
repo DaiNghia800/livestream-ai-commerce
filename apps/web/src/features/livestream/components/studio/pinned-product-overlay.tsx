@@ -28,9 +28,14 @@ export function PinnedProductOverlay({
           <span className="bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[9px] font-semibold px-1.5 py-0.2 rounded tracking-wider uppercase">
             ĐANG GHIM
           </span>
-          <span className="font-mono text-slate-300 font-medium text-[11px] truncate">
-            Mã: {product.orderCode || product.id}
+          <span className="font-mono text-cyan-200 font-bold text-[11px] truncate">
+            {product.displayCode || `Mã ${product.displayIndex || 1}`}
           </span>
+          {product.sku && (
+            <span className="font-mono text-slate-400 text-[10px] truncate" title={`SKU: ${product.sku}`}>
+              ({product.sku})
+            </span>
+          )}
         </div>
         <p className="text-white text-[11px] sm:text-xs font-semibold truncate leading-tight">{product.name}</p>
         <p className="text-slate-100 font-semibold text-[11px] sm:text-xs mt-0.5 tabular-nums">

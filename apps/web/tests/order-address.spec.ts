@@ -81,9 +81,16 @@ test.describe("Sửa địa chỉ giao", () => {
     await page.getByLabel("Tỉnh / Thành phố").selectOption("Khánh Hòa");
     await expect(luu).toBeDisabled();
 
+    await expect(
+      page.getByLabel("Quận / Huyện").locator("option"),
+    ).toContainText(["Thành phố Nha Trang"]);
     await page
       .getByLabel("Quận / Huyện")
       .selectOption("Thành phố Nha Trang");
+
+    await expect(
+      page.getByLabel("Phường / Xã").locator("option"),
+    ).toContainText(["Phường Lộc Thọ"]);
     await page.getByLabel("Phường / Xã").selectOption("Phường Lộc Thọ");
     await expect(luu).toBeDisabled();
 
@@ -162,9 +169,16 @@ test.describe("Sửa địa chỉ giao", () => {
     await moSuaDiaChi(page);
 
     await page.getByLabel("Tỉnh / Thành phố").selectOption("Khánh Hòa");
+    await expect(
+      page.getByLabel("Quận / Huyện").locator("option"),
+    ).toContainText(["Thành phố Nha Trang"]);
     await page
       .getByLabel("Quận / Huyện")
       .selectOption("Thành phố Nha Trang");
+
+    await expect(
+      page.getByLabel("Phường / Xã").locator("option"),
+    ).toContainText(["Phường Lộc Thọ"]);
     await page.getByLabel("Phường / Xã").selectOption("Phường Lộc Thọ");
     await page.getByLabel("Số nhà, tên đường").fill("88 Trần Phú");
 

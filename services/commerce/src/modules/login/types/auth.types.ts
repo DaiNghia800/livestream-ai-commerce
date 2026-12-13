@@ -30,6 +30,8 @@ export interface User {
   fullName: string;
   role: UserRole;
   permissions?: string[];
+  merchantId?: string | null;
+  shopName?: string | null;
 }
 
 export interface AuthUser extends User {
@@ -47,6 +49,8 @@ export interface AuthResponse {
     full_name: string;
     role: string;
     permissions?: string[];
+    merchant_id?: string | null;
+    shop_name?: string | null;
   };
 }
 

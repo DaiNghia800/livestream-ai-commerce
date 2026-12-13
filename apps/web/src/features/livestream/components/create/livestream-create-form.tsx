@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,7 @@ import { CheckCircle2, AlertCircle } from "lucide-react";
 import {
   createLivestream,
   formatScheduledAt,
+  getActiveMerchantId,
   CreateLivestreamApiError,
 } from "../../api/create-livestream";
 import { addLivestreamProduct } from "../../api/livestream-products";
@@ -191,14 +192,19 @@ export function LivestreamCreateForm() {
 
       // Tự động gắn các sản phẩm đã chọn vào phiên livestream trong cơ sở dữ liệu
       if (products.length > 0) {
+        const effectiveMerchantId = createdSession.merchantId || getActiveMerchantId();
         for (let i = 0; i < products.length; i++) {
           const p = products[i];
           try {
-            await addLivestreamProduct(createdSession.id, {
-              productId: p.liveProductId ?? p.id,
-              displayOrder: i,
-              isFeatured: i === 0,
-            });
+            await addLivestreamProduct(
+              createdSession.id,
+              {
+                productId: p.liveProductId ?? p.id,
+                displayOrder: i,
+                isFeatured: i === 0,
+              },
+              effectiveMerchantId
+            );
           } catch (prodErr) {
             console.warn(
               `[LivestreamCreateForm] Không thể gắn sản phẩm ${p.id} vào phiên:`,

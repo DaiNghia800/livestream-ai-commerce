@@ -10,6 +10,7 @@ export type LivestreamStatus =
 export interface Livestream {
   id: string;
   merchantId: string;
+  shopName?: string | null;
   title: string;
   description: string | null;
   coverImageKey: string | null;
@@ -31,7 +32,7 @@ export interface LivestreamListItem extends Livestream {
 }
 
 export interface LivestreamListQuery {
-  merchantId: string;
+  merchantId?: string;
   status?: LivestreamStatus | "all";
   search?: string;
   fromDate?: string;

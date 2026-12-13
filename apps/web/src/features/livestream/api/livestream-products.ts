@@ -10,6 +10,7 @@
 import {
   COMMERCE_API_BASE_URL,
   DEFAULT_DEV_MERCHANT_ID,
+  getActiveMerchantId,
   ApiErrorResponse,
 } from "./create-livestream";
 
@@ -75,7 +76,7 @@ export function getProductUuid(productIdOrCode: string): string {
 export async function addLivestreamProduct(
   livestreamId: string,
   payload: AddLivestreamProductPayload,
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId: string = getActiveMerchantId()
 ): Promise<BackendLivestreamProduct> {
   const url = `${COMMERCE_API_BASE_URL}/api/livestreams/${livestreamId}/products`;
 
@@ -163,7 +164,7 @@ export async function updateLivestreamProduct(
   livestreamId: string,
   productId: string,
   payload: UpdateLivestreamProductPayload,
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId: string = getActiveMerchantId()
 ): Promise<BackendLivestreamProduct> {
   const validProductId = getProductUuid(productId);
   const url = `${COMMERCE_API_BASE_URL}/api/livestreams/${livestreamId}/products/${validProductId}`;
@@ -204,7 +205,7 @@ export async function updateLivestreamProduct(
 export async function removeLivestreamProduct(
   livestreamId: string,
   productId: string,
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId: string = getActiveMerchantId()
 ): Promise<void> {
   const validProductId = getProductUuid(productId);
   const url = `${COMMERCE_API_BASE_URL}/api/livestreams/${livestreamId}/products/${validProductId}`;

@@ -4,6 +4,14 @@ import { LivestreamProductController } from "../controllers/livestream-product.c
 import { LivestreamCommentController } from "../controllers/livestream-comment.controller.js";
 import { requireMerchantHeader } from "../../../shared/middleware/merchant.middleware.js";
 import {
+  authenticate,
+  optionalAuthenticate,
+} from "../../../shared/auth/auth.middleware.js";
+import {
+  IAuthRepository,
+  PostgresAuthRepository,
+} from "../../login/repositories/auth.repository.js";
+import {
   ILivestreamRepository,
   PostgresLivestreamRepository,
   listPublicLiveSessions,
@@ -47,10 +55,14 @@ export function createLivestreamRouter(
   customIvsChatService?: IIvsChatService,
   customCommentRepository?: ILivestreamCommentRepository,
   customSqsService?: ISqsService,
-  customRedisService?: IRedisService
+  customRedisService?: IRedisService,
+  customAuthRepository?: IAuthRepository
 ): Router {
   const router = Router();
   const repo = customRepository || new PostgresLivestreamRepository();
+  const authRepo = customAuthRepository || new PostgresAuthRepository();
+  const requireAuth = authenticate(authRepo);
+  const optAuth = optionalAuthenticate(authRepo);
   const productRepo =
     customProductRepository || new PostgresLivestreamProductRepository();
   const commentRepo =
@@ -101,8 +113,8 @@ export function createLivestreamRouter(
       res.status(500).json({ error: "InternalServerError" });
     }
   });
-  router.post("/", requireMerchantHeader, controller.create);
-  router.get("/", requireMerchantHeader, controller.list);
+  router.post("/", optAuth, requireMerchantHeader, controller.create);
+  router.get("/", optAuth, requireMerchantHeader, controller.list);
   router.get("/:id", controller.getById);
   router.get("/:id/report", controller.getReport);
   router.patch("/:id", requireMerchantHeader, controller.update);
@@ -116,7 +128,7 @@ export function createLivestreamRouter(
 
   // Livestream comments (History & Queue Producer)
   router.get("/:id/comments", commentController.getComments);
-  router.post("/:id/comments", commentController.createComment);
+  router.post("/:id/comments", requireAuth, commentController.createComment);
 
   // Livestream products
   router.post("/:id/products", requireMerchantHeader, productController.addProduct);
