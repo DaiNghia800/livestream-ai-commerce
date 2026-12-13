@@ -168,13 +168,13 @@ export function StudioChatPanel({
   return (
     <div className="flex flex-col h-full select-none min-h-0 text-on-surface">
       {/* 1. Filter Tabs & Stream Controls (Unified Single Bar - Không lặp tiêu đề) */}
-      <div className="flex items-center justify-between pb-1.5 border-b border-outline-variant/30 shrink-0 gap-1.5 text-[11px]">
+      <div className="flex items-center justify-between pb-1.5 border-b border-outline-variant/30 shrink-0 gap-1.5 text-[11px] overflow-hidden">
         {/* Filter Pills */}
-        <div className="flex items-center gap-1 flex-wrap min-w-0">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap min-w-0 py-0.5">
           <button
             type="button"
             onClick={() => handleFilterSelect("ALL")}
-            className={`px-2.5 py-0.5 rounded-lg font-bold transition cursor-pointer shadow-2xs ${currentFilter === "ALL"
+            className={`px-2.5 py-0.5 rounded-lg font-bold transition cursor-pointer shadow-2xs shrink-0 whitespace-nowrap ${currentFilter === "ALL"
               ? "bg-primary text-white"
               : "bg-surface-container-low text-on-surface-variant hover:text-primary border border-outline-variant/40"
               }`}
@@ -184,23 +184,23 @@ export function StudioChatPanel({
           <button
             type="button"
             onClick={() => handleFilterSelect("AI_ORDERS")}
-            className={`px-2.5 py-0.5 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer shadow-2xs ${currentFilter === "AI_ORDERS"
+            className={`px-2.5 py-0.5 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer shadow-2xs shrink-0 whitespace-nowrap ${currentFilter === "AI_ORDERS"
               ? "bg-primary text-white"
               : "bg-surface-container-low text-on-surface-variant hover:text-primary border border-outline-variant/40"
               }`}
           >
-            <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+            <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
             <span>Đơn AI ({counts.aiOrders})</span>
           </button>
           <button
             type="button"
             onClick={() => handleFilterSelect("NEEDS_REVIEW")}
-            className={`px-2.5 py-0.5 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer shadow-2xs ${currentFilter === "NEEDS_REVIEW"
+            className={`px-2.5 py-0.5 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer shadow-2xs shrink-0 whitespace-nowrap ${currentFilter === "NEEDS_REVIEW"
               ? "bg-primary text-white"
               : "bg-surface-container-low text-on-surface-variant hover:text-primary border border-outline-variant/40"
               }`}
           >
-            <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+            <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
             <span>Cần xử lý ({counts.needsReview})</span>
           </button>
         </div>

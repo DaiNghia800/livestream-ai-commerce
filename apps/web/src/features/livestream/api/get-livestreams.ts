@@ -8,6 +8,8 @@
 import {
   COMMERCE_API_BASE_URL,
   DEFAULT_DEV_MERCHANT_ID,
+  getActiveMerchantId,
+  getActiveUserRole,
 } from "./create-livestream";
 import type { Livestream, LivestreamStatus } from "../types/livestream";
 import type { LivestreamReportData } from "../types/report";
@@ -41,6 +43,7 @@ export interface BackendLivestreamProductItem {
 export interface BackendLivestreamItem {
   id: string;
   merchantId: string;
+  shopName?: string | null;
   title: string;
   description: string | null;
   coverImageKey: string | null;
@@ -243,6 +246,8 @@ export function mapBackendLivestreamToFrontend(
 
   return {
     id: item.id,
+    merchantId: item.merchantId,
+    shopName: item.shopName || undefined,
     title: item.title,
     status: mapBackendStatusToFrontend(item.status),
     thumbnail: formatCoverImageUrl(item.coverImageKey),
@@ -274,6 +279,7 @@ export function mapBackendLivestreamToFrontend(
             stock,
             image: p.imageUrl || undefined,
             isPinned: Boolean(p.isFeatured),
+            liveProductId: p.id,
           };
         })
       : undefined,
@@ -300,7 +306,7 @@ export function mapBackendLivestreamToFrontend(
  */
 export async function getLivestreams(
   params: GetLivestreamsQueryParams = {},
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId?: string
 ): Promise<{
   items: Livestream[];
   rawItems: BackendLivestreamItem[];
@@ -339,11 +345,35 @@ export async function getLivestreams(
   const url = `${COMMERCE_API_BASE_URL}/api/livestreams${queryString ? `?${queryString}` : ""
     }`;
 
+  const headers: Record<string, string> = {};
+  if (typeof window !== "undefined") {
+    const token =
+      localStorage.getItem("admin_access_token") ||
+      localStorage.getItem("access_token");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+
+  const role = getActiveUserRole();
+  const effectiveMerchantId =
+    merchantId !== undefined
+      ? merchantId
+      : role === "admin"
+      ? "ALL"
+      : getActiveMerchantId();
+
+  if (role === "admin") {
+    if (effectiveMerchantId && effectiveMerchantId !== "ALL") {
+      headers["X-Merchant-Id"] = effectiveMerchantId;
+    }
+  } else {
+    headers["X-Merchant-Id"] = effectiveMerchantId || getActiveMerchantId();
+  }
+
   const res = await fetch(url, {
     method: "GET",
-    headers: {
-      "X-Merchant-Id": merchantId,
-    },
+    headers,
     cache: "no-store",
   });
 
@@ -400,7 +430,7 @@ export async function getLivestreamDetail(
 export async function updateLivestreamStatus(
   id: string,
   status: "draft" | "scheduled" | "live" | "ended" | "cancelled",
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId: string = getActiveMerchantId()
 ): Promise<BackendLivestreamItem> {
   if (!id || !isValidUuid(id)) {
     throw new Error(`Phiên livestream không tồn tại hoặc ID không hợp lệ: ${id}`);
@@ -441,7 +471,7 @@ export interface UpdateLivestreamPayload {
 export async function updateLivestream(
   id: string,
   payload: UpdateLivestreamPayload,
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId: string = getActiveMerchantId()
 ): Promise<BackendLivestreamItem> {
   if (!id || !isValidUuid(id)) {
     throw new Error(`Phiên livestream không tồn tại hoặc ID không hợp lệ: ${id}`);
@@ -474,7 +504,7 @@ export async function updateLivestream(
  */
 export async function deleteLivestream(
   id: string,
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId: string = getActiveMerchantId()
 ): Promise<{ message: string; id: string }> {
   if (!id || !isValidUuid(id)) {
     throw new Error(`Phiên livestream không tồn tại hoặc ID không hợp lệ: ${id}`);
@@ -512,7 +542,7 @@ export interface IvsStreamConfig {
  */
 export async function getIvsStreamConfig(
   id: string,
-  merchantId: string = DEFAULT_DEV_MERCHANT_ID
+  merchantId: string = getActiveMerchantId()
 ): Promise<IvsStreamConfig> {
   if (!id || !isValidUuid(id)) {
     throw new Error(`Phiên livestream không tồn tại hoặc ID không hợp lệ: ${id}`);

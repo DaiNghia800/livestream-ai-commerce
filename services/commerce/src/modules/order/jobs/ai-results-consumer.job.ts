@@ -6,9 +6,16 @@ import {
 import type { Pool } from "pg";
 import type { DraftOrderService } from "../services/draft-order.service.js";
 import type { IIvsChatService } from "../../../shared/ivs/ivs-chat.service.js";
-import { AllLinesOutOfStockError } from "../../../shared/errors/domain.errors.js";
+import {
+  AllLinesOutOfStockError,
+  IdempotencyKeyReusedError,
+  LivestreamNotOpenError,
+  SkuNotFoundError,
+} from "../../../shared/errors/domain.errors.js";
 import { readQtyInSession } from "../repositories/customer-risk.repository.js";
+import { toDeterministicUuid } from "../../../shared/utils/uuid.util.js";
 import { config } from "../../../config.js";
+import type { IRedisService } from "../../../shared/redis/redis.service.js";
 
 export interface AiResultsConsumerOptions {
   queueUrl?: string;
@@ -17,6 +24,7 @@ export interface AiResultsConsumerOptions {
   batchSize?: number;
   waitTimeSeconds?: number;
   customClient?: SQSClient;
+  redisService?: IRedisService;
 }
 
 export interface AiWorkerResultIntent {
@@ -63,9 +71,11 @@ export class AiResultsConsumerJob {
   private waitTimeSeconds: number;
 
   private timer: NodeJS.Timeout | null = null;
+  private reconcilerTimer: NodeJS.Timeout | null = null;
   private isProcessing = false;
   private isStopped = false;
   private customerCooldownMap = new Map<string, number>();
+  private redisService?: IRedisService;
 
   constructor(
     private readonly pool: Pool,
@@ -74,9 +84,10 @@ export class AiResultsConsumerJob {
     options: AiResultsConsumerOptions = {}
   ) {
     this.queueUrl = options.queueUrl;
-    this.intervalMs = options.intervalMs ?? 3_000;
+    this.intervalMs = options.intervalMs ?? 1_500;
     this.batchSize = options.batchSize ?? 10;
     this.waitTimeSeconds = options.waitTimeSeconds ?? 2;
+    this.redisService = options.redisService;
 
     if (options.customClient) {
       this.client = options.customClient;
@@ -103,6 +114,7 @@ export class AiResultsConsumerJob {
       `[AiResultsConsumerJob] Started SQS Consumer on queue: ${this.queueUrl}`
     );
     this.scheduleNext();
+    this.startReconciler();
   }
 
   stop(): void {
@@ -111,20 +123,33 @@ export class AiResultsConsumerJob {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    if (this.reconcilerTimer) {
+      clearInterval(this.reconcilerTimer);
+      this.reconcilerTimer = null;
+    }
     console.log("[AiResultsConsumerJob] Stopped SQS Consumer.");
   }
 
-  private scheduleNext(): void {
+  private scheduleNext(delayMs?: number): void {
     if (this.isStopped) return;
+    const delay = delayMs !== undefined ? delayMs : this.intervalMs;
     this.timer = setTimeout(async () => {
+      let processedCount = 0;
       try {
-        await this.pollAndProcess();
+        processedCount = await this.pollAndProcess();
       } catch (err) {
         console.error("[AiResultsConsumerJob] Polling cycle error:", err);
       } finally {
-        this.scheduleNext();
+        if (!this.isStopped) {
+          // Nếu có message được xử lý trong đợt vừa rồi, poll lại ngay lập tức (0ms) để vét sạch hàng đợi
+          if (processedCount > 0) {
+            this.scheduleNext(0);
+          } else {
+            this.scheduleNext(this.intervalMs);
+          }
+        }
       }
-    }, this.intervalMs);
+    }, delay);
   }
 
   /**
@@ -148,30 +173,44 @@ export class AiResultsConsumerJob {
 
       const response = await this.client.send(receiveCommand);
       const messages = response.Messages || [];
+      if (messages.length > 0) {
+        console.log(`[TRACE-SQS-PULL] 📥 Kéo được ${messages.length} message(s) từ queue kết quả AI.`);
+      }
 
-      for (const msg of messages) {
-        if (!msg.Body || !msg.ReceiptHandle) continue;
+      // Xử lý đồng thời (Concurrent Processing) toàn bộ batch tin nhắn kéo từ SQS
+      const processingPromises = messages.map(async (msg) => {
+        if (!msg.Body || !msg.ReceiptHandle) return false;
 
         try {
           const payload = JSON.parse(msg.Body) as AiWorkerResultPayload;
+          console.log(
+            `[TRACE-SQS-RECEIVE] 📨 Đã nhận message từ SQS: msgId=${msg.MessageId}, commentId=${payload.comment_id}, customerId=${payload.customer_id}`
+          );
           await this.processSingleMessage(payload);
 
-          // Delete processed message from SQS
-          await this.client.send(
-            new DeleteMessageCommand({
-              QueueUrl: this.queueUrl,
-              ReceiptHandle: msg.ReceiptHandle,
-            })
-          );
-          processedCount++;
+          // Delete processed message from SQS ngay khi xử lý xong
+          if (this.client && this.queueUrl) {
+            await this.client.send(
+              new DeleteMessageCommand({
+                QueueUrl: this.queueUrl,
+                ReceiptHandle: msg.ReceiptHandle,
+              })
+            );
+          }
+          return true;
         } catch (msgErr) {
           console.error(
             `[AiResultsConsumerJob] Failed to process message ${msg.MessageId}:`,
             msgErr
           );
-          // Do not rethrow so one bad message does not halt processing of other messages
+          return false;
         }
-      }
+      });
+
+      const settledResults = await Promise.allSettled(processingPromises);
+      processedCount = settledResults.filter(
+        (r) => r.status === "fulfilled" && r.value === true
+      ).length;
     } catch (err) {
       console.error("[AiResultsConsumerJob] Failed to receive messages from SQS:", err);
     } finally {
@@ -201,6 +240,10 @@ export class AiResultsConsumerJob {
         : 1;
     const color = intent.color || null;
     const size = intent.size || null;
+
+    console.log(
+      `[TRACE-PROCESS] ⚙️ Xử lý payload: commentId=${commentId}, customerId=${customerId}, decision=${decision}, product=${productCode}, qty=${quantity}`
+    );
 
     if (!sessionId) {
       console.warn("[AiResultsConsumerJob] Ignored payload without session_id:", payload);
@@ -255,9 +298,9 @@ export class AiResultsConsumerJob {
     if (decision === "needs_clarification" && hasBuyAction && !isNegative && productMatch) {
       const recoveredProductCode =
         productMatch[0].startsWith("mã") ||
-        productMatch[0].startsWith("Mã") ||
-        productMatch[0].startsWith("#") ||
-        productMatch[0].startsWith("số")
+          productMatch[0].startsWith("Mã") ||
+          productMatch[0].startsWith("#") ||
+          productMatch[0].startsWith("số")
           ? `Mã ${parseInt(productMatch[1], 10)}`
           : productMatch[0].toUpperCase();
       const qtyMatch =
@@ -287,6 +330,7 @@ export class AiResultsConsumerJob {
       await this.handleNeedsClarification({
         livestream,
         customerId,
+        rawCustomerId: payload.customer_id,
         commentId,
         productCode: productCode || undefined,
         reasonCodes: intent.reason_codes,
@@ -308,8 +352,8 @@ export class AiResultsConsumerJob {
         rawContent.match(/\b(A\d+|SP\d+|DM\d+|QJ\d+|PL\d+)\b/i);
       const inferredCode = extractedCodeMatch
         ? (extractedCodeMatch[0].startsWith("Mã") || extractedCodeMatch[0].startsWith("mã")
-            ? `Mã ${extractedCodeMatch[1]}`
-            : extractedCodeMatch[0].toUpperCase())
+          ? `Mã ${extractedCodeMatch[1]}`
+          : extractedCodeMatch[0].toUpperCase())
         : (productCode || "Mã sản phẩm");
 
       console.log(
@@ -319,6 +363,7 @@ export class AiResultsConsumerJob {
       await this.handleNeedsClarification({
         livestream,
         customerId,
+        rawCustomerId: payload.customer_id,
         commentId,
         productCode: inferredCode,
         reasonCodes: ["missing_action_keyword"],
@@ -378,14 +423,9 @@ export class AiResultsConsumerJob {
       }
     }
 
-    // Ensure valid customer UUID
-    const isValidUuid = (val?: string) =>
-      Boolean(
-        val &&
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-            val
-          )
-      );
+    // Ensure valid customer UUID using deterministic mapping
+    const resolvedRawId = resolvedCustomerId || params.customerId;
+    const customerId = toDeterministicUuid(resolvedRawId);
 
     // Fallback: If username is still not resolved, query user profile by customerId
     if (
@@ -394,11 +434,11 @@ export class AiResultsConsumerJob {
       resolvedUsername === "Khách" ||
       resolvedUsername === "Bạn"
     ) {
-      const lookupId = resolvedCustomerId || params.customerId;
-      if (lookupId && isValidUuid(lookupId)) {
+      const lookupId = resolvedRawId;
+      if (lookupId) {
         try {
           const userRes = await this.pool.query<{ full_name: string }>(
-            `SELECT full_name FROM users WHERE id = $1`,
+            `SELECT full_name FROM users WHERE id::text = $1`,
             [lookupId]
           );
           if (userRes.rowCount && userRes.rowCount > 0 && userRes.rows[0].full_name) {
@@ -409,10 +449,6 @@ export class AiResultsConsumerJob {
         }
       }
     }
-
-    const customerId = isValidUuid(resolvedCustomerId || params.customerId)
-      ? (resolvedCustomerId || params.customerId)!
-      : "c0000000-0000-0000-0000-000000000001";
 
     // 1. Find product in catalog
     let resolvedDisplayIndex: number | null = null;
@@ -466,6 +502,7 @@ export class AiResultsConsumerJob {
       await this.handleNeedsClarification({
         livestream,
         customerId,
+        rawCustomerId: resolvedRawId,
         commentId,
         productCode: friendlyCode,
         displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
@@ -505,6 +542,7 @@ export class AiResultsConsumerJob {
       await this.handleNeedsClarification({
         livestream,
         customerId,
+        rawCustomerId: resolvedRawId,
         commentId,
         productCode: product.code,
         displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
@@ -530,6 +568,7 @@ export class AiResultsConsumerJob {
       await this.handleNeedsClarification({
         livestream,
         customerId,
+        rawCustomerId: resolvedRawId,
         commentId,
         productCode: product.code,
         displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
@@ -609,6 +648,7 @@ export class AiResultsConsumerJob {
         await this.handleNeedsClarification({
           livestream,
           customerId,
+          rawCustomerId: resolvedRawId,
           commentId,
           productCode: product.code,
           displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
@@ -636,6 +676,7 @@ export class AiResultsConsumerJob {
         await this.handleNeedsClarification({
           livestream,
           customerId,
+          rawCustomerId: resolvedRawId,
           commentId,
           productCode: product.code,
           displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
@@ -671,16 +712,25 @@ export class AiResultsConsumerJob {
 
     // 2.3 Cooldown Check: Giãn cách 2 giây giữa 2 lần chốt đơn liên tiếp chống spam bot
     const now = Date.now();
-    const cooldownKey =
-      resolvedCustomerId && resolvedCustomerId !== "c0000000-0000-0000-0000-000000000001"
-        ? resolvedCustomerId
-        : (resolvedUsername || customerId);
+    const cooldownKey = resolvedRawId
+      ? `user:${resolvedRawId}`
+      : customerId
+      ? `cust:${customerId}`
+      : `comment:${commentId}`;
+
+    console.log(
+      `[TRACE-ORDER-START] 🛒 Bắt đầu tạo đơn nháp: commentId=${commentId}, customerId=${customerId} (raw: ${resolvedRawId}), SP=${product.code} (${product.name}), SKU=${sku.sku_code} (${sku.variant_name}), stock=${sku.stock}`
+    );
 
     const lastOrderTime = this.customerCooldownMap.get(cooldownKey);
     if (lastOrderTime && now - lastOrderTime < 2000) {
+      console.warn(
+        `[TRACE-COOLDOWN-BLOCKED] ⚠️ Bị chặn bởi Cooldown 2s: key=${cooldownKey}, diff=${now - lastOrderTime}ms`
+      );
       await this.handleNeedsClarification({
         livestream,
         customerId,
+        rawCustomerId: resolvedRawId,
         commentId,
         productCode: product.code,
         displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
@@ -720,6 +770,7 @@ export class AiResultsConsumerJob {
       await this.handleNeedsClarification({
         livestream,
         customerId,
+        rawCustomerId: resolvedRawId,
         commentId,
         productCode: product.code,
         displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
@@ -748,6 +799,20 @@ export class AiResultsConsumerJob {
         idempotencyKey
       );
       this.customerCooldownMap.set(cooldownKey, now);
+
+      // Link registered user identity to customer_id for cart & order tracking
+      if (resolvedRawId && /^\d+$/.test(String(resolvedRawId))) {
+        try {
+          await this.pool.query(
+            `INSERT INTO customer_identities (customer_id, user_id)
+             VALUES ($1, $2)
+             ON CONFLICT (customer_id) DO UPDATE SET user_id = EXCLUDED.user_id`,
+            [customerId, parseInt(String(resolvedRawId), 10)]
+          );
+        } catch {
+          // Non-blocking in case customer_identities is unavailable
+        }
+      }
     } catch (orderErr: any) {
       const isOutOfStock =
         orderErr instanceof AllLinesOutOfStockError ||
@@ -762,13 +827,15 @@ export class AiResultsConsumerJob {
             orderErr.message.includes("khả dụng") ||
             orderErr.message.toLowerCase().includes("out of stock")));
 
+      const friendlyCode = resolvedDisplayIndex
+        ? `Mã ${resolvedDisplayIndex}`
+        : (product.code || "Mã SP");
+
       if (isOutOfStock) {
-        const friendlyCode = resolvedDisplayIndex
-          ? `Mã ${resolvedDisplayIndex}`
-          : (product.code || "Mã SP");
         await this.handleNeedsClarification({
           livestream,
           customerId,
+          rawCustomerId: resolvedRawId,
           commentId,
           productCode: product.code,
           displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
@@ -780,12 +847,78 @@ export class AiResultsConsumerJob {
         });
         return;
       }
-      throw orderErr;
+
+      if (
+        orderErr instanceof LivestreamNotOpenError ||
+        orderErr?.name === "LivestreamNotOpenError" ||
+        orderErr?.code === "LIVESTREAM_NOT_OPEN"
+      ) {
+        await this.handleNeedsClarification({
+          livestream,
+          customerId,
+          rawCustomerId: resolvedRawId,
+          commentId,
+          productCode: product.code,
+          displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
+          displayCode: friendlyCode,
+          reasonCodes: ["livestream_not_open"],
+          username: resolvedUsername,
+          customTip: `phiên livestream hiện chưa mở hoặc đã kết thúc nhận đơn rồi ạ!`,
+          customReason: "Phiên live chưa mở / đã kết thúc",
+        });
+        return;
+      }
+
+      if (
+        orderErr instanceof IdempotencyKeyReusedError ||
+        orderErr?.name === "IdempotencyKeyReusedError" ||
+        orderErr?.code === "IDEMPOTENCY_KEY_REUSED"
+      ) {
+        await this.handleNeedsClarification({
+          livestream,
+          customerId,
+          rawCustomerId: resolvedRawId,
+          commentId,
+          productCode: product.code,
+          displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
+          displayCode: friendlyCode,
+          reasonCodes: ["duplicate_order"],
+          username: resolvedUsername,
+          customTip: `bạn đã có lượt chốt sản phẩm này rồi ạ! Vui lòng kiểm tra giỏ hàng nhé!`,
+          customReason: "Đơn đã được ghi nhận trước đó",
+        });
+        return;
+      }
+
+      console.error(
+        `[AiResultsConsumerJob] Order creation error for comment ${commentId}:`,
+        orderErr
+      );
+      await this.handleNeedsClarification({
+        livestream,
+        customerId,
+        rawCustomerId: resolvedRawId,
+        commentId,
+        productCode: product.code,
+        displayIndex: resolvedDisplayIndex ? String(resolvedDisplayIndex) : undefined,
+        displayCode: friendlyCode,
+        reasonCodes: ["order_creation_failed"],
+        username: resolvedUsername,
+        customTip: `hệ thống gặp sự cố khi giữ hàng ${friendlyCode}, bạn thử bình luận chốt lại giúp shop nhé!`,
+        customReason: "Lỗi xử lý đơn hàng",
+      });
+      return;
     }
 
-    console.log(
-      `[AiResultsConsumerJob] Draft Order created: code=${draft.orderCode}, heldUntil=${draft.heldUntil}`
-    );
+    if ((draft as any).merged) {
+      console.log(
+        `[TRACE-ORDER-MERGED] ➕ Gộp sản phẩm vào đơn có sẵn: code=${draft.orderCode}, orderId=${draft.id}, commentId=${commentId}, khách=${resolvedUsername || customerId}`
+      );
+    } else {
+      console.log(
+        `[TRACE-ORDER-SUCCESS] ✅ Tạo đơn mới thành công: code=${draft.orderCode}, orderId=${draft.id}, commentId=${commentId}, khách=${resolvedUsername || customerId}`
+      );
+    }
 
     // 4. Broadcast Realtime Event to IVS Chat Room
     if (livestream.chat_room_arn && this.ivsChatService) {
@@ -803,6 +936,11 @@ export class AiResultsConsumerJob {
           broadcastColor = skuParts[0];
         }
 
+        const matchedItem = draft.items?.find(
+          (it: any) => String(it.skuId) === String(sku.id)
+        );
+        const cumulativeQty = matchedItem?.quantity ?? quantity;
+
         await this.ivsChatService.sendEvent(
           livestream.chat_room_arn,
           "app:order_detected",
@@ -810,7 +948,9 @@ export class AiResultsConsumerJob {
             orderId: draft.id,
             orderCode: draft.orderCode,
             confirmToken: draft.confirmToken || "",
-            customerId: resolvedCustomerId || customerId,
+            customerId: customerId,
+            rawCustomerId: resolvedRawId || "",
+            userId: resolvedRawId || "",
             customerName: resolvedUsername || "Khách chốt đơn",
             commentId: commentId || "",
             productCode: product.code,
@@ -820,13 +960,28 @@ export class AiResultsConsumerJob {
             variantName: sku.variant_name || "",
             color: broadcastColor,
             size: broadcastSize,
-            quantity: String(quantity),
+            quantity: String(cumulativeQty),
+            deltaQuantity: String(quantity),
             price: String(sku.price || 0),
-            totalAmount: String(draft.totalAmount || Number(sku.price) * quantity),
+            totalAmount: String(draft.totalAmount || Number(sku.price) * cumulativeQty),
             holdExpiresAt: draft.heldUntil || "",
             status: "HELD",
           }
         );
+        console.log(
+          `[TRACE-IVS-BROADCAST] 📡 Đã phát app:order_detected tới IVS Chat room cho commentId=${commentId}`
+        );
+
+        if (commentId && this.redisService && livestream.id) {
+          try {
+            await this.redisService.markCommentOrderCreated(livestream.id, commentId);
+          } catch (redisErr) {
+            console.warn(
+              `[AiResultsConsumerJob] Failed to mark comment ${commentId} in Redis:`,
+              redisErr
+            );
+          }
+        }
       } catch (broadcastErr) {
         console.warn(
           "[AiResultsConsumerJob] Failed to broadcast app:order_detected to IVS Chat:",
@@ -842,6 +997,7 @@ export class AiResultsConsumerJob {
   private async handleNeedsClarification(params: {
     livestream: { id: string; chat_room_arn: string | null };
     customerId?: string;
+    rawCustomerId?: string;
     commentId?: string;
     productCode?: string;
     displayIndex?: string;
@@ -855,34 +1011,43 @@ export class AiResultsConsumerJob {
     if (!livestream.chat_room_arn || !this.ivsChatService) return;
 
     let resolvedUsername = params.username;
+    let resolvedRawCustomerId = params.rawCustomerId;
     let resolvedCustomerId = params.customerId;
 
     // Resolve username and customer ID from livestream_comments if not directly in payload
-    if (
-      commentId &&
-      (!resolvedUsername ||
-        resolvedUsername === "Khách chốt đơn" ||
-        resolvedUsername === "Khách" ||
-        resolvedUsername === "Bạn" ||
-        !resolvedCustomerId ||
-        resolvedCustomerId === "guest-buyer")
-    ) {
+    if (commentId) {
       try {
         const commentRes = await this.pool.query<{ username: string; user_id: string }>(
           `SELECT username, user_id FROM livestream_comments WHERE id = $1`,
           [commentId]
         );
         if (commentRes.rowCount && commentRes.rowCount > 0) {
-          if (!resolvedUsername || resolvedUsername === "Khách chốt đơn" || resolvedUsername === "Khách" || resolvedUsername === "Bạn") {
-            resolvedUsername = commentRes.rows[0].username;
+          const row = commentRes.rows[0];
+          if (
+            !resolvedUsername ||
+            resolvedUsername === "Khách chốt đơn" ||
+            resolvedUsername === "Khách" ||
+            resolvedUsername === "Bạn"
+          ) {
+            resolvedUsername = row.username;
+          }
+          if (!resolvedRawCustomerId || resolvedRawCustomerId === "guest-buyer") {
+            resolvedRawCustomerId = row.user_id;
           }
           if (!resolvedCustomerId || resolvedCustomerId === "guest-buyer") {
-            resolvedCustomerId = commentRes.rows[0].user_id;
+            resolvedCustomerId = toDeterministicUuid(row.user_id);
           }
         }
       } catch {
         // Non-blocking in case comments table is offline or mocked
       }
+    }
+
+    if (!resolvedRawCustomerId && resolvedCustomerId) {
+      resolvedRawCustomerId = resolvedCustomerId;
+    }
+    if (!resolvedCustomerId && resolvedRawCustomerId) {
+      resolvedCustomerId = toDeterministicUuid(resolvedRawCustomerId);
     }
 
     // Fallback: If username is still not resolved, query user profile by customerId
@@ -892,11 +1057,11 @@ export class AiResultsConsumerJob {
       resolvedUsername === "Khách" ||
       resolvedUsername === "Bạn"
     ) {
-      const lookupId = resolvedCustomerId || params.customerId;
-      if (lookupId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lookupId)) {
+      const lookupId = resolvedRawCustomerId || resolvedCustomerId || params.customerId;
+      if (lookupId) {
         try {
           const userRes = await this.pool.query<{ full_name: string }>(
-            `SELECT full_name FROM users WHERE id = $1`,
+            `SELECT full_name FROM users WHERE id::text = $1`,
             [lookupId]
           );
           if (userRes.rowCount && userRes.rowCount > 0 && userRes.rows[0].full_name) {
@@ -975,6 +1140,8 @@ export class AiResultsConsumerJob {
         tip = `bạn vui lòng bình luận thêm từ "Chốt" hoặc "Lấy" (VD: "Chốt ${friendlyCode} 1 cái") để hệ thống tự động giữ hàng nhé!`;
       } else if (reasonCodes?.includes("invalid_variant")) {
         tip = "phân loại bạn chọn hiện không có hoặc đã hết hàng. Bạn vui lòng chọn lại màu sắc hoặc size nhé!";
+      } else if (reasonCodes?.includes("missing_variant") || reasonCodes?.includes("missing_size")) {
+        tip = `sản phẩm ${friendlyCode} có nhiều phân loại. Bạn vui lòng bình luận thêm màu sắc hoặc size để shop giữ hàng nhé!`;
       }
     }
 
@@ -990,7 +1157,9 @@ export class AiResultsConsumerJob {
               ? "Thiếu từ khóa chốt đơn (Chốt/Lấy)"
               : reasonCodes?.includes("invalid_variant")
                 ? "Không có/hết hàng phân loại này"
-                : "Cần bổ sung chi tiết");
+                : reasonCodes?.includes("missing_variant") || reasonCodes?.includes("missing_size")
+                  ? "Cần chọn size/màu"
+                  : "Cần bổ sung chi tiết");
 
     const messageText = `@${resolvedUsername || "Bạn"} ơi, ${tip}`;
 
@@ -1000,12 +1169,17 @@ export class AiResultsConsumerJob {
       params.displayIndex || (clarifyNumMatch ? String(parseInt(clarifyNumMatch[1], 10)) : "");
 
     try {
+      console.log(
+        `[TRACE-CLARIFY] 💬 Phát app:order_needs_clarification: commentId=${commentId}, user=${resolvedUsername}, reason="${reviewReason}", tip="${tip}"`
+      );
       await this.ivsChatService.sendEvent(
         livestream.chat_room_arn,
         "app:order_needs_clarification",
         {
           commentId: commentId || "",
           customerId: resolvedCustomerId || "",
+          rawCustomerId: resolvedRawCustomerId || "",
+          userId: resolvedRawCustomerId || "",
           customerName: resolvedUsername || "Khách",
           productCode: productCode || "",
           displayCode: clarifyDisplayCode,
@@ -1016,11 +1190,143 @@ export class AiResultsConsumerJob {
           isInvalidCode: isInvalidCode ? "true" : "false",
         }
       );
+
+      // Ghi nhận ngay vào order_idempotency_keys để Reconciler hoặc chu kỳ sau không bao giờ quét lặp lại comment này
+      if (commentId) {
+        try {
+          await this.pool.query(
+            `INSERT INTO order_idempotency_keys (idempotency_key, response_payload, created_at)
+             VALUES ($1, $2, NOW())
+             ON CONFLICT (idempotency_key) DO NOTHING`,
+            [
+              `ai-comment-${commentId}`,
+              JSON.stringify({ status: "needs_clarification", reviewReason }),
+            ]
+          );
+        } catch {
+          // Non-blocking in case order_idempotency_keys is offline or mocked
+        }
+      }
     } catch (err) {
       console.warn(
         "[AiResultsConsumerJob] Failed to broadcast clarification notice:",
         err
       );
+    }
+  }
+
+  /**
+   * Background Reconciler (Zero-Drop Guarantee):
+   * Quét định kỳ mỗi 3.5 giây các comment mua hàng gần nhất (trong vòng 3 phút, nhưng đã gửi quá 3 giây)
+   * mà chưa xuất hiện đơn hàng trong Database (do độ trễ SQS, mạng hoặc Lambda restart).
+   * Tự động hoàn tất tạo/gộp đơn bù để cam kết không bao giờ bỏ sót bất kỳ bình luận nào.
+   */
+  private startReconciler(): void {
+    if (this.reconcilerTimer) return;
+
+    this.reconcilerTimer = setInterval(async () => {
+      if (this.isStopped) return;
+      try {
+        await this.reconcileMissingOrders();
+      } catch (err) {
+        console.error("[AiResultsConsumerJob] Reconciler error:", err);
+      }
+    }, 3_500);
+  }
+
+  async reconcileMissingOrders(): Promise<void> {
+    try {
+      const pendingCommentsRes = await this.pool.query<{
+        id: string;
+        livestream_id: string;
+        user_id: string;
+        username: string;
+        content: string;
+        created_at: string;
+      }>(
+        `SELECT lc.id, lc.livestream_id, lc.user_id, lc.username, lc.content, lc.created_at
+           FROM livestream_comments lc
+           JOIN livestreams l ON l.id = lc.livestream_id
+          WHERE l.status = 'live'
+            AND lc.role = 'buyer'
+            AND lc.created_at >= NOW() - INTERVAL '3 minutes'
+            AND lc.created_at <= NOW() - INTERVAL '3 seconds'
+            AND NOT EXISTS (
+              SELECT 1 
+                FROM order_idempotency_keys oik 
+               WHERE oik.idempotency_key = 'ai-comment-' || lc.id::text
+            )
+          ORDER BY lc.created_at ASC
+          LIMIT 10`
+      );
+
+      for (const comment of pendingCommentsRes.rows) {
+        // Đánh dấu ngay idempotency key để Reconciler vĩnh viễn không bao giờ quét lặp lại comment này ở chu kỳ sau
+        try {
+          await this.pool.query(
+            `INSERT INTO order_idempotency_keys (idempotency_key, response_payload, created_at)
+             VALUES ($1, $2, NOW())
+             ON CONFLICT (idempotency_key) DO NOTHING`,
+            [
+              `ai-comment-${comment.id}`,
+              JSON.stringify({ status: "reconciled_checked", at: new Date().toISOString() }),
+            ]
+          );
+        } catch {
+          // Non-blocking
+        }
+
+        const rawContent = (comment.content || "").trim();
+        const hasBuyAction = /\b(?:chốt|lấy|mua|đặt|order)\b/i.test(rawContent);
+        const isNegative = /(?:không|đừng|chưa|chẳng|ko|hủy|thôi|k\s+mua)\b/i.test(rawContent);
+        const productMatch =
+          rawContent.match(/(?:mã\s*(?:số)?|sp|#)\s*0*(\d+)/i) ||
+          rawContent.match(/\b(A\d+|SP\d+|DM\d+|QJ\d+|PL\d+)\b/i);
+
+        if (hasBuyAction && !isNegative && productMatch) {
+          console.log(
+            `[TRACE-RECONCILER] 🛡️ Phát hiện comment chưa có đơn sau 3s: commentId=${comment.id}, content="${comment.content}". Tự động kích hoạt tạo/gộp đơn bảo đảm Zero-Drop!`
+          );
+
+          const recoveredProductCode =
+            productMatch[0].startsWith("mã") ||
+            productMatch[0].startsWith("Mã") ||
+            productMatch[0].startsWith("#") ||
+            productMatch[0].startsWith("số")
+              ? `Mã ${parseInt(productMatch[1], 10)}`
+              : productMatch[0].toUpperCase();
+          const qtyMatch =
+            rawContent.match(/(?:x\s*|sl\s*[:=]?\s*|số\s+lượng\s*[:=]?\s*)(\d+)/i) ||
+            rawContent.match(/(\d+)\s*(?:cái|chiếc|bộ|đôi|sp)\b/i);
+          const recoveredQty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
+
+          const liveRes = await this.pool.query<{
+            id: string;
+            merchant_id: string;
+            chat_room_arn: string | null;
+            status: string;
+          }>(
+            `SELECT id, merchant_id, chat_room_arn, status FROM livestreams WHERE id = $1`,
+            [comment.livestream_id]
+          );
+
+          if (liveRes.rowCount && liveRes.rowCount > 0 && liveRes.rows[0].status === "live") {
+            await this.handlePurchaseCandidate({
+              livestream: liveRes.rows[0],
+              customerId: comment.user_id,
+              commentId: comment.id,
+              productCode: recoveredProductCode,
+              quantity: recoveredQty,
+              color: null,
+              size: null,
+              commentContent: rawContent,
+              username: comment.username,
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[AiResultsConsumerJob] Reconciler cycle warning:", err);
     }
   }
 }

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -12,6 +12,7 @@ import {
   AlertCircle,
   X,
   Eye,
+  Store,
 } from "lucide-react";
 import type { LivestreamStatus } from "../../types/livestream";
 
@@ -21,6 +22,8 @@ interface ReportPageHeaderProps {
   status: LivestreamStatus;
   recordingUrl?: string;
   recordingDuration?: string;
+  shopName?: string;
+  isAdmin?: boolean;
 }
 
 export function ReportPageHeader({
@@ -29,6 +32,8 @@ export function ReportPageHeader({
   status,
   recordingUrl,
   recordingDuration,
+  shopName,
+  isAdmin = false,
 }: ReportPageHeaderProps) {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showVodModal, setShowVodModal] = useState(false);
@@ -77,11 +82,11 @@ export function ReportPageHeader({
         <div className="space-y-1.5">
           {/* Breadcrumb Hierarchy */}
           <nav aria-label="Đường dẫn trang" className="flex items-center gap-1.5 text-xs text-on-surface-variant font-medium flex-wrap">
-            <Link href="/admin/livestream" className="hover:text-primary transition-colors">
+            <Link href={isAdmin ? "/admin/livestream" : "/shop/livestream"} className="hover:text-primary transition-colors">
               Livestream
             </Link>
             <ChevronRight className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
-            <Link href={`/shop/livestream/${sessionId}`} className="hover:text-primary transition-colors">
+            <Link href={isAdmin ? `/admin/livestream/${sessionId}` : `/shop/livestream/${sessionId}`} className="hover:text-primary transition-colors">
               Chi tiết #{sessionId}
             </Link>
             <ChevronRight className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
@@ -89,13 +94,19 @@ export function ReportPageHeader({
           </nav>
 
           {/* Session Title & Badge */}
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-on-surface font-headline-lg">
               {sessionTitle}
             </h1>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-surface-container text-on-surface-variant border border-outline-variant/50">
               #{sessionId}
             </span>
+            {shopName && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-xs font-semibold">
+                <Store className="h-3.5 w-3.5 text-purple-600" />
+                <span>Shop: {shopName}</span>
+              </span>
+            )}
             {getStatusBadge()}
           </div>
         </div>
@@ -104,7 +115,7 @@ export function ReportPageHeader({
         <div className="flex items-center gap-2 flex-wrap">
           {/* Back to list */}
           <Link
-            href="/admin/livestream"
+            href={isAdmin ? "/admin/livestream" : "/shop/livestream"}
             className="inline-flex items-center gap-1.5 h-9 px-3 bg-white border border-outline-variant text-on-surface text-xs font-semibold rounded-lg hover:bg-surface-container transition-all active:scale-[0.98] shadow-xs"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
@@ -113,7 +124,7 @@ export function ReportPageHeader({
 
           {/* View Session Details */}
           <Link
-            href={`/shop/livestream/${sessionId}`}
+            href={isAdmin ? `/admin/livestream/${sessionId}` : `/shop/livestream/${sessionId}`}
             className="inline-flex items-center gap-1.5 h-9 px-3 bg-white border border-outline-variant text-on-surface text-xs font-semibold rounded-lg hover:bg-surface-container transition-all active:scale-[0.98] shadow-xs"
           >
             <Eye className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />

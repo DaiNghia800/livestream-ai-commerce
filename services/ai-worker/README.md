@@ -67,6 +67,19 @@ python -X utf8 -B services/ai-worker/read_example.py --help
 
 Lời gọi Python hiện có `process_comment_event(event)` giữ mặc định cho phép AI. Caller muốn offline dùng `process_comment_event(event, use_ai=False)`. Các adapter sau này tiếp tục dùng processor này, không cần gọi CLI hoặc đọc file.
 
+### Biến môi trường AI Worker
+- `AI_WORKER_USE_AI`: `"true"` để cho phép gọi AI trong Lambda/processor; mặc định `"false"`.
+- `GEMINI_API_KEY`: API key của Google Gemini API.
+- `GEMINI_MODEL`: Model ID gọi REST (ví dụ: `"gemini-2.5-flash"`). Mặc định `"gemini-2.5-flash"`.
+- `GEMINI_MIN_INTERVAL_SECONDS`: Khoảng cách tối thiểu giữa các lời gọi AI theo process (mặc định `8.0`s). Nếu gọi quá sớm, AI bị bỏ qua và rơi về regex (không `sleep`, vì Lambda tính tiền theo thời gian chạy).
+  - Lý do chọn 8 s: tương đương khoảng 7,5 request/phút, nằm dưới giới hạn request/phút của gói free Gemini cho model flash. Giới hạn của Google thay đổi theo thời gian; kiểm tra lại trang rate limits của Gemini API trước khi đổi model hoặc giảm giá trị này.
+  - Hạn chế: bộ đếm chỉ nằm trong một process. Nhiều Lambda chạy song song không chia sẻ bộ đếm, nên tổng số request vẫn có thể vượt quota (xem `docs/TECH_DEBT.md`, TD-12).
+- `gemini_rest` không cache kết quả: mỗi lời gọi đều đi qua mạng. Cache cũ dùng khoá không có `session_id`, nên hai phiên live khác nhau có thể dùng chung kết quả; đã gỡ bỏ cho tới khi caller truyền được `session_id`.
+- `COMMERCE_API_URL`: Base URL của Commerce service (mặc định `http://localhost:8000`).
+- `COMMERCE_RESULT_QUEUE_URL`: URL của SQS queue nhận kết quả intent.
+- `GEMINI_MAX_RETRIES`: chỉ dùng bởi `gemini_client` (SDK, không nằm trong ZIP Lambda). Đường `gemini_rest` không retry và không đọc biến này.
+- Khi AI không dùng được (hết quota, timeout, lỗi mạng), kết quả rơi về regex và log ghi `error_type=ai_unavailable`, `failure_kind=null`. Trường này không được gửi sang commerce.
+
 ## Kiểm thử offline
 
 Test chặn network/sleep và mock AI. Các subprocess test cũng tự cài guard trong process con. Không cần API key.
@@ -266,7 +279,7 @@ if (Test-Path -LiteralPath $lambdaZip) { throw 'ZIP target already exists' }
 python -X utf8 -B services/ai-worker/scripts/build_lambda_zip.py --output "$lambdaZip"
 ```
 
-Script resolve source theo vị trí của chính nó nên chạy được từ working directory khác. `--output` cần parent directory tồn tại và file chưa tồn tại; không ghi đè. Exit 0 khi build được, 2 khi CLI/file input sai. ZIP dùng metadata thời gian cố định, quyền file Linux `0644`, chỉ chứa bảy module ở root:
+Script resolve source theo vị trí của chính nó nên chạy được từ working directory khác. `--output` cần parent directory tồn tại và file chưa tồn tại; không ghi đè. Exit 0 khi build được, 2 khi CLI/file input sai. ZIP dùng metadata thời gian cố định, quyền file Linux `0644`, chỉ chứa 10 module ở root:
 
 ```text
 lambda_handler.py
@@ -276,6 +289,9 @@ intent_policy.py
 quantity_parser.py
 product_codes.py
 ai_errors.py
+catalog.py
+gemini_rest.py
+prompt_text.py
 ```
 
 Không cần pip install vào artifact. `requirements.txt` hiện tại phục vụ dev/test và Gemini, không phải danh sách dependencies của ZIP offline. `.env`, credentials, tests, caches, Gemini/AWS SDK và các service khác không được đóng gói. ZIP build xong chưa chứng minh đã deploy hoặc trigger hoạt động.

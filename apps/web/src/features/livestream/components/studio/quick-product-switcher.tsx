@@ -51,9 +51,10 @@ export function QuickProductSwitcher({
     const q = searchQuery.toLowerCase().trim();
     return products.filter((p) => {
       const matchName = p.name.toLowerCase().includes(q);
+      const matchDisplay = (p.displayCode || "").toLowerCase().includes(q);
       const matchCode = (p.orderCode || p.id).toLowerCase().includes(q);
       const matchSku = p.sku.toLowerCase().includes(q);
-      return matchName || matchCode || matchSku;
+      return matchName || matchDisplay || matchCode || matchSku;
     });
   }, [products, searchQuery]);
 
@@ -150,9 +151,14 @@ export function QuickProductSwitcher({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-mono text-on-surface font-bold text-[10px] bg-surface-container px-1.5 py-0.2 rounded border border-outline-variant/40">
-                          {item.orderCode || item.sku}
+                        <span className="font-mono text-primary font-bold text-[10px] bg-primary/10 px-1.5 py-0.2 rounded border border-primary/20">
+                          {item.displayCode || `Mã ${item.displayIndex || 1}`}
                         </span>
+                        {item.sku && (
+                          <span className="font-mono text-outline text-[10px] bg-surface-container px-1.5 py-0.2 rounded border border-outline-variant/40" title={`Mã SKU: ${item.sku}`}>
+                            SKU: {item.sku}
+                          </span>
+                        )}
                         <h4 className="text-xs sm:text-[13px] font-bold text-on-surface truncate" title={item.name}>
                           {item.name}
                         </h4>

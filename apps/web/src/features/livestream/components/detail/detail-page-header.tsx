@@ -13,15 +13,17 @@ import {
   Share2,
   Check,
   ShoppingBag,
+  Store,
 } from "lucide-react";
 import type { Livestream } from "../../types/livestream";
 import { ReplayVideoModal } from "./replay-video-modal";
 
 interface DetailPageHeaderProps {
   session: Livestream;
+  isAdmin?: boolean;
 }
 
-export function DetailPageHeader({ session }: DetailPageHeaderProps) {
+export function DetailPageHeader({ session, isAdmin = false }: DetailPageHeaderProps) {
   const [showReplayModal, setShowReplayModal] = useState(false);
   const [copiedWatchLink, setCopiedWatchLink] = useState(false);
 
@@ -98,16 +100,22 @@ export function DetailPageHeader({ session }: DetailPageHeaderProps) {
           <span className="text-primary font-semibold">Chi tiết phiên</span>
         </nav>
 
-        {/* Session Title & Live Pulse Badge */}
-        <div className="flex items-center gap-3 flex-wrap">
+        {/* Session Title, Shop Badge & Live Pulse Badge */}
+        <div className="flex items-center gap-2.5 flex-wrap">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-on-surface font-headline-lg">
             {session.title}
           </h1>
+          {session.shopName && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-full text-xs font-semibold">
+              <Store className="h-3.5 w-3.5 text-purple-600" aria-hidden="true" />
+              <span>Shop: {session.shopName}</span>
+            </span>
+          )}
           {getStatusBadge()}
         </div>
       </div>
 
-      {/* Action Toolbar by Status */}
+      {/* Action Toolbar by Status & Role */}
       <div className="flex items-center gap-2.5 flex-wrap">
         {/* Nút Sao chép link xem Live cho khách */}
         <button
@@ -145,8 +153,8 @@ export function DetailPageHeader({ session }: DetailPageHeaderProps) {
           </Link>
         )}
 
-        {/* DRAFT: Chỉnh sửa phiên & Vào Studio */}
-        {session.status === "DRAFT" && (
+        {/* DRAFT: Chủ shop chỉnh sửa & vào Studio (Admin chỉ xem) */}
+        {session.status === "DRAFT" && !isAdmin && (
           <>
             <Link
               href={`/admin/livestream/${session.id}/edit`}
@@ -165,8 +173,8 @@ export function DetailPageHeader({ session }: DetailPageHeaderProps) {
           </>
         )}
 
-        {/* SCHEDULED: Chỉnh sửa phiên & Vào Studio */}
-        {session.status === "SCHEDULED" && (
+        {/* SCHEDULED: Chủ shop chỉnh sửa & vào Studio (Admin chỉ xem) */}
+        {session.status === "SCHEDULED" && !isAdmin && (
           <>
             <Link
               href={`/admin/livestream/${session.id}/edit`}
@@ -185,7 +193,7 @@ export function DetailPageHeader({ session }: DetailPageHeaderProps) {
           </>
         )}
 
-        {/* STARTING or LIVE: Vào Studio phát sóng & Giám sát */}
+        {/* STARTING or LIVE: Giám sát cho Admin / Vào Studio cho Chủ shop */}
         {(session.status === "LIVE" || session.status === "STARTING") && (
           <>
             <Link
@@ -195,13 +203,15 @@ export function DetailPageHeader({ session }: DetailPageHeaderProps) {
               <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
               <span>Theo dõi Live</span>
             </Link>
-            <Link
-              href={`/admin/livestream/${session.id}/studio`}
-              className="inline-flex items-center gap-2 h-9 px-4 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all active:scale-[0.98]"
-            >
-              <Radio className="h-4 w-4 text-white animate-pulse" aria-hidden="true" />
-              <span>Vào Studio (Đang phát)</span>
-            </Link>
+            {!isAdmin && (
+              <Link
+                href={`/admin/livestream/${session.id}/studio`}
+                className="inline-flex items-center gap-2 h-9 px-4 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all active:scale-[0.98]"
+              >
+                <Radio className="h-4 w-4 text-white animate-pulse" aria-hidden="true" />
+                <span>Vào Studio (Đang phát)</span>
+              </Link>
+            )}
           </>
         )}
 

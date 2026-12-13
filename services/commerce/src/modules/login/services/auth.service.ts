@@ -6,7 +6,11 @@ import {
   RequestMetadata,
   User,
 } from "../types/auth.types.js";
-import { createAccessToken, createRefreshToken } from "./auth-token.service.js";
+import {
+  createAccessToken,
+  createRefreshToken,
+  parseRefreshToken,
+} from "./auth-token.service.js";
 import { hashPassword, verifyPassword } from "./password.service.js";
 
 export class EmailAlreadyExistsError extends Error {}
@@ -36,6 +40,8 @@ function createAuthResponse(
       full_name: user.fullName,
       role: user.role,
       permissions: permissions ?? [],
+      merchant_id: user.merchantId || null,
+      shop_name: user.shopName || null,
     },
   };
 }
@@ -99,5 +105,34 @@ export class AuthService {
     tokenHash: string
   ): Promise<"valid" | "invalid" | "expired"> {
     return this.repository.checkShopInvitationToken(tokenHash);
+  }
+
+  async refreshSession(
+    refreshTokenStr: string,
+    metadata: RequestMetadata
+  ): Promise<AuthResponse | null> {
+    const payload = parseRefreshToken(refreshTokenStr);
+    if (!payload) {
+      return null;
+    }
+
+    const session = await this.repository.findSessionByToken(refreshTokenStr);
+    if (
+      !session ||
+      session.revokedAt !== null ||
+      session.expiresAt.getTime() <= Date.now()
+    ) {
+      return null;
+    }
+
+    const user = await this.repository.findActiveUserById(session.userId);
+    if (!user) {
+      return null;
+    }
+
+    const newSession = createSession(user, metadata);
+    await this.repository.rotateSession(refreshTokenStr, newSession, user.id);
+    const permissions = await this.repository.getRolePermissions(user.role);
+    return createAuthResponse(user, newSession.refreshToken, permissions);
   }
 }

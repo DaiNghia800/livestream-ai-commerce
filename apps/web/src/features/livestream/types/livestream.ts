@@ -8,6 +8,7 @@ export type LivestreamStatus =
 export interface Livestream {
     id: string;
     merchantId?: string;
+    shopName?: string | null;
     title: string;
     status: LivestreamStatus;
     thumbnail?: string;
