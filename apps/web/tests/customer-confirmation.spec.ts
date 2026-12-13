@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /** Bảng giá vận chuyển giả: shop tự giao miễn phí và GHN 30.000đ. */
-const BANG_GIA = {
+const RATES = {
   weightGram: 1000,
   items: [
     { carrier: "self", carrierLabel: "Shop tự giao", serviceCode: "self", fee: "0", etaText: "Shop liên hệ hẹn giao" },
@@ -9,12 +9,12 @@ const BANG_GIA = {
   ],
 };
 
-async function stubBangGia(page: Page, dem: { lan: number }) {
+async function stubRates(page: Page, count: { calls: number }) {
   await page.route("**/api/orders/confirm/test-token/shipping-options", async (route) => {
-    dem.lan += 1;
+    count.calls += 1;
     expect(route.request().method()).toBe("POST");
     expect(route.request().postDataJSON()).toMatchObject({ provinceName: "TP. Hồ Chí Minh", wardCode: "26743" });
-    await route.fulfill({ json: BANG_GIA });
+    await route.fulfill({ json: RATES });
   });
 }
 
@@ -33,8 +33,8 @@ test("customer confirms an order and starts a test bank transfer", async ({ page
   };
   let confirmed = false;
   let paymentCreated = false;
-  const demBangGia = { lan: 0 };
-  await stubBangGia(page, demBangGia);
+  const rateCounter = { calls: 0 };
+  await stubRates(page, rateCounter);
   await page.route("**/api/shipments/provinces", (route) => route.fulfill({ json: { items: ["Hà Nội", "TP. Hồ Chí Minh"] } }));
   await page.route("**/api/shipments/wards-current?province=*", (route) => route.fulfill({ json: { items: [{ code: "26743", name: "Phường Bến Thành" }] } }));
   await page.route("**/api/orders/confirm/test-token", async (route) => {
@@ -93,22 +93,22 @@ test("customer confirms an order and starts a test bank transfer", async ({ page
   await page.getByLabel("Số nhà, tên đường").fill("12 Nguyễn Huệ");
 
   // Bảng giá về: dòng rẻ nhất được chọn sẵn, tổng chưa cộng ship.
-  const nhomShip = page.getByRole("radiogroup", { name: "Phương thức vận chuyển" });
-  await expect(nhomShip.getByRole("radio")).toHaveCount(2);
-  await expect(nhomShip.getByRole("radio", { name: /Shop tự giao/ })).toBeChecked();
-  await expect(page.getByTestId("tong-thanh-toan")).toHaveText(/250\.000/);
+  const shippingGroup = page.getByRole("radiogroup", { name: "Phương thức vận chuyển" });
+  await expect(shippingGroup.getByRole("radio")).toHaveCount(2);
+  await expect(shippingGroup.getByRole("radio", { name: /Shop tự giao/ })).toBeChecked();
+  await expect(page.getByTestId("grand-total")).toHaveText(/250\.000/);
 
   // Chọn GHN: phí và tổng đổi theo ngay, trước khi bấm xác nhận.
-  await nhomShip.getByRole("radio", { name: /Giao Hàng Nhanh/ }).check();
-  await expect(page.getByTestId("phi-van-chuyen")).toContainText("30.000");
-  await expect(page.getByTestId("tong-thanh-toan")).toHaveText(/280\.000/);
+  await shippingGroup.getByRole("radio", { name: /Giao Hàng Nhanh/ }).check();
+  await expect(page.getByTestId("shipping-fee")).toContainText("30.000");
+  await expect(page.getByTestId("grand-total")).toHaveText(/280\.000/);
 
   await page.getByRole("button", { name: "Xác nhận đơn hàng" }).click();
   await expect(page.getByText("Đơn đã được xác nhận.", { exact: false })).toBeVisible();
   await expect(page.getByText("12 Nguyễn Huệ, Phường Bến Thành, TP. Hồ Chí Minh")).toBeVisible();
   // Sau xác nhận: dịch vụ đã chọn và tổng đã gồm ship đọc từ server.
   await expect(page.getByText("Giao Hàng Nhanh · 30.000", { exact: false })).toBeVisible();
-  await expect(page.getByTestId("tong-thanh-toan")).toHaveText(/280\.000/);
+  await expect(page.getByTestId("grand-total")).toHaveText(/280\.000/);
   await page.getByRole("button", { name: "Thanh toán chuyển khoản" }).click();
   await expect(page.getByText("LIVETEST123")).toBeVisible();
   await expect(page.getByText("1234567890")).toBeVisible();
@@ -121,8 +121,8 @@ test("shipping fee changed on the server: 409 shows the new fee and reloads the 
     recipientName: null, recipientPhone: null, shippingAddress: null, addressNormalized: false,
     items: [{ id: "item-1", skuId: "1", skuCode: "AO-L", productName: "Áo linen", quantity: 2, requestedQty: 2, isPartial: false, unitPrice: "125000.00" }],
   };
-  const demBangGia = { lan: 0 };
-  await stubBangGia(page, demBangGia);
+  const rateCounter = { calls: 0 };
+  await stubRates(page, rateCounter);
   await page.route("**/api/shipments/provinces", (route) => route.fulfill({ json: { items: ["TP. Hồ Chí Minh"] } }));
   await page.route("**/api/shipments/wards-current?province=*", (route) => route.fulfill({ json: { items: [{ code: "26743", name: "Phường Bến Thành" }] } }));
   await page.route("**/api/orders/confirm/test-token", async (route) => {
@@ -144,17 +144,17 @@ test("shipping fee changed on the server: 409 shows the new fee and reloads the 
   await page.getByRole("button", { name: "Chọn phường/xã" }).click();
   await page.getByRole("button", { name: "Phường Bến Thành" }).click();
   await page.getByLabel("Số nhà, tên đường").fill("12 Nguyễn Huệ");
-  const nhomShip = page.getByRole("radiogroup", { name: "Phương thức vận chuyển" });
-  await nhomShip.getByRole("radio", { name: /Giao Hàng Nhanh/ }).check();
-  const truoc = demBangGia.lan;
+  const shippingGroup = page.getByRole("radiogroup", { name: "Phương thức vận chuyển" });
+  await shippingGroup.getByRole("radio", { name: /Giao Hàng Nhanh/ }).check();
+  const before = rateCounter.calls;
 
   await page.getByRole("button", { name: "Xác nhận đơn hàng" }).click();
   // Lọc theo chữ: Next.js cũng gắn một role=alert cho bộ đọc đường dẫn.
-  const loi = page.getByRole("alert").filter({ hasText: "Phí vận chuyển vừa thay đổi" });
-  await expect(loi).toBeVisible();
-  await expect(loi).toContainText("35.000");
+  const error = page.getByRole("alert").filter({ hasText: "Phí vận chuyển vừa thay đổi" });
+  await expect(error).toBeVisible();
+  await expect(error).toContainText("35.000");
   // Bảng giá được hỏi lại để khách chọn trên con số mới.
-  await expect.poll(() => demBangGia.lan).toBeGreaterThan(truoc);
+  await expect.poll(() => rateCounter.calls).toBeGreaterThan(before);
 });
 
 test("expired reservation does not offer confirmation", async ({ page }) => {
@@ -167,13 +167,13 @@ test("expired reservation does not offer confirmation", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Xác nhận đơn hàng" })).toHaveCount(0);
 });
 
-// Cổng thanh toán đưa trình duyệt về /confirm/<token>?thanhToan=ok|loi.
+// Cổng thanh toán đưa trình duyệt về /confirm/<token>?payment=ok|error.
 // Banner chỉ là lời cổng nói; trạng thái đơn vẫn đọc từ server.
-for (const ca of [
-  { thanhToan: "ok", thay: "Cổng báo thanh toán thành công.", khongThay: "Đơn đang chờ thanh toán." },
-  { thanhToan: "loi", thay: "Thanh toán không thành công hoặc đã bị huỷ ở cổng.", khongThay: "Cổng báo thanh toán thành công." },
+for (const testCase of [
+  { payment: "ok", expectText: "Cổng báo thanh toán thành công.", hiddenText: "Đơn đang chờ thanh toán." },
+  { payment: "error", expectText: "Thanh toán không thành công hoặc đã bị huỷ ở cổng.", hiddenText: "Cổng báo thanh toán thành công." },
 ]) {
-  test(`gateway return with thanhToan=${ca.thanhToan} shows the matching banner`, async ({ page }) => {
+  test(`gateway return with payment=${testCase.payment} shows the matching banner`, async ({ page }) => {
     await page.route("**/api/orders/confirm/test-token", (route) => route.fulfill({ json: {
       id: "order-3", orderCode: "LIVE-AWAIT", status: "AWAITING_PAYMENT", totalAmount: "199000.00", heldUntil: null,
       recipientName: "Nguyễn An", recipientPhone: "0901234567", shippingAddress: "12 Nguyễn Huệ, TP. Hồ Chí Minh",
@@ -190,9 +190,9 @@ for (const ca of [
       txnRef: null, bankCode: null, accountNumber: null, accountName: null, qrUrl: null, sandbox: true,
     } }));
 
-    await page.goto(`/confirm/test-token?thanhToan=${ca.thanhToan}`);
-    await expect(page.getByText(ca.thay, { exact: false })).toBeVisible();
-    await expect(page.getByText(ca.khongThay, { exact: false })).toHaveCount(0);
+    await page.goto(`/confirm/test-token?payment=${testCase.payment}`);
+    await expect(page.getByText(testCase.expectText, { exact: false })).toBeVisible();
+    await expect(page.getByText(testCase.hiddenText, { exact: false })).toHaveCount(0);
     // Vẫn chọn được cổng để trả (lại).
     await expect(page.getByRole("button", { name: /Tiếp tục|Thanh toán/ })).toBeVisible();
   });

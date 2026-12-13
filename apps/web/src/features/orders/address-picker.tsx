@@ -13,12 +13,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import styles from "./address-picker.module.css";
 
-export interface DiaDanh {
+export interface Place {
   code: string;
   name: string;
 }
 
-export function boDau(value: string): string {
+export function stripDiacritics(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -35,14 +35,14 @@ export function AddressPicker({
   onSelect,
 }: {
   title: string;
-  items: DiaDanh[];
+  items: Place[];
   loading: boolean;
   error: boolean;
   onClose: () => void;
   onSelect: (code: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const filtered = items.filter((item) => boDau(item.name).includes(boDau(query.trim())));
+  const filtered = items.filter((item) => stripDiacritics(item.name).includes(stripDiacritics(query.trim())));
 
   return (
     <Dialog

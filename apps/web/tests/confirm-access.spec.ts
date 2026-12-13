@@ -7,24 +7,24 @@ import { expect, test, type Page } from "@playwright/test";
 
 const TOKEN = "test-token-chu-don";
 
-async function dungTrang(page: Page, status: number, error: string, daDangNhap: boolean) {
+async function setupPage(page: Page, status: number, error: string, loggedIn: boolean) {
   await page.route(`**/api/orders/confirm/${TOKEN}`, (r) =>
     r.fulfill({ status, json: { error, message: "x" } }),
   );
-  await page.addInitScript((co: boolean) => {
-    if (co) {
+  await page.addInitScript((matches: boolean) => {
+    if (matches) {
       localStorage.setItem("access_token", "token-gia");
       localStorage.setItem("auth_user", JSON.stringify({ full_name: "Người Lạ", email: "la@example.com" }));
     } else {
       localStorage.removeItem("access_token");
       localStorage.removeItem("auth_user");
     }
-  }, daDangNhap);
+  }, loggedIn);
   await page.goto(`/confirm/${TOKEN}`);
 }
 
 test("chưa đăng nhập mà đơn thuộc tài khoản: mời đăng nhập, không có form", async ({ page }) => {
-  await dungTrang(page, 401, "LoginRequired", false);
+  await setupPage(page, 401, "LoginRequired", false);
 
   await expect(page.getByRole("heading", { name: "Đăng nhập để xem đơn này" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Đăng nhập" }).first()).toHaveAttribute("href", "/login");
@@ -32,7 +32,7 @@ test("chưa đăng nhập mà đơn thuộc tài khoản: mời đăng nhập, k
 });
 
 test("đăng nhập sai tài khoản: báo đơn thuộc người khác", async ({ page }) => {
-  await dungTrang(page, 403, "NotYourOrder", true);
+  await setupPage(page, 403, "NotYourOrder", true);
 
   await expect(page.getByRole("heading", { name: "Đơn này thuộc tài khoản khác" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Xác nhận đơn hàng" })).toHaveCount(0);

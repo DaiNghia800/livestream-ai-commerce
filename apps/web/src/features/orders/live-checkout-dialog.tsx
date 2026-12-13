@@ -33,11 +33,11 @@ import {
   type UserAddress,
 } from "@/lib/api";
 import { useDaGan } from "@/lib/use-da-gan";
-import { tenHang } from "@/features/shipping/labels";
-import { docDiaChi } from "./address-book-dialog";
-import { ChonCachTra, laLoiDoiGia, loiXacNhan, type PhuongThuc } from "./checkout-parts";
-import { ChonDiaChiNhanHang } from "./chon-dia-chi-nhan-hang";
-import { KhoiChonVanChuyen, chuPhiShip, useChonVanChuyen } from "./chon-van-chuyen";
+import { carrierName } from "@/features/shipping/labels";
+import { readAddress } from "./address-book-dialog";
+import { PaymentMethodPicker, isPriceChangedError, confirmErrorMessage, type PaymentMethod } from "./checkout-parts";
+import { DeliveryAddressPicker } from "./delivery-address-picker";
+import { ShippingPickerBlock, shippingFeeText, useShippingPicker } from "./shipping-picker";
 import { CustomerBankTransfer } from "./customer-bank-transfer";
 import { CustomerOnlinePayment } from "./customer-online-payment";
 import styles from "./live-checkout-dialog.module.css";
@@ -56,7 +56,7 @@ export interface LiveCheckoutLine {
 
 export interface LiveCheckoutResult {
   orderCode: string;
-  phuongThuc: PhuongThuc;
+  method: PaymentMethod;
   /** Khách muốn bắn thông báo chốt đơn lên chat của phiên. */
   thongBaoChat: boolean;
   order: CustomerOrder;
@@ -76,90 +76,90 @@ export function LiveCheckoutDialog({
   shopName?: string;
   lines: LiveCheckoutLine[];
   onClose: () => void;
-  onPlaced?: (kq: LiveCheckoutResult) => void;
+  onPlaced?: (result: LiveCheckoutResult) => void;
 }) {
-  const daGan = useDaGan();
-  const daDangNhap = daGan && Boolean(layTokenKhach());
+  const linked = useDaGan();
+  const loggedIn = linked && Boolean(layTokenKhach());
 
-  const [diaChi, setDiaChi] = useState<UserAddress | null>(null);
-  const [phuongThuc, setPhuongThuc] = useState<PhuongThuc>("COD");
-  const [loiNhan, setLoiNhan] = useState("");
-  const [thongBaoChat, setThongBaoChat] = useState(true);
+  const [address, setAddress] = useState<UserAddress | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>("COD");
+  const [messageError, setMessageError] = useState("");
+  const [notifyInChat, setNotifyInChat] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [loi, setLoi] = useState("");
+  const [error, setError] = useState("");
   // Giỏ server đã tạo ở lần bấm Đặt hàng trước mà xác nhận hỏng (phí đổi,
   // hết hàng…): lần sau dùng lại token, không thêm món vào giỏ lần nữa.
-  const [tokenGio, setTokenGio] = useState<string | null>(null);
-  const [ketQua, setKetQua] = useState<{
+  const [cartToken, setCartToken] = useState<string | null>(null);
+  const [result, setResult] = useState<{
     order: CustomerOrder;
     token: string;
-    phuongThuc: PhuongThuc;
+    method: PaymentMethod;
   } | null>(null);
 
   // Đơn online nằm ở AWAITING_PAYMENT cho tới khi tiền về: hỏi lại server
   // để tiêu đề và nội dung chỉ nói "thành công" khi thật sự thành công.
-  const donHienTai = useTrangThaiDon(
-    ketQua?.token ?? "",
-    ketQua?.phuongThuc === "ONLINE",
-    ketQua?.order ?? null
+  const currentOrder = useOrderStatus(
+    result?.token ?? "",
+    result?.method === "ONLINE",
+    result?.order ?? null
   );
 
   // Đóng là xoá kết quả/lỗi, để lần mở sau (món khác) bắt đầu từ bước thanh toán.
-  function dong() {
-    setKetQua(null);
-    setLoi("");
+  function close() {
+    setResult(null);
+    setError("");
     setBusy(false);
-    setTokenGio(null);
+    setCartToken(null);
     onClose();
   }
 
-  const tongTienHang = lines.reduce((s, l) => s + l.price * l.quantity, 0);
-  const soMon = lines.reduce((s, l) => s + l.quantity, 0);
+  const goodsTotal = lines.reduce((s, l) => s + l.price * l.quantity, 0);
+  const itemCount = lines.reduce((s, l) => s + l.quantity, 0);
 
   // Bảng giá vận chuyển theo địa chỉ đang chọn. Đơn chưa có trên server
   // (món chỉ vào giỏ lúc bấm Đặt hàng) nên hỏi bằng số món + tiền hàng;
   // lúc xác nhận server báo giá lại trên đơn thật và từ chối nếu lệch.
-  const ship = useChonVanChuyen(
-    open && diaChi && livestreamId && lines.length > 0
+  const ship = useShippingPicker(
+    open && address && livestreamId && lines.length > 0
       ? () =>
           ordersApi.shippingOptionsForCart({
-            provinceName: diaChi.provinceName,
-            wardCode: diaChi.wardCode,
-            streetLine: diaChi.streetLine,
-            paymentMethod: phuongThuc,
-            itemCount: soMon,
-            goodsAmount: String(tongTienHang),
+            provinceName: address.provinceName,
+            wardCode: address.wardCode,
+            streetLine: address.streetLine,
+            paymentMethod: method,
+            itemCount,
+            goodsAmount: String(goodsTotal),
           })
       : null,
-    [open, livestreamId, diaChi?.provinceName, diaChi?.wardCode, diaChi?.streetLine, phuongThuc, soMon, tongTienHang],
+    [open, livestreamId, address?.provinceName, address?.wardCode, address?.streetLine, method, itemCount, goodsTotal],
   );
-  const tongThanhToan = tongTienHang + ship.phiShip;
-  const datDuoc =
-    daDangNhap && Boolean(livestreamId) && Boolean(diaChi) && lines.length > 0 && !busy && !ship.dangLayPhi;
+  const grandTotal = goodsTotal + ship.shippingFee;
+  const canPlace =
+    loggedIn && Boolean(livestreamId) && Boolean(address) && lines.length > 0 && !busy && !ship.loadingFee;
 
-  async function datHang() {
-    if (!datDuoc || !livestreamId || !diaChi) return;
+  async function placeOrder() {
+    if (!canPlace || !livestreamId || !address) return;
     setBusy(true);
-    setLoi("");
-    let gio: CartOrder | null = null;
+    setError("");
+    let cart: CartOrder | null = null;
     try {
-      let token = tokenGio;
+      let token = cartToken;
       if (!token) {
         for (const line of lines) {
           const syncedQty = line.serverSyncedQty ?? 0;
           if (syncedQty > 0) {
             if (line.quantity > syncedQty) {
-              gio = await cartApi.addItem({
+              cart = await cartApi.addItem({
                 livestreamId,
                 skuId: line.skuId,
                 skuCode: line.skuCode,
                 quantity: line.quantity - syncedQty,
               });
             } else if (line.quantity < syncedQty && line.serverItemId) {
-              gio = await cartApi.setQuantity(line.serverItemId, line.quantity);
+              cart = await cartApi.setQuantity(line.serverItemId, line.quantity);
             }
           } else {
-            gio = await cartApi.addItem({
+            cart = await cartApi.addItem({
               livestreamId,
               skuId: line.skuId,
               skuCode: line.skuCode,
@@ -167,36 +167,36 @@ export function LiveCheckoutDialog({
             });
           }
         }
-        let nextToken = gio?.confirmToken ?? null;
+        let nextToken = cart?.confirmToken ?? null;
         if (!nextToken) {
-          gio = await cartApi.get(livestreamId);
-          nextToken = gio?.confirmToken ?? null;
+          cart = await cartApi.get(livestreamId);
+          nextToken = cart?.confirmToken ?? null;
         }
         token = nextToken;
-        if (!gio || !token) throw new Error("Không tạo được giỏ hàng.");
-        setTokenGio(token);
+        if (!cart || !token) throw new Error("Không tạo được giỏ hàng.");
+        setCartToken(token);
       }
       const order = await ordersApi.confirm(token, {
-        recipientName: diaChi.recipientName,
-        recipientPhone: diaChi.recipientPhone,
-        provinceName: diaChi.provinceName,
-        wardCode: diaChi.wardCode,
-        streetLine: diaChi.streetLine,
-        note: loiNhan.trim() || undefined,
-        paymentMethod: phuongThuc,
+        recipientName: address.recipientName,
+        recipientPhone: address.recipientPhone,
+        provinceName: address.provinceName,
+        wardCode: address.wardCode,
+        streetLine: address.streetLine,
+        note: messageError.trim() || undefined,
+        paymentMethod: method,
         // Đúng giá khách đang thấy; server đối chiếu, lệch thì 409.
-        shippingOption: ship.luaChon,
+        shippingOption: ship.choice,
       });
-      setKetQua({ order, token, phuongThuc });
-      onPlaced?.({ orderCode: order.orderCode, phuongThuc, thongBaoChat, order });
+      setResult({ order, token, method });
+      onPlaced?.({ orderCode: order.orderCode, method, thongBaoChat: notifyInChat, order });
     } catch (err) {
-      setLoi(
+      setError(
         err instanceof ApiError && err.status === 401
           ? "Phiên đăng nhập đã hết hạn. Đăng nhập lại rồi đặt hàng tiếp."
-          : loiXacNhan(err, gio?.items ?? [])
+          : confirmErrorMessage(err, cart?.items ?? [])
       );
       // Phí hãng vừa đổi: nạp bảng giá mới để khách chọn lại rồi bấm tiếp.
-      if (laLoiDoiGia(err)) ship.reload();
+      if (isPriceChangedError(err)) ship.reload();
     } finally {
       setBusy(false);
     }
@@ -205,52 +205,52 @@ export function LiveCheckoutDialog({
   return (
     <Dialog
       open={open}
-      onClose={dong}
-      title={ketQua && donHienTai ? tieuDeKetQua(donHienTai, ketQua.phuongThuc) : "Thanh toán"}
+      onClose={close}
+      title={result && currentOrder ? resultTitle(currentOrder, result.method) : "Thanh toán"}
       size="lg"
       footer={null}
     >
-      <div className={styles.khung} data-testid="live-checkout">
-        {ketQua && donHienTai ? (
-          <KetQua order={donHienTai} phuongThuc={ketQua.phuongThuc} token={ketQua.token} diaChi={diaChi} onClose={dong} />
+      <div className={styles.frame} data-testid="live-checkout">
+        {result && currentOrder ? (
+          <ResultView order={currentOrder} method={result.method} token={result.token} address={address} onClose={close} />
         ) : (
           <>
             <div className={styles.than}>
-              {!daDangNhap && (
+              {!loggedIn && (
                 <div className="notice notice-warning" role="status">
                   <p>Đăng nhập để đặt hàng và dùng sổ địa chỉ của bạn.</p>
                   <Link className="button button-primary" href="/login">Đăng nhập</Link>
                 </div>
               )}
-              {daDangNhap && !livestreamId && (
+              {loggedIn && !livestreamId && (
                 <div className="notice notice-warning" role="status">
                   <p>Phiên này là phiên demo, chưa nối với shop thật nên không đặt hàng được.</p>
                 </div>
               )}
 
               {/* 1. Địa chỉ nhận hàng */}
-              {daDangNhap && (
-                <section className={styles.khoi}>
-                  <ChonDiaChiNhanHang onChange={setDiaChi} />
+              {loggedIn && (
+                <section className={styles.block}>
+                  <DeliveryAddressPicker onChange={setAddress} />
                 </section>
               )}
 
               {/* 2. Sản phẩm */}
-              <section className={styles.khoi}>
-                {shopName && <h3 className={styles.tieuDe}>{shopName}</h3>}
-                <ul className={styles.danhSach}>
+              <section className={styles.block}>
+                {shopName && <h3 className={styles.title}>{shopName}</h3>}
+                <ul className={styles.list}>
                   {lines.map((l, i) => (
-                    <li key={`${l.skuId ?? l.skuCode ?? l.name}-${i}`} className={styles.mon}>
+                    <li key={`${l.skuId ?? l.skuCode ?? l.name}-${i}`} className={styles.lineItem}>
                       {l.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img className={styles.anh} src={l.imageUrl} alt="" />
+                        <img className={styles.image} src={l.imageUrl} alt="" />
                       ) : (
-                        <span className={styles.anhTrong} aria-hidden="true"><Package size={22} /></span>
+                        <span className={styles.imagePlaceholder} aria-hidden="true"><Package size={22} /></span>
                       )}
-                      <div className={styles.monThan}>
+                      <div className={styles.lineItemBody}>
                         <strong>{l.name}</strong>
                         {l.variantLabel && <span className="muted">{l.variantLabel}</span>}
-                        <span className={styles.giaSo}>
+                        <span className={styles.priceNumber}>
                           <span>{formatMoney(l.price)}</span>
                           <span>×{l.quantity}</span>
                         </span>
@@ -261,64 +261,64 @@ export function LiveCheckoutDialog({
               </section>
 
               {/* 3. Vận chuyển: khách chọn hãng, phí vào tổng ngay */}
-              <section className={styles.khoi}>
-                <h3 className={styles.tieuDe}><Truck size={16} aria-hidden="true" /> Vận chuyển</h3>
-                {daDangNhap && livestreamId ? (
-                  <KhoiChonVanChuyen ship={ship} />
+              <section className={styles.block}>
+                <h3 className={styles.title}><Truck size={16} aria-hidden="true" /> Vận chuyển</h3>
+                {loggedIn && livestreamId ? (
+                  <ShippingPickerBlock ship={ship} />
                 ) : (
                   <p className="muted">Đăng nhập và chọn địa chỉ để xem phí vận chuyển.</p>
                 )}
               </section>
 
               {/* 4. Phương thức thanh toán */}
-              <section className={styles.khoi}>
-                <h3 className={styles.tieuDe}>Phương thức thanh toán</h3>
-                <div className={styles.cachTra}>
-                  <ChonCachTra value="COD" chon={phuongThuc} onChon={setPhuongThuc} ten="Thanh toán khi nhận hàng" mo="Trả tiền mặt cho người giao" />
-                  <ChonCachTra value="ONLINE" chon={phuongThuc} onChon={setPhuongThuc} ten="Thanh toán online" mo="VNPay, MoMo, ZaloPay hoặc chuyển khoản QR — môi trường thử" />
+              <section className={styles.block}>
+                <h3 className={styles.title}>Phương thức thanh toán</h3>
+                <div className={styles.paymentMethod}>
+                  <PaymentMethodPicker value="COD" selected={method} onSelect={setMethod} name="Thanh toán khi nhận hàng" open="Trả tiền mặt cho người giao" />
+                  <PaymentMethodPicker value="ONLINE" selected={method} onSelect={setMethod} name="Thanh toán online" open="VNPay, MoMo, ZaloPay hoặc chuyển khoản QR — môi trường thử" />
                 </div>
               </section>
 
               {/* 5. Lời nhắn cho shop */}
-              <section className={styles.khoi}>
-                <label className={styles.nhan} htmlFor="live-checkout-note">Lời nhắn cho shop</label>
+              <section className={styles.block}>
+                <label className={styles.label} htmlFor="live-checkout-note">Lời nhắn cho shop</label>
                 <input
                   id="live-checkout-note"
                   className="dialog-input"
-                  value={loiNhan}
-                  onChange={(e) => setLoiNhan(e.target.value)}
+                  value={messageError}
+                  onChange={(e) => setMessageError(e.target.value)}
                   maxLength={500}
                   placeholder="VD: Giao giờ hành chính, gọi trước khi giao…"
                 />
                 <label className={styles.checkbox}>
-                  <input type="checkbox" checked={thongBaoChat} onChange={(e) => setThongBaoChat(e.target.checked)} />
+                  <input type="checkbox" checked={notifyInChat} onChange={(e) => setNotifyInChat(e.target.checked)} />
                   <span>Bắn thông báo chốt đơn lên livestream</span>
                 </label>
               </section>
 
               {/* 6. Chi tiết thanh toán */}
-              <section className={styles.khoi}>
-                <h3 className={styles.tieuDe}>Chi tiết thanh toán</h3>
-                <div className={styles.dong}><span>Tổng tiền hàng ({soMon} món)</span><span>{formatMoney(tongTienHang)}</span></div>
-                <div className={styles.dong} data-testid="phi-van-chuyen">
+              <section className={styles.block}>
+                <h3 className={styles.title}>Chi tiết thanh toán</h3>
+                <div className={styles.row}><span>Tổng tiền hàng ({itemCount} món)</span><span>{formatMoney(goodsTotal)}</span></div>
+                <div className={styles.row} data-testid="shipping-fee">
                   <span>Phí vận chuyển</span>
-                  <span className={ship.phuongAnChon ? undefined : "muted"}>{chuPhiShip(ship, formatMoney)}</span>
+                  <span className={ship.selectedOption ? undefined : "muted"}>{shippingFeeText(ship, formatMoney)}</span>
                 </div>
-                <div className={`${styles.dong} ${styles.tong}`}>
+                <div className={`${styles.row} ${styles.total}`}>
                   <span>Tổng thanh toán</span>
-                  <strong data-testid="tong-thanh-toan">{formatMoney(tongThanhToan)}</strong>
+                  <strong data-testid="grand-total">{formatMoney(grandTotal)}</strong>
                 </div>
               </section>
 
-              {loi && <div className="notice notice-danger" role="alert">{loi}</div>}
+              {error && <div className="notice notice-danger" role="alert">{error}</div>}
             </div>
 
-            <div className={styles.chan}>
-              <div className={styles.chanTong}>
+            <div className={styles.footer}>
+              <div className={styles.footerTotal}>
                 <span className="muted">Tổng cộng</span>
-                <strong>{formatMoney(tongThanhToan)}</strong>
+                <strong>{formatMoney(grandTotal)}</strong>
               </div>
-              <Button type="button" className={styles.nutDat} disabled={!datDuoc} onClick={() => void datHang()}>
+              <Button type="button" className={styles.placeButton} disabled={!canPlace} onClick={() => void placeOrder()}>
                 {busy ? "Đang đặt hàng…" : "Đặt hàng"}
               </Button>
             </div>
@@ -334,98 +334,98 @@ export function LiveCheckoutDialog({
  * hàng rồi chuyển CONFIRMED (hay huỷ nếu hết hàng). Hỏi lại trạng thái
  * mỗi 5 giây để màn hình chỉ nói "thành công" khi thật sự thành công.
  */
-function useTrangThaiDon(token: string, theoDoi: boolean, banDau: CustomerOrder | null) {
+function useOrderStatus(token: string, watching: boolean, initial: CustomerOrder | null) {
   // Bản mới nhất đọc từ server; null = chưa hỏi lần nào, dùng bản lúc đặt.
-  const [moi, setMoi] = useState<CustomerOrder | null>(null);
-  const don = moi && moi.id === banDau?.id ? moi : banDau;
-  const dangCho = theoDoi && don?.status === "AWAITING_PAYMENT";
+  const [newOrder, setNewOrder] = useState<CustomerOrder | null>(null);
+  const order = newOrder && newOrder.id === initial?.id ? newOrder : initial;
+  const waiting = watching && order?.status === "AWAITING_PAYMENT";
   useEffect(() => {
-    if (!dangCho || !token) return;
-    let huy = false;
-    const hoi = async () => {
+    if (!waiting || !token) return;
+    let cancelled = false;
+    const ask = async () => {
       try {
-        const kq = await ordersApi.confirmPreview(token);
-        if (!huy) setMoi(kq);
+        const result = await ordersApi.confirmPreview(token);
+        if (!cancelled) setNewOrder(result);
       } catch {
         // Mạng chập một nhịp: lần hỏi sau vẫn chạy.
       }
     };
-    const id = setInterval(hoi, 5000);
+    const id = setInterval(ask, 5000);
     return () => {
-      huy = true;
+      cancelled = true;
       clearInterval(id);
     };
-  }, [token, dangCho]);
-  return don;
+  }, [token, waiting]);
+  return order;
 }
 
-function tieuDeKetQua(order: CustomerOrder, phuongThuc: PhuongThuc): string {
-  if (phuongThuc === "COD") return "Đặt hàng thành công";
+function resultTitle(order: CustomerOrder, method: PaymentMethod): string {
+  if (method === "COD") return "Đặt hàng thành công";
   if (order.status === "AWAITING_PAYMENT") return "Chờ thanh toán";
   if (order.status === "CANCELLED") return "Đơn đã huỷ";
   return "Đặt hàng thành công";
 }
 
-function KetQua({
+function ResultView({
   order,
-  phuongThuc,
+  method,
   token,
-  diaChi,
+  address,
   onClose,
 }: {
   order: CustomerOrder;
-  phuongThuc: PhuongThuc;
+  method: PaymentMethod;
   token: string;
-  diaChi: UserAddress | null;
+  address: UserAddress | null;
   onClose: () => void;
 }) {
-  const choTien = phuongThuc === "ONLINE" && order.status === "AWAITING_PAYMENT";
-  const hetHang = order.status === "CANCELLED" && order.cancelReason === "OUT_OF_STOCK_AT_PAYMENT";
-  const daGiuHang = order.status !== "AWAITING_PAYMENT" && order.status !== "CANCELLED";
+  const awaitingMoney = method === "ONLINE" && order.status === "AWAITING_PAYMENT";
+  const soldOutSku = order.status === "CANCELLED" && order.cancelReason === "OUT_OF_STOCK_AT_PAYMENT";
+  const stockHeld = order.status !== "AWAITING_PAYMENT" && order.status !== "CANCELLED";
   return (
-    <div className={styles.ketQua} data-testid="live-checkout-ket-qua" data-trang-thai={order.status}>
-      <div className={`${styles.ketQuaDau} ${hetHang ? styles.ketQuaLoi : ""}`}>
+    <div className={styles.result} data-testid="live-checkout-result" data-status={order.status}>
+      <div className={`${styles.resultHead} ${soldOutSku ? styles.resultError : ""}`}>
         <CheckCircle2 size={40} aria-hidden="true" />
         <h4>
-          {hetHang
+          {soldOutSku
             ? "Hết hàng đúng lúc tiền về"
-            : choTien
+            : awaitingMoney
               ? "Đơn đã ghi nhận, mời bạn thanh toán"
-              : phuongThuc === "ONLINE"
+              : method === "ONLINE"
                 ? "Thanh toán thành công, hàng đã được giữ!"
                 : "Đặt hàng thành công!"}
         </h4>
         <p className="muted">Mã đơn hàng: <strong>{order.orderCode}</strong></p>
-        {choTien && (
+        {awaitingMoney && (
           <p className="muted">
             Hàng <strong>chưa được giữ</strong> cho tới khi tiền về. Trang sẽ tự báo khi
             cổng xác nhận đã thu.
           </p>
         )}
-        {hetHang && (
+        {soldOutSku && (
           <p className="muted">Đơn đã bị huỷ; shop sẽ hoàn lại số tiền bạn đã chuyển.</p>
         )}
       </div>
 
-      <dl className={`kv ${styles.tomTat}`}>
+      <dl className={`kv ${styles.summary}`}>
         {order.items.map((it) => (
           <div key={it.id}>
             <dt>{it.productName ?? it.skuCode}{it.variantName ? ` · ${it.variantName}` : ""}</dt>
             <dd>×{it.quantity} · {formatMoney(Number(it.unitPrice) * it.quantity)}</dd>
           </div>
         ))}
-        {diaChi && (
+        {address && (
           <>
-            <div><dt>Người nhận</dt><dd>{diaChi.recipientName} ({diaChi.recipientPhone})</dd></div>
+            <div><dt>Người nhận</dt><dd>{address.recipientName} ({address.recipientPhone})</dd></div>
             {/* Địa chỉ phải đọc được trọn vẹn, không cắt ba chấm. */}
-            <div><dt>Giao tới</dt><dd className={styles.diaChiDu}>{docDiaChi(diaChi)}</dd></div>
+            <div><dt>Giao tới</dt><dd className={styles.addressFull}>{readAddress(address)}</dd></div>
           </>
         )}
         {order.shippingCarrier && (
           <div>
             <dt>Vận chuyển</dt>
             <dd>
-              {tenHang(order.shippingCarrier, order.shippingServiceCode)}
+              {carrierName(order.shippingCarrier, order.shippingServiceCode)}
               {Number(order.shippingFee ?? 0) > 0 ? ` · ${formatMoney(Number(order.shippingFee))}` : " · miễn phí"}
             </dd>
           </div>
@@ -434,19 +434,19 @@ function KetQua({
         <div><dt>Tổng thanh toán</dt><dd><strong>{formatMoney(Number(order.totalAmount))}</strong></dd></div>
       </dl>
 
-      {choTien && (
-        <div className={styles.thanhToan} data-testid="buoc-thanh-toan">
+      {awaitingMoney && (
+        <div className={styles.payment} data-testid="payment-step">
           <CustomerOnlinePayment token={token} amount={order.totalAmount} />
           <CustomerBankTransfer token={token} />
         </div>
       )}
 
-      <div className={styles.ketQuaNut}>
+      <div className={styles.resultButton}>
         <Link className="button button-secondary" href="/orders">Xem đơn hàng</Link>
         <Button type="button" onClick={onClose}>
-          {choTien ? "Thanh toán sau, tiếp tục xem live" : "Tiếp tục xem live"}
+          {awaitingMoney ? "Thanh toán sau, tiếp tục xem live" : "Tiếp tục xem live"}
         </Button>
-        {daGiuHang && phuongThuc === "ONLINE" && (
+        {stockHeld && method === "ONLINE" && (
           <p className="muted">Shop sẽ đóng gói và bàn giao cho đơn vị vận chuyển.</p>
         )}
       </div>

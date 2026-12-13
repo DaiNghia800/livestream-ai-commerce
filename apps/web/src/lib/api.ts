@@ -261,7 +261,7 @@ export const ordersApi = {
   // chủ đòi đúng tài khoản (401/403); đơn chưa nối thì bỏ qua header.
   confirmPreview: (token: string) =>
     call<CustomerOrder>(`/orders/confirm/${encodeURIComponent(token)}`, {
-      headers: headerXacThuc(),
+      headers: authHeaders(),
     }),
 
   confirm: (token: string, details: {
@@ -280,19 +280,19 @@ export const ordersApi = {
     shippingOption?: { carrier: string; serviceCode: string; fee: string };
   }) => call<CustomerOrder>(`/orders/confirm/${encodeURIComponent(token)}`, {
     method: "POST",
-      headers: headerXacThuc(),
+      headers: authHeaders(),
     body: details,
   }),
 
   /** Bảng giá vận chuyển cho địa chỉ khách vừa chọn, trước khi xác nhận. */
-  shippingOptions: (token: string, diaChi: {
+  shippingOptions: (token: string, address: {
     provinceName: string;
     wardCode: string;
     streetLine: string;
     paymentMethod?: "COD" | "ONLINE";
   }) => call<{ weightGram: number; items: ShippingOption[] }>(
     `/orders/confirm/${encodeURIComponent(token)}/shipping-options`,
-    { method: "POST", headers: headerXacThuc(), body: diaChi },
+    { method: "POST", headers: authHeaders(), body: address },
   ),
 
   /**
@@ -310,7 +310,7 @@ export const ordersApi = {
     goodsAmount: string;
   }) => call<{ weightGram: number; items: ShippingOption[] }>(
     "/orders/shipping-options",
-    { method: "POST", headers: headerXacThuc(), body: input },
+    { method: "POST", headers: authHeaders(), body: input },
   ),
 
   list: (filter: {
@@ -341,7 +341,7 @@ export const ordersApi = {
    */
   setAddress: (
     orderId: string,
-    diaChi: {
+    address: {
       recipientName: string;
       recipientPhone: string;
       provinceName: string;
@@ -353,7 +353,7 @@ export const ordersApi = {
   ) =>
     call<OrderDetail>(`/orders/${orderId}/address`, {
       method: "POST",
-      body: diaChi,
+      body: address,
     }),
 
   /**
@@ -507,7 +507,7 @@ export function layTokenKhach(): string | null {
   }
 }
 
-function headerXacThuc(): Record<string, string> {
+function authHeaders(): Record<string, string> {
   const token = layTokenKhach();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
@@ -521,7 +521,7 @@ export const customerIdentityApi = {
   link: (customerId: string) =>
     call<void>("/me/customer-ids", {
       method: "POST",
-      headers: headerXacThuc(),
+      headers: authHeaders(),
       body: { customerId },
     }),
 };
@@ -560,7 +560,7 @@ export const cartApi = {
   get: (livestreamId: string) =>
     call<{ cart: CartOrder | null }>(
       `/me/cart?livestreamId=${encodeURIComponent(livestreamId)}`,
-      { headers: headerXacThuc() },
+      { headers: authHeaders() },
     ).then((r) => r.cart),
 
   /**
@@ -571,13 +571,13 @@ export const cartApi = {
   addItem: (input: { livestreamId: string; skuId?: string; skuCode?: string; quantity: number }) =>
     call<{ cart: CartOrder; rejected: Array<{ skuId: string; requested: number; sellable: number }> }>(
       "/me/cart/items",
-      { method: "POST", headers: headerXacThuc(), body: input },
+      { method: "POST", headers: authHeaders(), body: input },
     ).then((r) => r.cart),
 
   setQuantity: (itemId: string, quantity: number) =>
     call<{ cart: CartOrder }>(`/me/cart/items/${encodeURIComponent(itemId)}`, {
       method: "PATCH",
-      headers: headerXacThuc(),
+      headers: authHeaders(),
       body: { quantity },
     }).then((r) => r.cart),
 
@@ -585,7 +585,7 @@ export const cartApi = {
   remove: (itemId: string) =>
     call<{ cart: CartOrder | null }>(`/me/cart/items/${encodeURIComponent(itemId)}`, {
       method: "DELETE",
-      headers: headerXacThuc(),
+      headers: authHeaders(),
     }).then((r) => r.cart),
 };
 
@@ -594,17 +594,17 @@ export const myOrdersApi = {
   list: (group?: string) =>
     call<{ items: MyOrder[] }>(
       `/me/orders${group ? `?group=${encodeURIComponent(group)}` : ""}`,
-      { headers: headerXacThuc() },
+      { headers: authHeaders() },
     ).then((r) => r.items),
 };
 
 /** Hồ sơ cá nhân: xem và sửa họ tên, số điện thoại của chính mình. */
 export const profileApi = {
-  get: () => call<Profile>("/me/profile", { headers: headerXacThuc() }),
+  get: () => call<Profile>("/me/profile", { headers: authHeaders() }),
   update: (input: { fullName: string; phone: string | null }) =>
     call<Profile>("/me/profile", {
       method: "PATCH",
-      headers: headerXacThuc(),
+      headers: authHeaders(),
       body: input,
     }),
 };
@@ -613,33 +613,33 @@ export const profileApi = {
 export const addressBookApi = {
   list: () =>
     call<{ items: UserAddress[] }>("/me/addresses", {
-      headers: headerXacThuc(),
+      headers: authHeaders(),
     }).then((r) => r.items),
 
   create: (input: UserAddressInput) =>
     call<UserAddress>("/me/addresses", {
       method: "POST",
-      headers: headerXacThuc(),
+      headers: authHeaders(),
       body: input,
     }),
 
   update: (id: string, input: UserAddressInput) =>
     call<UserAddress>(`/me/addresses/${encodeURIComponent(id)}`, {
       method: "PATCH",
-      headers: headerXacThuc(),
+      headers: authHeaders(),
       body: input,
     }),
 
   remove: (id: string) =>
     call<void>(`/me/addresses/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      headers: headerXacThuc(),
+      headers: authHeaders(),
     }),
 
   setDefault: (id: string) =>
     call<{ items: UserAddress[] }>(
       `/me/addresses/${encodeURIComponent(id)}/default`,
-      { method: "POST", headers: headerXacThuc() },
+      { method: "POST", headers: authHeaders() },
     ).then((r) => r.items),
 };
 
@@ -793,7 +793,7 @@ export interface ShipmentEvent {
 }
 
 /** Một đầu của hành trình: kho gửi hoặc nhà khách. */
-export interface BenGiaoNhan {
+export interface ShipmentParty {
   name: string | null;
   phone: string | null;
   streetLine: string | null;
@@ -803,7 +803,7 @@ export interface BenGiaoNhan {
 }
 
 /** Một mốc giả lập được, chỉ có ở môi trường thử. */
-export interface ChangGiaLap {
+export interface SimulatedLeg {
   /** Mã sự kiện đúng như hãng dùng. */
   code: string;
   label: string;
@@ -820,8 +820,8 @@ export interface ShipmentDetail extends ShipmentListItem {
   expectedDeliveryText: string | null;
   pickedUpAt: string | null;
   deliveredAt: string | null;
-  nguoiGui: BenGiaoNhan;
-  nguoiNhan: BenGiaoNhan | null;
+  sender: ShipmentParty;
+  recipient: ShipmentParty | null;
   items: Array<{ skuCode: string; productName: string; quantity: number }>;
   /**
    * Rỗng ở production và với hãng không nhận webhook.
@@ -830,7 +830,7 @@ export interface ShipmentDetail extends ShipmentListItem {
    * thay vì tự đoán theo tên hãng — nếu không thì bật/tắt ở backend
    * mà màn hình vẫn hiện nút bấm vào là lỗi.
    */
-  moPhong: ChangGiaLap[];
+  simulated: SimulatedLeg[];
 }
 
 /** Một dòng trong bảng giá vận chuyển khách chọn ở bước xác nhận. */
@@ -879,7 +879,7 @@ export const shippingApi = {
    * hàng" vĩnh viễn.
    */
   simulate: (shipmentId: string, code: string) =>
-    call<{ ketQua: string; chiTiet: ShipmentDetail }>(
+    call<{ result: string; detail: ShipmentDetail }>(
       `/shipments/${shipmentId}/simulate`,
       { method: "POST", body: { code } },
     ),

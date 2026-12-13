@@ -20,13 +20,13 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
 import { CancelOrderDialog } from "./cancel-order-dialog";
 import { CreateShipmentDialog } from "@/features/shipping/create-shipment-dialog";
-import { tenHang } from "@/features/shipping/labels";
+import { carrierName } from "@/features/shipping/labels";
 import { EditAddressDialog } from "./edit-address-dialog";
 import { formatCountdown, formatDateTime, formatMoney } from "@/lib/format";
 import { ordersApi, paymentsApi, type OrderDetail } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { moHopThoaiIn, PrintableOrders } from "./print-orders";
-import { KHONG_HUY_DUOC } from "./merchant-order-list";
+import { NOT_CANCELLABLE } from "./merchant-order-list";
 import { useNow } from "@/lib/use-now";
 import {
   orderSources,
@@ -73,9 +73,9 @@ function OrderDetailView({
   order: OrderDetail;
   onChanged: () => void;
 }) {
-  const [moTay, setMoTay] = useState(false);
-  const [moVanDon, setMoVanDon] = useState(false);
-  const [moDiaChi, setMoDiaChi] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [shipmentOpen, setShipmentOpen] = useState(false);
+  const [addressOpen, setAddressOpen] = useState(false);
 
   /*
    * Mở hộp thoại huỷ khi địa chỉ kết thúc bằng #huy-don.
@@ -98,7 +98,7 @@ function OrderDetailView({
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [thongBao, setThongBao] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const router = useRouter();
 
   const holding = HOLDING.includes(order.status);
@@ -109,22 +109,22 @@ function OrderDetailView({
       ? null
       : Math.max(0, Math.round((new Date(order.heldUntil).getTime() - now) / 1000));
 
-  const cancellable = !KHONG_HUY_DUOC.includes(order.status) && !order.activeShipmentId;
+  const cancellable = !NOT_CANCELLABLE.includes(order.status) && !order.activeShipmentId;
   // Đơn huỷ và đơn hết hạn đều đã trả hàng về kho, nên cùng một
   // cảnh: muốn mua lại thì phải giữ hàng lại từ đầu.
-  const taoLaiDuoc = order.status === "CANCELLED" || order.status === "EXPIRED";
+  const canRecreate = order.status === "CANCELLED" || order.status === "EXPIRED";
 
   // Chỉ đơn đã xác nhận mới đẩy sang hãng được: đơn nháp khách còn
   // huỷ được, đơn hết hạn thì tồn đã trả về kho.
-  const taoVanDonDuoc = order.status === "CONFIRMED" && !order.activeShipmentId;
-  const conPhaiThu = Math.max(
+  const canCreateShipment = order.status === "CONFIRMED" && !order.activeShipmentId;
+  const stillToCollect = Math.max(
     0,
     Number(order.totalAmount) - Number(order.payment?.paidAmount ?? 0),
   );
-  const cancelOpen = moTay || (hash === "#huy-don" && cancellable);
+  const cancelOpen = manualOpen || (hash === "#huy-don" && cancellable);
 
-  function dongHuy() {
-    setMoTay(false);
+  function closeCancel() {
+    setManualOpen(false);
     if (window.location.hash === "#huy-don") {
       // Xoá mỏ neo để F5 không mở lại hộp thoại. replaceState không
       // tự bắn hashchange nên phải báo tay, nếu không giá trị đọc
@@ -142,10 +142,10 @@ function OrderDetailView({
    * mà lệnh thứ hai nhận 409 rồi hiện thông báo lỗi cho một thao tác
    * thật ra đã thành công.
    */
-  async function run(ten: string, fn: () => Promise<unknown>) {
-    setBusy(ten);
+  async function run(name: string, fn: () => Promise<unknown>) {
+    setBusy(name);
     setActionError(null);
-    setThongBao(null);
+    setNotice(null);
     try {
       await fn();
       onChanged();
@@ -157,7 +157,7 @@ function OrderDetailView({
   }
 
   return (
-    <div className={styles.chiTiet}>
+    <div className={styles.detail}>
       <div className="page-head">
         <div>
           <nav className="breadcrumb" aria-label="Đường dẫn trang">
@@ -203,24 +203,24 @@ function OrderDetailView({
             <Button
               variant="danger"
               disabled={busy !== null}
-              onClick={() => setMoTay(true)}
+              onClick={() => setManualOpen(true)}
             >
               <XCircle size={17} aria-hidden="true" /> Hủy đơn hàng
             </Button>
           )}
-          {taoLaiDuoc && (
+          {canRecreate && (
             <Button
               disabled={busy !== null}
               onClick={() =>
                 run("reorder", async () => {
-                  const moi = await ordersApi.reorder(order);
-                  const thieu = moi.rejected?.length ?? 0;
-                  if (thieu > 0) {
-                    setThongBao(
-                      `Đã tạo đơn ${moi.orderCode}, nhưng ${thieu} mã không còn hàng.`,
+                  const freshId = await ordersApi.reorder(order);
+                  const missing = freshId.rejected?.length ?? 0;
+                  if (missing > 0) {
+                    setNotice(
+                      `Đã tạo đơn ${freshId.orderCode}, nhưng ${missing} mã không còn hàng.`,
                     );
                   }
-                  router.push(`/shop/orders/${moi.orderCode}`);
+                  router.push(`/shop/orders/${freshId.orderCode}`);
                 })
               }
             >
@@ -228,10 +228,10 @@ function OrderDetailView({
               {busy === "reorder" ? "Đang tạo…" : "Tạo lại đơn"}
             </Button>
           )}
-          {taoVanDonDuoc && (
+          {canCreateShipment && (
             <Button
               disabled={busy !== null}
-              onClick={() => setMoVanDon(true)}
+              onClick={() => setShipmentOpen(true)}
             >
               <Truck size={17} aria-hidden="true" /> Tạo vận đơn
             </Button>
@@ -252,13 +252,13 @@ function OrderDetailView({
       {/* Đơn ĐÃ hết hạn thì `heldUntil` bị xoá, nên không thể dựa vào
           đồng hồ để biết — phải xét thẳng trạng thái. Trước đây khung
           đỏ này không bao giờ hiện với đơn hết hạn. */}
-      {thongBao && (
+      {notice && (
         <div className="notice notice-warning" role="status">
-          <p>{thongBao}</p>
+          <p>{notice}</p>
         </div>
       )}
 
-      {taoLaiDuoc && (
+      {canRecreate && (
         <div className="notice">
           <h3>Đơn này đã đóng, hàng đã trả về kho</h3>
           <p>
@@ -321,9 +321,9 @@ function OrderDetailView({
             Cờ này được ghi lúc tạo đơn dựa trên lịch sử đơn hết hạn và các lần
             shop hủy vì nghi gian lận.
           </p>
-          {conPhaiThu > 0 ? (
+          {stillToCollect > 0 ? (
             <p>
-              Cần thu đủ {formatMoney(conPhaiThu)} trước khi tạo vận đơn; đặt
+              Cần thu đủ {formatMoney(stillToCollect)} trước khi tạo vận đơn; đặt
               cọc một phần vẫn chưa đủ. {order.payment?.txnRef ? (
                 <Link
                   className="link-inline"
@@ -363,7 +363,7 @@ function OrderDetailView({
             Chưa tách được tỉnh và phường/xã từ địa chỉ khách gõ, nên chưa
             đẩy sang hãng được. Sửa lại rồi mới tạo vận đơn.
           </p>
-          <Button variant="secondary" onClick={() => setMoDiaChi(true)}>
+          <Button variant="secondary" onClick={() => setAddressOpen(true)}>
             Sửa địa chỉ giao
           </Button>
         </div>
@@ -395,24 +395,24 @@ function OrderDetailView({
                   {order.items.map((item) => (
                     <tr key={item.id}>
                       <td>
-                        <div className={styles.oSanPham}>
+                        <div className={styles.productCell}>
                           {/* Ảnh để nhận ra món ngay, như bảng sản phẩm.
                               Chưa có ảnh thì ô trống có biểu tượng, không
                               để lỗ hổng làm hàng lệch. */}
-                          <span className={styles.khungAnh} aria-hidden="true">
+                          <span className={styles.imageFrame} aria-hidden="true">
                             {item.imageUrl ? (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img className={styles.anh} src={item.imageUrl} alt="" />
+                              <img className={styles.image} src={item.imageUrl} alt="" />
                             ) : (
                               <Package size={20} />
                             )}
                           </span>
-                          <div className={styles.tenSanPham}>
+                          <div className={styles.productName}>
                             {/* Trang sản phẩm duy nhất hiện có là trang sửa. */}
                             <Link href={`/shop/products/${item.productId}/edit`}>
                               {item.productName}
                             </Link>
-                            <p className={styles.maSanPham}>{item.productCode}</p>
+                            <p className={styles.productCode}>{item.productCode}</p>
                           </div>
                         </div>
                         {/* Giữ được ít hơn khách muốn — BẪY-06. Shop cần
@@ -501,7 +501,7 @@ function OrderDetailView({
             <p>{order.shippingAddress ?? "Chưa có"}</p>
             {order.shippingCarrier && (
               <p className="muted">
-                Khách chọn <strong>{tenHang(order.shippingCarrier, order.shippingServiceCode)}</strong>
+                Khách chọn <strong>{carrierName(order.shippingCarrier, order.shippingServiceCode)}</strong>
                 {" · phí "}
                 {Number(order.shippingFee ?? 0) > 0 ? formatMoney(Number(order.shippingFee)) : "miễn phí"}
                 {" (đã tính vào tổng đơn)"}
@@ -579,7 +579,7 @@ function OrderDetailView({
       <CreateShipmentDialog
         orderId={order.id}
         orderCode={order.orderCode}
-        khachChon={
+        customerChoice={
           order.shippingCarrier
             ? {
                 carrier: order.shippingCarrier,
@@ -588,15 +588,15 @@ function OrderDetailView({
               }
             : null
         }
-        open={moVanDon}
-        onClose={() => setMoVanDon(false)}
-        onCreated={(vanDon) => router.push(`/shop/shipping/${vanDon.id}`)}
+        open={shipmentOpen}
+        onClose={() => setShipmentOpen(false)}
+        onCreated={(shipment) => router.push(`/shop/shipping/${shipment.id}`)}
       />
 
-      {moDiaChi && (
+      {addressOpen && (
         <EditAddressDialog
           order={order}
-          onClose={() => setMoDiaChi(false)}
+          onClose={() => setAddressOpen(false)}
           onSaved={onChanged}
         />
       )}
@@ -604,10 +604,10 @@ function OrderDetailView({
       <CancelOrderDialog
         orderCode={order.orderCode}
         open={cancelOpen}
-        onClose={dongHuy}
+        onClose={closeCancel}
         onConfirm={async (reason, note) => {
           await ordersApi.cancel(order.id, reason, note);
-          dongHuy();
+          closeCancel();
           onChanged();
         }}
       />

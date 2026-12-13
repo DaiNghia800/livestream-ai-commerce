@@ -31,36 +31,36 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
       </Dialog>
     );
   }
-  return <ProfileForm hoSo={data} onClose={onClose} />;
+  return <ProfileForm profile={data} onClose={onClose} />;
 }
 
-function ProfileForm({ hoSo, onClose }: { hoSo: Profile; onClose: () => void }) {
-  const [ten, setTen] = useState(hoSo.fullName);
-  const [sdt, setSdt] = useState(hoSo.phone ?? "");
+function ProfileForm({ profile, onClose }: { profile: Profile; onClose: () => void }) {
+  const [name, setName] = useState(profile.fullName);
+  const [phone, setPhone] = useState(profile.phone ?? "");
   const [busy, setBusy] = useState(false);
-  const [loi, setLoi] = useState("");
-  const [daLuu, setDaLuu] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || ten.trim().length < 2) return;
+    if (busy || name.trim().length < 2) return;
     setBusy(true);
-    setLoi("");
+    setError("");
     try {
-      const kq = await profileApi.update({ fullName: ten.trim(), phone: sdt.trim() || null });
+      const result = await profileApi.update({ fullName: name.trim(), phone: phone.trim() || null });
       // Tên trên đầu trang đọc từ localStorage; cập nhật rồi báo cho
       // header biết. Sự kiện "storage" vốn chỉ bắn sang tab khác, nên
       // phải tự phát cho chính tab này.
       try {
-        const cu = JSON.parse(localStorage.getItem("auth_user") ?? "{}") as Record<string, unknown>;
-        localStorage.setItem("auth_user", JSON.stringify({ ...cu, full_name: kq.fullName }));
+        const previous = JSON.parse(localStorage.getItem("auth_user") ?? "{}") as Record<string, unknown>;
+        localStorage.setItem("auth_user", JSON.stringify({ ...previous, full_name: result.fullName }));
         window.dispatchEvent(new StorageEvent("storage", { key: "auth_user" }));
       } catch {
         // localStorage bị chặn thì header giữ tên cũ tới lần đăng nhập sau.
       }
-      setDaLuu(true);
+      setSaved(true);
     } catch (err) {
-      setLoi(err instanceof Error ? err.message : "Không lưu được hồ sơ.");
+      setError(err instanceof Error ? err.message : "Không lưu được hồ sơ.");
     } finally {
       setBusy(false);
     }
@@ -74,7 +74,7 @@ function ProfileForm({ hoSo, onClose }: { hoSo: Profile; onClose: () => void }) 
       footer={
         <div className="dialog-footer">
           <Button variant="secondary" onClick={onClose} disabled={busy}>Đóng</Button>
-          <Button onClick={submit} disabled={busy || ten.trim().length < 2}>
+          <Button onClick={submit} disabled={busy || name.trim().length < 2}>
             {busy ? "Đang lưu…" : "Lưu"}
           </Button>
         </div>
@@ -83,22 +83,22 @@ function ProfileForm({ hoSo, onClose }: { hoSo: Profile; onClose: () => void }) 
       <form onSubmit={submit} className={styles.form}>
         <div className="field">
           <label htmlFor="hs-email">Email</label>
-          <input id="hs-email" value={hoSo.email} readOnly aria-readonly="true" />
+          <input id="hs-email" value={profile.email} readOnly aria-readonly="true" />
           <p className="muted">Email là tên đăng nhập, không đổi tại đây.</p>
         </div>
-        <div className={styles.hang}>
+        <div className={styles.row}>
           <div className="field">
-            <label htmlFor="hs-ten">Họ và tên</label>
-            <input id="hs-ten" value={ten} onChange={(e) => setTen(e.target.value)} maxLength={150} autoComplete="name" />
+            <label htmlFor="profile-name">Họ và tên</label>
+            <input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={150} autoComplete="name" />
           </div>
           <div className="field">
             <label htmlFor="hs-sdt">Số điện thoại</label>
-            <input id="hs-sdt" inputMode="tel" value={sdt} onChange={(e) => setSdt(e.target.value)} maxLength={20} autoComplete="tel" placeholder="0901 234 567" />
+            <input id="hs-sdt" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} autoComplete="tel" placeholder="0901 234 567" />
           </div>
         </div>
         <p className="muted">Hai ô này sẽ được điền sẵn khi bạn thêm địa chỉ nhận hàng.</p>
-        {daLuu && !loi && <p className="notice notice-info" role="status">Đã lưu hồ sơ.</p>}
-        {loi && <p className="notice notice-danger" role="alert">{loi}</p>}
+        {saved && !error && <p className="notice notice-info" role="status">Đã lưu hồ sơ.</p>}
+        {error && <p className="notice notice-danger" role="alert">{error}</p>}
       </form>
     </Dialog>
   );

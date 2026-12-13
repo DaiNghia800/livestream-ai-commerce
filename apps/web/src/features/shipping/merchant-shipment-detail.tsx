@@ -40,13 +40,13 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { shippingApi, type ShipmentStatus } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import {
-  CHANG_THUAN,
-  changHienTai,
-  HUY_DUOC,
-  LECH_DUONG,
-  MOC_BAM_TAY,
+  FORWARD_LEGS,
+  currentLeg,
+  CANCELLABLE,
+  OFF_ROUTE,
+  MANUAL_CHECKPOINTS,
   shipmentStatuses,
-  tenHang,
+  carrierName,
 } from "./labels";
 import styles from "./shipment-detail.module.css";
 
@@ -55,9 +55,9 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
     () => shippingApi.detail(shipmentId),
     [shipmentId],
   );
-  const [dangChay, setDangChay] = useState(false);
-  const [loiThaoTac, setLoiThaoTac] = useState<string | null>(null);
-  const [daChepLink, setDaChepLink] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   if (loading) return <LoadingState />;
   if (error || !data) {
@@ -68,33 +68,33 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
     );
   }
 
-  const vd = data;
-  const huyDuoc = HUY_DUOC.includes(vd.status);
-  const tuGiao = vd.carrier === "self";
-  const mocCoTheBam = vd.status === "CREATED"
-    ? MOC_BAM_TAY.filter((m) => m === "PICKED_UP")
-    : vd.status === "PICKED_UP" || vd.status === "OUT_FOR_DELIVERY"
-      ? MOC_BAM_TAY.filter((m) => m === "OUT_FOR_DELIVERY" || m === "DELIVERED" || m === "FAILED" || m === "RETURNED")
-      : vd.status === "FAILED"
-        ? MOC_BAM_TAY.filter((m) => m === "OUT_FOR_DELIVERY" || m === "RETURNED")
+  const shipment = data;
+  const cancelled = CANCELLABLE.includes(shipment.status);
+  const selfDelivery = shipment.carrier === "self";
+  const clickableCheckpoints = shipment.status === "CREATED"
+    ? MANUAL_CHECKPOINTS.filter((m) => m === "PICKED_UP")
+    : shipment.status === "PICKED_UP" || shipment.status === "OUT_FOR_DELIVERY"
+      ? MANUAL_CHECKPOINTS.filter((m) => m === "OUT_FOR_DELIVERY" || m === "DELIVERED" || m === "FAILED" || m === "RETURNED")
+      : shipment.status === "FAILED"
+        ? MANUAL_CHECKPOINTS.filter((m) => m === "OUT_FOR_DELIVERY" || m === "RETURNED")
         : [];
-  const nhan = shipmentStatuses[vd.status] ?? {
-    label: vd.status,
+  const label = shipmentStatuses[shipment.status] ?? {
+    label: shipment.status,
     tone: "neutral" as const,
   };
 
-  async function chay(viec: () => Promise<unknown>) {
-    setDangChay(true);
-    setLoiThaoTac(null);
+  async function runTask(task: () => Promise<unknown>) {
+    setRunning(true);
+    setActionError(null);
     try {
-      await viec();
+      await task();
       reload();
     } catch (err) {
       // Giữ NGUYÊN VĂN lý do hãng trả về: đó là thứ shop cần để gọi
       // điện hỏi họ, dịch lại hay rút gọn là mất thông tin.
-      setLoiThaoTac(err instanceof Error ? err.message : "Thao tác thất bại");
+      setActionError(err instanceof Error ? err.message : "Thao tác thất bại");
     } finally {
-      setDangChay(false);
+      setRunning(false);
     }
   }
 
@@ -107,39 +107,39 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
       <header className={styles.head}>
         <div>
           <div className={styles.titleRow}>
-            <h1 className={styles.code}>{vd.trackingCode ?? "Chưa có mã"}</h1>
-            <Badge tone={nhan.tone}>{nhan.label}</Badge>
+            <h1 className={styles.code}>{shipment.trackingCode ?? "Chưa có mã"}</h1>
+            <Badge tone={label.tone}>{label.label}</Badge>
           </div>
           <p className={styles.sub}>
             Đơn{" "}
-            <Link href={`/admin/orders/${vd.orderCode}`}>{vd.orderCode}</Link> ·{" "}
-            {tenHang(vd.carrier, vd.serviceCode)} · tạo lúc{" "}
-            {formatDateTime(vd.createdAt)}
+            <Link href={`/admin/orders/${shipment.orderCode}`}>{shipment.orderCode}</Link> ·{" "}
+            {carrierName(shipment.carrier, shipment.serviceCode)} · tạo lúc{" "}
+            {formatDateTime(shipment.createdAt)}
           </p>
         </div>
 
         <div className={styles.actions}>
-          {vd.trackingToken && (
+          {shipment.trackingToken && (
             <Button
               variant="secondary"
               onClick={() => {
-                const link = `${window.location.origin}/tracking/${vd.trackingToken}`;
+                const link = `${window.location.origin}/tracking/${shipment.trackingToken}`;
                 void navigator.clipboard?.writeText(link);
-                setDaChepLink(true);
+                setLinkCopied(true);
               }}
             >
               <Link2 size={16} />{" "}
-              {daChepLink ? "Đã chép link" : "Link cho khách"}
+              {linkCopied ? "Đã chép link" : "Link cho khách"}
             </Button>
           )}
-          <Button variant="secondary" onClick={reload} disabled={dangChay}>
+          <Button variant="secondary" onClick={reload} disabled={running}>
             <RefreshCw size={16} /> Làm mới
           </Button>
-          {huyDuoc && (
+          {cancelled && (
             <Button
               variant="danger"
-              disabled={dangChay}
-              onClick={() => chay(() => shippingApi.cancel(vd.id))}
+              disabled={running}
+              onClick={() => runTask(() => shippingApi.cancel(shipment.id))}
             >
               <Ban size={16} /> Huỷ vận đơn
             </Button>
@@ -147,23 +147,23 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
         </div>
       </header>
 
-      {loiThaoTac && (
+      {actionError && (
         <div className={`${styles.notice} ${styles.noticeBad}`}>
           <AlertTriangle size={16} />
-          <span>{loiThaoTac}</span>
+          <span>{actionError}</span>
         </div>
       )}
 
-      {vd.failureReason && (
+      {shipment.failureReason && (
         <div className={`${styles.notice} ${styles.noticeBad}`}>
           <AlertTriangle size={16} />
           <span>
-            <strong>{vd.status === "REQUESTED" ? "Chờ xác minh:" : "Hãng báo:"}</strong> {vd.failureReason}
+            <strong>{shipment.status === "REQUESTED" ? "Chờ xác minh:" : "Hãng báo:"}</strong> {shipment.failureReason}
           </span>
         </div>
       )}
 
-      {!huyDuoc && vd.status !== "DELIVERED" && vd.status !== "RETURNED" && vd.status !== "REQUESTED" && (
+      {!cancelled && shipment.status !== "DELIVERED" && shipment.status !== "RETURNED" && shipment.status !== "REQUESTED" && (
         <div className={`${styles.notice} ${styles.noticeInfo}`}>
           <Package size={16} />
           <span>
@@ -179,10 +179,10 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
             <Truck size={14} /> Đơn vị vận chuyển
           </span>
           <span className={styles.cardValue}>
-            {tenHang(vd.carrier, vd.serviceCode)}
+            {carrierName(shipment.carrier, shipment.serviceCode)}
           </span>
           <span className={styles.cardNote}>
-            mã gửi hãng: {vd.clientOrderCode}
+            mã gửi hãng: {shipment.clientOrderCode}
           </span>
         </div>
 
@@ -191,12 +191,12 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
             <Wallet size={14} /> Tiền thu hộ
           </span>
           <span className={styles.cardValue}>
-            {Number(vd.codAmount) > 0
-              ? formatMoney(Number(vd.codAmount))
+            {Number(shipment.codAmount) > 0
+              ? formatMoney(Number(shipment.codAmount))
               : "0 đ"}
           </span>
           <span className={styles.cardNote}>
-            {Number(vd.codAmount) > 0
+            {Number(shipment.codAmount) > 0
               ? "bưu tá thu khi giao"
               : "khách đã thanh toán trước"}
           </span>
@@ -205,13 +205,13 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
         <div className={styles.card}>
           <span className={styles.cardLabel}>Cước vận chuyển</span>
           <span className={styles.cardValue}>
-            {formatMoney(Number(vd.feeActual ?? vd.feeQuoted ?? 0))}
+            {formatMoney(Number(shipment.feeActual ?? shipment.feeQuoted ?? 0))}
           </span>
           {/* Hãng cân lại ở kho rồi chốt cước. Phần chênh shop chịu,
               nên nói rõ chứ không im lặng đổi số. */}
           <span className={styles.cardNote}>
-            {vd.feeActual && vd.feeQuoted && vd.feeActual !== vd.feeQuoted
-              ? `báo giá ${formatMoney(Number(vd.feeQuoted))}, hãng chốt lại sau khi cân`
+            {shipment.feeActual && shipment.feeQuoted && shipment.feeActual !== shipment.feeQuoted
+              ? `báo giá ${formatMoney(Number(shipment.feeQuoted))}, hãng chốt lại sau khi cân`
               : "theo báo giá lúc tạo"}
           </span>
         </div>
@@ -219,70 +219,70 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
         <div className={styles.card}>
           <span className={styles.cardLabel}>Đồng bộ gần nhất</span>
           <span className={styles.cardValue}>
-            {vd.lastSyncedAt ? formatDateTime(vd.lastSyncedAt) : "chưa có"}
+            {shipment.lastSyncedAt ? formatDateTime(shipment.lastSyncedAt) : "chưa có"}
           </span>
           <span className={styles.cardNote}>
-            {vd.deliveryAttempt > 0
-              ? `đã giao hụt ${vd.deliveryAttempt} lần`
-              : `cân nặng ${vd.weightGram} g`}
+            {shipment.deliveryAttempt > 0
+              ? `đã giao hụt ${shipment.deliveryAttempt} lần`
+              : `cân nặng ${shipment.weightGram} g`}
           </span>
         </div>
       </div>
 
-      <ThanhTienTrinh status={vd.status} />
+      <ProgressBar status={shipment.status} />
 
       <section className={styles.panel}>
         <div className={styles.panelHead}>
           <Package size={16} /> Thông tin bưu kiện
         </div>
         <div className={styles.panelBody}>
-          <div className={styles.doiBen}>
-            <BenGiaoNhanBox nhan="Nơi gửi" ben={vd.nguoiGui} gui />
-            <BenGiaoNhanBox nhan="Nơi nhận" ben={vd.nguoiNhan} />
+          <div className={styles.partyPair}>
+            <ShipmentPartyBox label="Nơi gửi" parties={shipment.sender} isSender />
+            <ShipmentPartyBox label="Nơi nhận" parties={shipment.recipient} />
           </div>
 
-          <dl className={styles.thongSo}>
-            <ThongSo nhan="Hàng hoá">
-              {vd.items.length === 0
+          <dl className={styles.specs}>
+            <Specs label="Hàng hoá">
+              {shipment.items.length === 0
                 ? "—"
-                : vd.items
+                : shipment.items
                     .map((i) => `${i.skuCode} × ${i.quantity}`)
                     .join(", ")}
-            </ThongSo>
-            <ThongSo nhan="Kích thước đóng gói">
-              {vd.lengthCm && vd.widthCm && vd.heightCm
-                ? `${vd.lengthCm}×${vd.widthCm}×${vd.heightCm} cm`
+            </Specs>
+            <Specs label="Kích thước đóng gói">
+              {shipment.lengthCm && shipment.widthCm && shipment.heightCm
+                ? `${shipment.lengthCm}×${shipment.widthCm}×${shipment.heightCm} cm`
                 : "chưa khai"}
-            </ThongSo>
-            <ThongSo nhan="Khối lượng">{vd.weightGram} g</ThongSo>
-            <ThongSo nhan="Giá trị khai giá">
-              {Number(vd.insuranceValue ?? 0) > 0
-                ? formatMoney(Number(vd.insuranceValue))
+            </Specs>
+            <Specs label="Khối lượng">{shipment.weightGram} g</Specs>
+            <Specs label="Giá trị khai giá">
+              {Number(shipment.insuranceValue ?? 0) > 0
+                ? formatMoney(Number(shipment.insuranceValue))
                 : "không khai"}
-            </ThongSo>
-            <ThongSo nhan="Bên trả cước">
+            </Specs>
+            <Specs label="Bên trả cước">
               {/* Hệ thống luôn gửi "người gửi trả" cho hãng. Hiện ra
                   để shop không phải mở portal hãng mới biết. */}
               Shop trả
-            </ThongSo>
-            <ThongSo nhan="Dự kiến giao">
-              {vd.expectedDeliveryText ?? "hãng chưa tính"}
-            </ThongSo>
-            {vd.pickedUpAt && (
-              <ThongSo nhan="Hãng lấy hàng lúc">
-                {formatDateTime(vd.pickedUpAt)}
-              </ThongSo>
+            </Specs>
+            <Specs label="Dự kiến giao">
+              {shipment.expectedDeliveryText ?? "hãng chưa tính"}
+            </Specs>
+            {shipment.pickedUpAt && (
+              <Specs label="Hãng lấy hàng lúc">
+                {formatDateTime(shipment.pickedUpAt)}
+              </Specs>
             )}
-            {vd.deliveredAt && (
-              <ThongSo nhan="Giao xong lúc">
-                {formatDateTime(vd.deliveredAt)}
-              </ThongSo>
+            {shipment.deliveredAt && (
+              <Specs label="Giao xong lúc">
+                {formatDateTime(shipment.deliveredAt)}
+              </Specs>
             )}
           </dl>
 
-          {vd.note && (
-            <p className={styles.ghiChu}>
-              <strong>Dặn bưu tá:</strong> {vd.note}
+          {shipment.note && (
+            <p className={styles.note}>
+              <strong>Dặn bưu tá:</strong> {shipment.note}
             </p>
           )}
         </div>
@@ -294,34 +294,34 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
             <Truck size={16} /> Hành trình bưu kiện
           </div>
           <div className={styles.panelBody}>
-            {vd.events.length === 0 ? (
-              <p className={styles.mocMoTa}>Chưa có mốc nào.</p>
+            {shipment.events.length === 0 ? (
+              <p className={styles.checkpointDescription}>Chưa có mốc nào.</p>
             ) : (
               <ol className={styles.timeline}>
-                {vd.events.map((e, i) => (
+                {shipment.events.map((e, i) => (
                   <li
                     key={`${e.eventCode}-${e.occurredAt}`}
-                    className={`${styles.moc} ${i === 0 ? styles.mocMoi : ""}`}
+                    className={`${styles.checkpoint} ${i === 0 ? styles.checkpointLatest : ""}`}
                   >
-                    <span className={styles.cham} />
-                    <div className={styles.mocThan}>
-                      <div className={styles.mocDau}>
-                        <span className={styles.mocTen}>
+                    <span className={styles.dot} />
+                    <div className={styles.checkpointBody}>
+                      <div className={styles.checkpointHead}>
+                        <span className={styles.checkpointName}>
                           {e.mappedStatus
                             ? (shipmentStatuses[e.mappedStatus]?.label ??
                               e.mappedStatus)
                             : e.eventCode}
                         </span>
-                        <span className={styles.mocGio}>
+                        <span className={styles.checkpointTime}>
                           {formatDateTime(e.occurredAt)}
                         </span>
                         {i === 0 && <Badge tone="neutral">mới nhất</Badge>}
                       </div>
                       {e.description && (
-                        <p className={styles.mocMoTa}>{e.description}</p>
+                        <p className={styles.checkpointDescription}>{e.description}</p>
                       )}
                       {!e.mappedStatus && (
-                        <span className={styles.mocLa}>
+                        <span className={styles.checkpointUnmapped}>
                           mã hãng chưa có trong bảng tra: {e.eventCode}
                         </span>
                       )}
@@ -331,20 +331,20 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
               </ol>
             )}
 
-            {tuGiao && mocCoTheBam.length > 0 && (
+            {selfDelivery && clickableCheckpoints.length > 0 && (
               <>
-                <p className={styles.mocMoTa} style={{ marginTop: 16 }}>
+                <p className={styles.checkpointDescription} style={{ marginTop: 16 }}>
                   Đơn tự giao không có hãng nào báo về, trạng thái do shop bấm.
                 </p>
                 <div className={styles.manual}>
-                  {mocCoTheBam.map((m) => (
+                  {clickableCheckpoints.map((m) => (
                     <Button
                       key={m}
                       variant="secondary"
-                      disabled={dangChay}
+                      disabled={running}
                       onClick={() =>
-                        chay(() =>
-                          shippingApi.pushStatus(vd.id, m as ShipmentStatus),
+                        runTask(() =>
+                          shippingApi.pushStatus(shipment.id, m as ShipmentStatus),
                         )
                       }
                     >
@@ -357,30 +357,30 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
           </div>
         </section>
 
-        {vd.moPhong.length > 0 && (
+        {shipment.simulated.length > 0 && (
           <section className={styles.panel}>
             <div className={styles.panelHead}>
               <FlaskConical size={16} /> Giả lập hãng (môi trường thử)
             </div>
             <div className={styles.panelBody}>
-              <p className={styles.mocMoTa}>
+              <p className={styles.checkpointDescription}>
                 Sandbox của hãng không có bưu tá nên vận đơn nằm mãi ở
                 &ldquo;chờ lấy hàng&rdquo;. Các nút dưới đây bắn gói tin
                 đúng như hãng gửi, đi qua đủ lớp xác thực và chống trùng —
                 bấm hai lần cùng một mốc sẽ bị chặn, đúng như thật.
               </p>
               <div className={styles.manual}>
-                {vd.moPhong.map((m) => (
+                {shipment.simulated.map((m) => (
                   <Button
                     key={m.code}
                     variant="secondary"
-                    disabled={dangChay}
+                    disabled={running}
                     onClick={() =>
-                      chay(() => shippingApi.simulate(vd.id, m.code))
+                      runTask(() => shippingApi.simulate(shipment.id, m.code))
                     }
                   >
                     {m.label}
-                    <span className={styles.maHang}>{m.code}</span>
+                    <span className={styles.carrierCode}>{m.code}</span>
                   </Button>
                 ))}
               </div>
@@ -391,8 +391,8 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
         <section className={styles.panel}>
           <div className={styles.panelHead}>Nhật ký sự kiện từ hãng</div>
           <div className={styles.panelBody}>
-            {vd.events.length === 0 ? (
-              <p className={styles.mocMoTa}>Chưa nhận được gói tin nào.</p>
+            {shipment.events.length === 0 ? (
+              <p className={styles.checkpointDescription}>Chưa nhận được gói tin nào.</p>
             ) : (
               <table className={styles.log}>
                 <thead>
@@ -403,7 +403,7 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {vd.events.map((e) => (
+                  {shipment.events.map((e) => (
                     <tr key={`log-${e.eventCode}-${e.occurredAt}`}>
                       <td>{formatDateTime(e.occurredAt)}</td>
                       <td>{e.eventCode}</td>
@@ -421,53 +421,53 @@ export function MerchantShipmentDetail({ shipmentId }: { shipmentId: string }) {
 }
 
 /** Một đầu của hành trình. Thiếu dữ liệu thì nói thẳng là thiếu. */
-function BenGiaoNhanBox({
-  nhan,
-  ben,
-  gui = false,
+function ShipmentPartyBox({
+  label,
+  parties,
+  isSender = false,
 }: {
-  nhan: string;
-  ben: { name: string | null; phone: string | null; streetLine: string | null;
+  label: string;
+  parties: { name: string | null; phone: string | null; streetLine: string | null;
          wardName: string | null; districtName: string | null;
          provinceName: string | null } | null;
-  gui?: boolean;
+  isSender?: boolean;
 }) {
-  const dong = ben
-    ? [ben.streetLine, ben.wardName, ben.districtName, ben.provinceName]
+  const close = parties
+    ? [parties.streetLine, parties.wardName, parties.districtName, parties.provinceName]
         .filter(Boolean)
         .join(", ")
     : "";
 
   return (
-    <div className={styles.ben}>
-      <span className={styles.benNhan}>
-        {gui ? <Package size={13} /> : <Truck size={13} />} {nhan}
+    <div className={styles.party}>
+      <span className={styles.partyLabel}>
+        {isSender ? <Package size={13} /> : <Truck size={13} />} {label}
       </span>
-      {ben?.name ? (
+      {parties?.name ? (
         <>
-          <span className={styles.benTen}>
-            {ben.name}
-            {ben.phone && <span className={styles.benSdt}>{ben.phone}</span>}
+          <span className={styles.partyName}>
+            {parties.name}
+            {parties.phone && <span className={styles.partyPhone}>{parties.phone}</span>}
           </span>
-          <span className={styles.benDiaChi}>{dong || "chưa có địa chỉ"}</span>
+          <span className={styles.partyAddress}>{close || "chưa có địa chỉ"}</span>
         </>
       ) : (
-        <span className={styles.benDiaChi}>chưa có</span>
+        <span className={styles.partyAddress}>chưa có</span>
       )}
     </div>
   );
 }
 
-function ThongSo({
-  nhan,
+function Specs({
+  label,
   children,
 }: {
-  nhan: string;
+  label: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className={styles.thongSoDong}>
-      <dt>{nhan}</dt>
+    <div className={styles.specsRow}>
+      <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
   );
@@ -483,11 +483,11 @@ function ThongSo({
  * vẽ thanh. Ép một đơn đã hoàn về vào thanh "đang giao → giao xong"
  * là nói dối ngay chỗ dễ nhìn nhất.
  */
-function ThanhTienTrinh({ status }: { status: string }) {
-  if (LECH_DUONG.has(status)) return null;
+function ProgressBar({ status }: { status: string }) {
+  if (OFF_ROUTE.has(status)) return null;
 
-  const dangO = changHienTai(status);
-  if (dangO < 0) return null;
+  const current = currentLeg(status);
+  if (current < 0) return null;
 
   const icons = {
     CREATED: Plus,
@@ -496,29 +496,29 @@ function ThanhTienTrinh({ status }: { status: string }) {
     OUT_FOR_DELIVERY: Truck,
     DELIVERED: Check,
   };
-  const daGiaoXong = status === "DELIVERED";
+  const delivered = status === "DELIVERED";
 
   return (
-    <ol className={styles.tienTrinh} aria-label="Tiến trình giao hàng">
-      {CHANG_THUAN.map((c, i) => {
-        const xong = daGiaoXong || i < dangO;
-        const hienTai = !daGiaoXong && i === dangO;
+    <ol className={styles.progress} aria-label="Tiến trình giao hàng">
+      {FORWARD_LEGS.map((c, i) => {
+        const done = delivered || i < current;
+        const currentLeg = !delivered && i === current;
         const Icon = icons[c.status];
         return (
           <li
             key={c.status}
             className={[
-              styles.chang,
-              xong ? styles.changXong : "",
-              hienTai ? styles.changHienTai : "",
+              styles.leg,
+              done ? styles.legDone : "",
+              currentLeg ? styles.legCurrent : "",
             ]
               .filter(Boolean)
               .join(" ")}
-            aria-current={hienTai ? "step" : undefined}
-            aria-label={`${c.label}: ${xong ? "hoàn tất" : hienTai ? "đang thực hiện" : "chưa tới"}`}
+            aria-current={currentLeg ? "step" : undefined}
+            aria-label={`${c.label}: ${done ? "hoàn tất" : currentLeg ? "đang thực hiện" : "chưa tới"}`}
           >
-            <span className={styles.changCham}><Icon size={22} aria-hidden="true" /></span>
-            <span className={styles.changTen}>{c.label}</span>
+            <span className={styles.legDot}><Icon size={22} aria-hidden="true" /></span>
+            <span className={styles.legName}>{c.label}</span>
           </li>
         );
       })}

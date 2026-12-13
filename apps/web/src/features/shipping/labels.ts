@@ -39,7 +39,7 @@ export const carrierLabels: Record<string, string> = {
  * Chỉ những mốc một người giao hàng thật sự biết. Các chặng trung
  * chuyển giữa kho là việc của hãng, shop tự giao không có.
  */
-export const MOC_BAM_TAY = [
+export const MANUAL_CHECKPOINTS = [
   "PICKED_UP",
   "OUT_FOR_DELIVERY",
   "DELIVERED",
@@ -48,7 +48,7 @@ export const MOC_BAM_TAY = [
 ] as const;
 
 /** Vận đơn đã kết thúc thì không còn thao tác gì. */
-export const DA_KET_THUC = ["DELIVERED", "RETURNED", "CANCELLED", "REJECTED"];
+export const FINISHED = ["DELIVERED", "RETURNED", "CANCELLED", "REJECTED"];
 
 /**
  * Chỉ huỷ được khi hàng CHƯA rời kho.
@@ -56,7 +56,7 @@ export const DA_KET_THUC = ["DELIVERED", "RETURNED", "CANCELLED", "REJECTED"];
  * Sau khi hãng lấy hàng thì kiện đã nằm trong tay họ; đánh dấu huỷ ở
  * giao diện là mất dấu một kiện hàng thật.
  */
-export const HUY_DUOC = ["DRAFT", "CREATED"];
+export const CANCELLABLE = ["DRAFT", "CREATED"];
 
 /**
  * Hãng CON chạy bên dưới Goship.
@@ -89,9 +89,9 @@ export const goshipCarrierLabels: Record<string, string> = {
 };
 
 /** Tên hãng để hiện lên màn hình, gồm cả hãng con nếu đi qua Goship. */
-export function tenHang(carrier: string, serviceCode?: string | null): string {
-  const goc = carrierLabels[carrier] ?? carrier;
-  if (carrier !== "goship" || !serviceCode) return goc;
+export function carrierName(carrier: string, serviceCode?: string | null): string {
+  const base = carrierLabels[carrier] ?? carrier;
+  if (carrier !== "goship" || !serviceCode) return base;
   return `Goship · ${goshipCarrierLabels[serviceCode] ?? serviceCode}`;
 }
 
@@ -102,7 +102,7 @@ export function tenHang(carrier: string, serviceCode?: string | null): string {
  * một thanh ngang thì nó dài gấp đôi mà vẫn không kể đúng chuyện —
  * các nhánh đó đã có dòng thời gian bên dưới lo.
  */
-export const CHANG_THUAN = [
+export const FORWARD_LEGS = [
   { status: "CREATED", label: "Tạo đơn" },
   { status: "PICKED_UP", label: "Đã lấy hàng" },
   { status: "IN_TRANSIT", label: "Đang vận chuyển" },
@@ -111,7 +111,7 @@ export const CHANG_THUAN = [
 ] as const;
 
 /** Trạng thái không nằm trên đường thuận: thanh tiến trình dừng lại. */
-export const LECH_DUONG = new Set([
+export const OFF_ROUTE = new Set([
   "REQUESTED",
   "REJECTED",
   "FAILED",
@@ -126,6 +126,6 @@ export const LECH_DUONG = new Set([
  * Dùng thứ tự trong `CHANG_THUAN` chứ không so chuỗi: thêm một chặng
  * vào giữa thì mọi chỗ khác tự đúng theo.
  */
-export function changHienTai(status: string): number {
-  return CHANG_THUAN.findIndex((c) => c.status === status);
+export function currentLeg(status: string): number {
+  return FORWARD_LEGS.findIndex((c) => c.status === status);
 }

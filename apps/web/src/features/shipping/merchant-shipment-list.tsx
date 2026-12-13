@@ -46,42 +46,42 @@ import {
   type SortOption,
 } from "@/features/shared/commerce-list-controls";
 import zebra from "@/styles/zebra-table.module.css";
-import { carrierLabels, shipmentStatuses, tenHang } from "./labels";
+import { carrierLabels, shipmentStatuses, carrierName } from "./labels";
 import styles from "./shipment-list.module.css";
 
 /** Bốn nhóm việc, cũng là bốn thẻ thống kê ở đầu trang. */
-const NHOM = {
+const GROUPS = {
   cholay: {
-    nhan: "Chờ lấy hàng",
+    label: "Chờ lấy hàng",
     icon: Warehouse,
     tone: styles.toneWaiting,
-    ghiChu: "Hãng chưa tới lấy",
-    trangThai: ["CREATED", "REQUESTED"],
+    note: "Hãng chưa tới lấy",
+    status: ["CREATED", "REQUESTED"],
   },
   dangdi: {
-    nhan: "Đang vận chuyển",
+    label: "Đang vận chuyển",
     icon: Truck,
     tone: styles.toneMoving,
-    ghiChu: "Trên đường tới khách",
-    trangThai: ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"],
+    note: "Trên đường tới khách",
+    status: ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"],
   },
-  xong: {
-    nhan: "Giao thành công",
+  done: {
+    label: "Giao thành công",
     icon: PackageCheck,
     tone: styles.toneDone,
-    ghiChu: "Khách đã nhận hàng",
-    trangThai: ["DELIVERED"],
+    note: "Khách đã nhận hàng",
+    status: ["DELIVERED"],
   },
   canchuy: {
-    nhan: "Cần chú ý",
+    label: "Cần chú ý",
     icon: AlertTriangle,
     tone: styles.toneBad,
-    ghiChu: "Giao hụt, hoàn về, bị từ chối",
-    trangThai: ["FAILED", "RETURNING", "RETURNED", "REJECTED"],
+    note: "Giao hụt, hoàn về, bị từ chối",
+    status: ["FAILED", "RETURNING", "RETURNED", "REJECTED"],
   },
 } as const;
 
-type NhomKey = keyof typeof NHOM;
+type GroupKey = keyof typeof GROUPS;
 
 const SORT_OPTIONS = [
   { key: "newest", label: "Mới nhất trước" },
@@ -138,39 +138,39 @@ export function MerchantShipmentList() {
     () => shippingApi.list({ limit: 200 }),
     [],
   );
-  const { data: hangData } = useApi(() => shippingApi.carriers(), []);
+  const { data: carriers } = useApi(() => shippingApi.carriers(), []);
 
-  const vanDons = useMemo(() => data ?? [], [data]);
-  const hangs = useMemo(() => hangData ?? [], [hangData]);
+  const shipments = useMemo(() => data ?? [], [data]);
+  const hangs = useMemo(() => carriers ?? [], [carriers]);
 
-  const [tuKhoa, setTuKhoa] = useState("");
-  const [sapXep, setSapXep] = useState<SortKey>("newest");
+  const [keyword, setKeyword] = useState("");
+  const [sort, setSort] = useState<SortKey>("newest");
   const [rows, setRows] = useState<ListFilterRow[]>(() => defaultFilterRows(["status", "carrier"]));
   const [mode, setMode] = useState<MatchMode>("ALL");
-  const [trang, setTrang] = useState(1);
-  const [moiTrang, setMoiTrang] = useState(20);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const dem = useMemo(() => {
-    const d: Record<NhomKey, number> = {
+  const count = useMemo(() => {
+    const d: Record<GroupKey, number> = {
       cholay: 0,
       dangdi: 0,
-      xong: 0,
+      done: 0,
       canchuy: 0,
     };
-    for (const v of vanDons) {
-      for (const k of Object.keys(NHOM) as NhomKey[]) {
-        if ((NHOM[k].trangThai as readonly string[]).includes(v.status)) {
+    for (const v of shipments) {
+      for (const k of Object.keys(GROUPS) as GroupKey[]) {
+        if ((GROUPS[k].status as readonly string[]).includes(v.status)) {
           d[k] += 1;
         }
       }
     }
     return d;
-  }, [vanDons]);
+  }, [shipments]);
 
-  const daLoc = useMemo(() => {
-    const tk = tuKhoa.trim().toLowerCase();
-    const result = vanDons.filter((shipment) => {
+  const filtered = useMemo(() => {
+    const tk = keyword.trim().toLowerCase();
+    const result = shipments.filter((shipment) => {
       const searchMatches = !tk || [
         shipment.trackingCode,
         shipment.orderCode,
@@ -180,7 +180,7 @@ export function MerchantShipmentList() {
       return searchMatches && matchesFilters(shipment, rows, mode, SHIPMENT_FIELDS);
     });
     return [...result].sort((a, b) => {
-      switch (sapXep) {
+      switch (sort) {
         case "oldest": return a.createdAt.localeCompare(b.createdAt);
         case "codDesc": return Number(b.codAmount) - Number(a.codAmount);
         case "codAsc": return Number(a.codAmount) - Number(b.codAmount);
@@ -188,23 +188,23 @@ export function MerchantShipmentList() {
         default: return b.createdAt.localeCompare(a.createdAt);
       }
     });
-  }, [vanDons, tuKhoa, rows, mode, sapXep]);
+  }, [shipments, keyword, rows, mode, sort]);
 
-  const tongTrang = Math.max(1, Math.ceil(daLoc.length / moiTrang));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   // Lọc xong có thể còn ít trang hơn trang đang đứng; kẹp lại thay vì
   // để người dùng nhìn một bảng trống không hiểu vì sao.
-  const trangHienTai = Math.min(trang, tongTrang);
-  const batDau = (trangHienTai - 1) * moiTrang;
-  const trenTrang = daLoc.slice(batDau, batDau + moiTrang);
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * pageSize;
+  const onPage = filtered.slice(start, start + pageSize);
 
-  async function xuatExcel() {
+  async function exportExcel() {
     setExportError(null);
     try {
-      await downloadXlsx("van-don", "Vận đơn", daLoc, [
+      await downloadXlsx("van-don", "Vận đơn", filtered, [
         { header: "Mã vận đơn", value: (v) => v.trackingCode ?? "" },
         { header: "Mã đơn", value: (v) => v.orderCode },
         { header: "Người nhận", value: (v) => v.recipientName ?? "" },
-        { header: "Hãng", value: (v) => tenHang(v.carrier, v.serviceCode) },
+        { header: "Hãng", value: (v) => carrierName(v.carrier, v.serviceCode) },
         {
           header: "Trạng thái",
           value: (v) => shipmentStatuses[v.status]?.label ?? v.status,
@@ -243,8 +243,8 @@ export function MerchantShipmentList() {
           </p>
         </div>
         <div className={styles.headActions}>
-          <Button variant="secondary" onClick={xuatExcel} disabled={!daLoc.length}>
-            <Download size={16} /> Xuất Excel ({daLoc.length})
+          <Button variant="secondary" onClick={exportExcel} disabled={!filtered.length}>
+            <Download size={16} /> Xuất Excel ({filtered.length})
           </Button>
           <Button variant="secondary" onClick={reload}>
             <RefreshCw size={16} /> Làm mới
@@ -275,13 +275,13 @@ export function MerchantShipmentList() {
       )}
 
       <div className={styles.stats}>
-        {(Object.keys(NHOM) as NhomKey[]).map((k) => {
-          const n = NHOM[k];
+        {(Object.keys(GROUPS) as GroupKey[]).map((k) => {
+          const n = GROUPS[k];
           const Icon = n.icon;
           const statusRow = rows.find((row) => row.field === "status");
           const activeGroup = statusRow?.op === "is"
-            && statusRow.values.length === n.trangThai.length
-            && n.trangThai.every((status) => statusRow.values.includes(status));
+            && statusRow.values.length === n.status.length
+            && n.status.every((status) => statusRow.values.includes(status));
           return (
             <button
               key={k}
@@ -296,20 +296,20 @@ export function MerchantShipmentList() {
                     id: `status-${k}`,
                     field: "status",
                     op: "is",
-                    values: [...n.trangThai],
+                    values: [...n.status],
                     from: "",
                     to: "",
                   }];
                 });
-                setTrang(1);
+                setPage(1);
               }}
               aria-pressed={activeGroup}
             >
               <span className={styles.statHead}>
-                <Icon size={14} /> {n.nhan}
+                <Icon size={14} /> {n.label}
               </span>
-              <span className={styles.statValue}>{dem[k]}</span>
-              <span className={styles.statNote}>{n.ghiChu}</span>
+              <span className={styles.statValue}>{count[k]}</span>
+              <span className={styles.statNote}>{n.note}</span>
             </button>
           );
         })}
@@ -317,27 +317,27 @@ export function MerchantShipmentList() {
 
       <p className={styles.subtitle}>Tìm và lọc trong tối đa 200 vận đơn gần nhất đã tải.</p>
       <CommerceListToolbar
-        query={tuKhoa}
-        onQueryChange={(value) => { setTuKhoa(value); setTrang(1); }}
+        query={keyword}
+        onQueryChange={(value) => { setKeyword(value); setPage(1); }}
         searchLabel="Tìm vận đơn"
         placeholder="Tìm mã vận đơn, mã đơn hoặc tên khách…"
-        sort={sapXep}
+        sort={sort}
         sortOptions={SORT_OPTIONS}
-        onSortChange={(value) => { setSapXep(value); setTrang(1); }}
+        onSortChange={(value) => { setSort(value); setPage(1); }}
         fields={SHIPMENT_FIELDS}
         rows={rows}
         mode={mode}
-        onRowsChange={(value) => { setRows(value); setTrang(1); }}
-        onModeChange={(value) => { setMode(value); setTrang(1); }}
-        resultCount={daLoc.length}
+        onRowsChange={(value) => { setRows(value); setPage(1); }}
+        onModeChange={(value) => { setMode(value); setPage(1); }}
+        resultCount={filtered.length}
         itemLabel="vận đơn"
       />
 
       <div className={styles.panel}>
-        {trenTrang.length === 0 ? (
+        {onPage.length === 0 ? (
           <EmptyState
-            title={vanDons.length ? "Không có vận đơn khớp" : "Chưa có vận đơn nào"}
-            description={vanDons.length ? "Thử đổi từ khóa hoặc đặt lại bộ lọc." : "Vào một đơn đã xác nhận rồi bấm Tạo vận đơn."}
+            title={shipments.length ? "Không có vận đơn khớp" : "Chưa có vận đơn nào"}
+            description={shipments.length ? "Thử đổi từ khóa hoặc đặt lại bộ lọc." : "Vào một đơn đã xác nhận rồi bấm Tạo vận đơn."}
           />
         ) : (
           <>
@@ -355,7 +355,7 @@ export function MerchantShipmentList() {
                   </tr>
                 </thead>
                 <tbody>
-                  {trenTrang.map((v) => (
+                  {onPage.map((v) => (
                     <tr key={v.id}>
                       <td>
                         <Link className={styles.code} href={`/shop/shipping/${v.id}`}>
@@ -371,7 +371,7 @@ export function MerchantShipmentList() {
                           </span>
                         )}
                       </td>
-                      <td>{tenHang(v.carrier, v.serviceCode)}</td>
+                      <td>{carrierName(v.carrier, v.serviceCode)}</td>
                       <td className={styles.num}>
                         {Number(v.codAmount) > 0 ? (
                           formatMoney(Number(v.codAmount))
@@ -413,12 +413,12 @@ export function MerchantShipmentList() {
             </div>
 
             <CommercePager
-              page={trangHienTai}
-              pageSize={moiTrang}
-              total={daLoc.length}
+              page={currentPage}
+              pageSize={pageSize}
+              total={filtered.length}
               itemLabel="vận đơn"
-              onPageChange={setTrang}
-              onPageSizeChange={(size) => { setMoiTrang(size); setTrang(1); }}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
             />
           </>
         )}

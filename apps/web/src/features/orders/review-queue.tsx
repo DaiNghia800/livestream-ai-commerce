@@ -42,7 +42,7 @@ export function ReviewQueue({ merchantId }: { merchantId: string }) {
   // `now` bằng 0 ở lần render đầu (xem useNow). Chưa biết mấy giờ thì
   // chưa kết luận cái gì sắp hết hạn — gọi Date.now() ngay trong thân
   // render là hàm không thuần khiết, mỗi lần render ra một kết quả.
-  const sapHetHan = now
+  const expiringSoon = now
     ? items.filter(
         (r) => r.heldUntil && new Date(r.heldUntil).getTime() - now < 60_000,
       )
@@ -74,7 +74,7 @@ export function ReviewQueue({ merchantId }: { merchantId: string }) {
         </Card>
         <Card>
           <h2 className="muted">Sắp hết hạn giữ</h2>
-          <strong className="metric-value">{sapHetHan.length}</strong>
+          <strong className="metric-value">{expiringSoon.length}</strong>
           <p className="metric-note">Còn dưới một phút</p>
         </Card>
         <Card>
@@ -86,9 +86,9 @@ export function ReviewQueue({ merchantId }: { merchantId: string }) {
         </Card>
       </div>
 
-      {sapHetHan.length > 0 && (
+      {expiringSoon.length > 0 && (
         <div className="notice notice-danger" role="alert">
-          <h3>{sapHetHan.length} đề nghị sắp hết hạn giữ hàng</h3>
+          <h3>{expiringSoon.length} đề nghị sắp hết hạn giữ hàng</h3>
           <p>
             Quá hạn thì hệ thống tự trả hàng về kho và khách mất đơn, dù họ đã
             chốt trước người khác.
@@ -175,8 +175,8 @@ function RequestCard({
 
   const confidence = Math.round(Number(request.confidence) * 100);
 
-  async function run(ten: string, fn: () => Promise<unknown>) {
-    setBusy(ten);
+  async function run(name: string, fn: () => Promise<unknown>) {
+    setBusy(name);
     setError(null);
     try {
       await fn();

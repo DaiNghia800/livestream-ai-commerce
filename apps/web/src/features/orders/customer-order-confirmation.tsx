@@ -30,14 +30,14 @@ import {
   shippingApi,
   type UserAddress,
 } from "@/lib/api";
-import { tenHang } from "@/features/shipping/labels";
+import { carrierName } from "@/features/shipping/labels";
 import { formatMoney } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import styles from "./customer-order-confirmation.module.css";
-import { AddressFormDialog, ChonDiaChiDialog } from "./address-book-dialog";
+import { AddressFormDialog, AddressPickerDialog } from "./address-book-dialog";
 import { AddressPicker } from "./address-picker";
-import { ChonCachTra, DiaChiNhanHang, laLoiDoiGia, loiXacNhan, type PhuongThuc } from "./checkout-parts";
-import { KhoiChonVanChuyen, chuPhiShip, useChonVanChuyen } from "./chon-van-chuyen";
+import { PaymentMethodPicker, DeliveryAddress, isPriceChangedError, confirmErrorMessage, type PaymentMethod } from "./checkout-parts";
+import { ShippingPickerBlock, shippingFeeText, useShippingPicker } from "./shipping-picker";
 import { CustomerBankTransfer } from "./customer-bank-transfer";
 import { CustomerOnlinePayment } from "./customer-online-payment";
 
@@ -53,35 +53,35 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
   const [streetLine, setStreetLine] = useState("");
   const [picker, setPicker] = useState<"province" | "ward" | null>(null);
   const [note, setNote] = useState("");
-  const [payment, setPayment] = useState<PhuongThuc>("COD");
+  const [payment, setPayment] = useState<PaymentMethod>("COD");
   // Sổ địa chỉ CHỈ khi đã đăng nhập. Khách live không bắt buộc có tài
   // khoản — thiết kế token của trang này dựa trên điều đó — nên không
   // đăng nhập thì form tay vẫn nguyên như cũ, không chặn ai.
-  const daDangNhap = Boolean(layTokenKhach());
-  const soDiaChi = useApi(
-    () => (daDangNhap ? addressBookApi.list() : Promise.resolve([] as UserAddress[])),
-    [daDangNhap],
+  const loggedIn = Boolean(layTokenKhach());
+  const addressBook = useApi(
+    () => (loggedIn ? addressBookApi.list() : Promise.resolve([] as UserAddress[])),
+    [loggedIn],
   );
   // Địa chỉ khách chọn trong sổ; null = lấy mặc định (hay cái đầu tiên).
-  const [chonDiaChiId, setChonDiaChiId] = useState<string | null>(null);
-  const [hopThoaiDiaChi, setHopThoaiDiaChi] = useState<"chon" | "them" | null>(null);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [addressDialog, setAddressDialog] = useState<"pick" | "add" | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   // Tiền về qua webhook của cổng, KHÔNG qua trình duyệt khách. Không
   // hỏi lại thì màn hình đứng ở "chờ thanh toán" dù đã thu xong, và
   // khách rất dễ trả thêm lần nữa.
-  const { daThu, phuongThuc } = useThanhToanXong(token, data?.status);
-  // Cổng thanh toán đưa trình duyệt về đây kèm ?thanhToan=ok|loi. Chỉ là
+  const { paid, method } = usePaymentDone(token, data?.status);
+  // Cổng thanh toán đưa trình duyệt về đây kèm ?payment=ok|error. Chỉ là
   // lời cổng nói với trình duyệt; trạng thái thật vẫn lấy từ server ở trên.
-  const ketQuaCong = useSearchParams().get("thanhToan");
+  const gatewayResult = useSearchParams().get("payment");
   // Tiền về thì đơn đổi trạng thái phía server (giữ hàng → CONFIRMED, hay
   // hết hàng → CANCELLED): đọc lại để màn hình nói đúng chuyện đã xảy ra.
   useEffect(() => {
-    if (daThu) reload();
-  }, [daThu, reload]);
+    if (paid) reload();
+  }, [paid, reload]);
   // Chọn COD là xong việc tại đây: không có cổng nào để đi tiếp, và
   // không được lẫn với khối chuyển khoản.
-  const laCod = phuongThuc === "COD";
+  const isCod = method === "COD";
   const provinces = useApi(() => shippingApi.provinces(), []);
   const wards = useApi(
     () => provinceName ? shippingApi.currentWards(provinceName) : Promise.resolve([]),
@@ -90,44 +90,44 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
 
   // Dùng sổ khi đã đăng nhập và sổ đọc được. Token hết hạn (401) thì
   // lùi về form tay — không chặn khách chỉ vì phiên đăng nhập cũ.
-  const dungSo = daDangNhap && !soDiaChi.error;
-  const dsDiaChi = dungSo ? soDiaChi.data ?? null : null;
-  const diaChiChon = dsDiaChi
-    ? dsDiaChi.find((d) => d.id === chonDiaChiId) ??
-      dsDiaChi.find((d) => d.isDefault) ??
-      dsDiaChi[0] ??
+  const useAddressBook = loggedIn && !addressBook.error;
+  const addresses = useAddressBook ? addressBook.data ?? null : null;
+  const selectedAddress = addresses
+    ? addresses.find((d) => d.id === selectedAddressId) ??
+      addresses.find((d) => d.isDefault) ??
+      addresses[0] ??
       null
     : null;
   const selectedWard = wards.refreshing ? undefined : wards.data?.find((ward) => ward.code === wardCode);
-  const addressReady = dungSo
-    ? Boolean(diaChiChon)
+  const addressReady = useAddressBook
+    ? Boolean(selectedAddress)
     : Boolean(provinceName && selectedWard && streetLine.trim().length >= 3);
-  const coTheXacNhan = data?.status === "DRAFT" || data?.status === "PENDING_CONFIRMATION";
+  const confirmable = data?.status === "DRAFT" || data?.status === "PENDING_CONFIRMATION";
 
   // Số nhà gõ tay thì chờ khách ngừng gõ nửa giây rồi mới hỏi giá, khỏi
   // bắn một request mỗi phím. Set state trong callback của timer, không
   // phải đồng bộ trong effect.
-  const [streetLineTre, setStreetLineTre] = useState("");
+  const [deferredStreetLine, setDeferredStreetLine] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setStreetLineTre(streetLine.trim()), 500);
+    const t = setTimeout(() => setDeferredStreetLine(streetLine.trim()), 500);
     return () => clearTimeout(t);
   }, [streetLine]);
 
   // Địa chỉ để xin bảng giá: chỉ khi đơn còn xác nhận được và địa chỉ đã đủ.
-  const diaChiBaoGia = coTheXacNhan && addressReady
-    ? dungSo && diaChiChon
-      ? { provinceName: diaChiChon.provinceName, wardCode: diaChiChon.wardCode, streetLine: diaChiChon.streetLine }
-      : streetLineTre.length >= 3
-        ? { provinceName, wardCode, streetLine: streetLineTre }
+  const quoteAddress = confirmable && addressReady
+    ? useAddressBook && selectedAddress
+      ? { provinceName: selectedAddress.provinceName, wardCode: selectedAddress.wardCode, streetLine: selectedAddress.streetLine }
+      : deferredStreetLine.length >= 3
+        ? { provinceName, wardCode, streetLine: deferredStreetLine }
         : null
     : null;
-  const ship = useChonVanChuyen(
-    diaChiBaoGia
-      ? () => ordersApi.shippingOptions(token, { ...diaChiBaoGia, paymentMethod: payment })
+  const ship = useShippingPicker(
+    quoteAddress
+      ? () => ordersApi.shippingOptions(token, { ...quoteAddress, paymentMethod: payment })
       : null,
-    [token, diaChiBaoGia?.provinceName, diaChiBaoGia?.wardCode, diaChiBaoGia?.streetLine, payment],
+    [token, quoteAddress?.provinceName, quoteAddress?.wardCode, quoteAddress?.streetLine, payment],
   );
-  const { phuongAnChon, dangLayPhi } = ship;
+  const { selectedOption, loadingFee } = ship;
 
   if (loading) return <LoadingState />;
   if (error) {
@@ -157,17 +157,17 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
   }
   if (!data) return null;
 
-  const canConfirm = coTheXacNhan;
-  const soMon = data.items.reduce((tong, item) => tong + item.quantity, 0);
+  const canConfirm = confirmable;
+  const itemCount = data.items.reduce((sum, item) => sum + item.quantity, 0);
   // Tiền hàng tách khỏi phí ship: trước khi xác nhận, phí lấy từ dòng
   // khách đang chọn; sau đó lấy đúng con số server đã ghi vào đơn.
-  const phiDaGhi = Number(data.shippingFee ?? 0);
-  const tienHang = Number(data.totalAmount) - phiDaGhi;
-  const phiShip = canConfirm ? Number(phuongAnChon?.fee ?? 0) : phiDaGhi;
-  const tongThanhToan = tienHang + phiShip;
+  const recordedFee = Number(data.shippingFee ?? 0);
+  const goodsAmount = Number(data.totalAmount) - recordedFee;
+  const shippingFee = canConfirm ? Number(selectedOption?.fee ?? 0) : recordedFee;
+  const grandTotal = goodsAmount + shippingFee;
   // Bình luận gốc của dòng đầu tiên là đủ: khách nhận ra đơn của mình
   // ngay khi thấy chính câu họ đã gõ.
-  const cuPhap = data.items.find((item) => item.sourceComment)?.sourceComment;
+  const syntax = data.items.find((item) => item.sourceComment)?.sourceComment;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -177,13 +177,13 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
     try {
       // Đã đăng nhập thì gửi đúng địa chỉ đã chọn trong sổ; khách vãng
       // lai thì gửi những gì họ gõ.
-      const diaChi = dungSo && diaChiChon
+      const address = useAddressBook && selectedAddress
         ? {
-            recipientName: diaChiChon.recipientName,
-            recipientPhone: diaChiChon.recipientPhone,
-            provinceName: diaChiChon.provinceName,
-            wardCode: diaChiChon.wardCode,
-            streetLine: diaChiChon.streetLine,
+            recipientName: selectedAddress.recipientName,
+            recipientPhone: selectedAddress.recipientPhone,
+            provinceName: selectedAddress.provinceName,
+            wardCode: selectedAddress.wardCode,
+            streetLine: selectedAddress.streetLine,
           }
         : {
             recipientName: recipientName.trim(),
@@ -193,17 +193,17 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
             streetLine: streetLine.trim(),
           };
       await ordersApi.confirm(token, {
-        ...diaChi,
+        ...address,
         note: note.trim(),
         paymentMethod: payment,
         // Gửi đúng giá khách đang thấy; server báo giá lại và từ chối nếu lệch.
-        shippingOption: ship.luaChon,
+        shippingOption: ship.choice,
       });
       reload();
     } catch (cause) {
-      setSubmitError(loiXacNhan(cause, data?.items ?? []));
+      setSubmitError(confirmErrorMessage(cause, data?.items ?? []));
       // Phí đổi giữa chừng: lấy bảng giá mới để khách chọn lại.
-      if (laLoiDoiGia(cause)) ship.reload();
+      if (isPriceChangedError(cause)) ship.reload();
       // Tải lại để trang phản ánh đúng trạng thái thật — form giữ
       // nguyên những gì khách đã gõ.
       reload();
@@ -214,7 +214,7 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
 
   return (
     <div className={styles.page}>
-      <BaBuoc dangO={canConfirm ? 1 : 2} />
+      <ThreeSteps current={canConfirm ? 1 : 2} />
 
       <div className={styles.heading}>
         <p className="eyebrow">ĐƠN HÀNG CỦA BẠN</p>
@@ -227,38 +227,38 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
           <strong>Rất tiếc, hết hàng đúng lúc tiền về.</strong> Đơn đã bị huỷ
           và shop sẽ hoàn lại số tiền bạn đã chuyển.
         </div>
-      ) : daThu && data.status !== "AWAITING_PAYMENT" ? (
+      ) : paid && data.status !== "AWAITING_PAYMENT" ? (
         <div className="notice notice-info" role="status">
           <strong>Đã nhận được thanh toán, hàng đã được giữ cho bạn.</strong> Shop
           sẽ đóng gói và bàn giao cho đơn vị vận chuyển.
         </div>
       ) : null}
-      {data.status === "AWAITING_PAYMENT" && !laCod && !daThu && ketQuaCong === "ok" && (
+      {data.status === "AWAITING_PAYMENT" && !isCod && !paid && gatewayResult === "ok" && (
         <div className="notice notice-info" role="status">
           <strong>Cổng báo thanh toán thành công.</strong> Đang chờ hệ thống
           ghi nhận tiền về; trang sẽ tự cập nhật, bạn không cần trả lại.
         </div>
       )}
-      {data.status === "AWAITING_PAYMENT" && !laCod && !daThu && ketQuaCong === "loi" && (
+      {data.status === "AWAITING_PAYMENT" && !isCod && !paid && gatewayResult === "error" && (
         <div className="notice notice-danger" role="alert">
           <strong>Thanh toán không thành công hoặc đã bị huỷ ở cổng.</strong> Hàng
           chưa được giữ. Bạn có thể chọn cổng và thanh toán lại bên dưới.
         </div>
       )}
-      {data.status === "AWAITING_PAYMENT" && !laCod && ketQuaCong !== "ok" && (
+      {data.status === "AWAITING_PAYMENT" && !isCod && gatewayResult !== "ok" && (
         <div className="notice notice-warning" role="status">
           <strong>Đơn đang chờ thanh toán.</strong> Hàng chưa được giữ; ngay
           khi tiền về, hệ thống giữ hàng và chuyển đơn sang đã xác nhận.
           Chọn cổng thanh toán bên dưới.
         </div>
       )}
-      {laCod && !daThu && (
+      {isCod && !paid && (
         <div className="notice notice-info" role="status">
           <strong>Đã chốt đơn.</strong> Bạn thanh toán bằng tiền mặt khi
           nhận hàng. Shop sẽ đóng gói và bàn giao cho đơn vị vận chuyển.
         </div>
       )}
-      {!canConfirm && !daThu && !laCod && data.status !== "AWAITING_PAYMENT" && !(data.status === "CANCELLED" && data.cancelReason === "OUT_OF_STOCK_AT_PAYMENT") && (
+      {!canConfirm && !paid && !isCod && data.status !== "AWAITING_PAYMENT" && !(data.status === "CANCELLED" && data.cancelReason === "OUT_OF_STOCK_AT_PAYMENT") && (
         <div className={data.status === "CONFIRMED" || data.status === "PROCESSING" || data.status === "SHIPPING" || data.status === "COMPLETED" ? "notice notice-info" : "notice notice-warning"} role="status">
           {data.status === "EXPIRED" || data.status === "CANCELLED" || data.status === "RETURNED"
             ? "Đơn này đã đóng. Hãy liên hệ shop nếu bạn vẫn muốn mua."
@@ -272,21 +272,21 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
       )}
 
       <div className={styles.columns}>
-        <div className={styles.cot}>
-          {(data.livestreamTitle || cuPhap) && (
+        <div className={styles.column}>
+          {(data.livestreamTitle || syntax) && (
             <Card>
-              <div className={styles.aiDau}>
-                <span className={styles.aiNhan}>AI chốt đơn tự động</span>
+              <div className={styles.aiHead}>
+                <span className={styles.aiLabel}>AI chốt đơn tự động</span>
                 {data.livestreamTitle && (
-                  <span className={styles.aiPhien}>
+                  <span className={styles.aiSession}>
                     Phiên “{data.livestreamTitle}”
                   </span>
                 )}
               </div>
-              {cuPhap && (
-                <p className={styles.aiCuPhap}>
+              {syntax && (
+                <p className={styles.aiSyntax}>
                   <span>Bình luận của bạn:</span>
-                  <code>{cuPhap}</code>
+                  <code>{syntax}</code>
                 </p>
               )}
             </Card>
@@ -300,13 +300,13 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
                   {item.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      className={styles.anh}
+                      className={styles.image}
                       src={item.imageUrl}
                       alt=""
                       loading="lazy"
                     />
                   ) : (
-                    <span className={styles.anhTrong} aria-hidden="true" />
+                    <span className={styles.imagePlaceholder} aria-hidden="true" />
                   )}
                   <div>
                     <strong>{item.productName || item.skuCode || `Mã ${item.skuId}`}</strong>
@@ -328,15 +328,15 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
           <Card>
             <h2>Thông tin nhận hàng</h2>
             {canConfirm ? (
-              <form id="form-xac-nhan" className={styles.form} onSubmit={submit}>
-                {dungSo ? (
+              <form id="confirm-form" className={styles.form} onSubmit={submit}>
+                {useAddressBook ? (
                   // Đã đăng nhập: một dòng địa chỉ như các sàn, "Thay đổi"
                   // mở popup chọn trong sổ. Không có ô nào để gõ lại.
-                  <DiaChiNhanHang
-                    dangTai={!dsDiaChi}
-                    diaChi={diaChiChon}
-                    onDoi={() => setHopThoaiDiaChi("chon")}
-                    onThem={() => setHopThoaiDiaChi("them")}
+                  <DeliveryAddress
+                    loading={!addresses}
+                    address={selectedAddress}
+                    onChange={() => setAddressDialog("pick")}
+                    onAdd={() => setAddressDialog("add")}
                   />
                 ) : (
                   <>
@@ -371,8 +371,8 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
                   <div>
                     <dt>Vận chuyển</dt>
                     <dd>
-                      {tenHang(data.shippingCarrier, data.shippingServiceCode)}
-                      {phiDaGhi > 0 ? ` · ${formatMoney(phiDaGhi)}` : " · miễn phí"}
+                      {carrierName(data.shippingCarrier, data.shippingServiceCode)}
+                      {recordedFee > 0 ? ` · ${formatMoney(recordedFee)}` : " · miễn phí"}
                     </dd>
                   </div>
                 )}
@@ -382,42 +382,42 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
 
           {/* Khối QR nằm ở cột trái cho cân: cột phải sau khi xác
               nhận đã dài gấp đôi, còn bên này trống một mảng lớn. */}
-          {!laCod && ["AWAITING_PAYMENT", "CONFIRMED", "PROCESSING", "SHIPPING", "COMPLETED"].includes(data.status) && (
+          {!isCod && ["AWAITING_PAYMENT", "CONFIRMED", "PROCESSING", "SHIPPING", "COMPLETED"].includes(data.status) && (
             <CustomerBankTransfer token={token} />
           )}
         </div>
 
-        <div className={styles.cot}>
+        <div className={styles.column}>
           {canConfirm && (
             <Card>
-              <GiuCho soMon={soMon} />
+              <HoldNotice itemCount={itemCount} />
             </Card>
           )}
 
           {canConfirm && (
             <Card>
               <h2>Phương thức vận chuyển</h2>
-              <KhoiChonVanChuyen ship={ship} />
+              <ShippingPickerBlock ship={ship} />
             </Card>
           )}
 
           {canConfirm && (
             <Card>
               <h2>Phương thức thanh toán</h2>
-              <div className={styles.phuongThuc}>
-                <ChonCachTra
+              <div className={styles.method}>
+                <PaymentMethodPicker
                   value="COD"
-                  chon={payment}
-                  onChon={setPayment}
-                  ten="COD – Thanh toán khi nhận hàng"
-                  mo="Được kiểm tra hàng trước khi thanh toán bằng tiền mặt."
+                  selected={payment}
+                  onSelect={setPayment}
+                  name="COD – Thanh toán khi nhận hàng"
+                  open="Được kiểm tra hàng trước khi thanh toán bằng tiền mặt."
                 />
-                <ChonCachTra
+                <PaymentMethodPicker
                   value="ONLINE"
-                  chon={payment}
-                  onChon={setPayment}
-                  ten="Chuyển khoản / ví điện tử"
-                  mo="Quét mã QR ngân hàng ngay sau khi xác nhận đơn."
+                  selected={payment}
+                  onSelect={setPayment}
+                  name="Chuyển khoản / ví điện tử"
+                  open="Quét mã QR ngân hàng ngay sau khi xác nhận đơn."
                 />
               </div>
             </Card>
@@ -425,35 +425,35 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
 
           <Card>
             <h2>Chi tiết thanh toán</h2>
-            <div className={styles.tomTat}>
+            <div className={styles.summary}>
               <div>
-                <span>Tạm tính ({soMon} sản phẩm)</span>
-                <span>{formatMoney(tienHang)}</span>
+                <span>Tạm tính ({itemCount} sản phẩm)</span>
+                <span>{formatMoney(goodsAmount)}</span>
               </div>
-              <div className={phuongAnChon || !canConfirm ? undefined : "muted"} data-testid="phi-van-chuyen">
+              <div className={selectedOption || !canConfirm ? undefined : "muted"} data-testid="shipping-fee">
                 <span>Phí vận chuyển</span>
                 <span>
                   {canConfirm
-                    ? chuPhiShip(ship, formatMoney)
+                    ? shippingFeeText(ship, formatMoney)
                     : data.shippingCarrier
-                      ? phiDaGhi > 0 ? formatMoney(phiDaGhi) : "Miễn phí"
+                      ? recordedFee > 0 ? formatMoney(recordedFee) : "Miễn phí"
                       : "shop báo sau khi chốt địa chỉ"}
                 </span>
               </div>
             </div>
             <div className={styles.total}>
               <span>Tổng thanh toán</span>
-              <strong data-testid="tong-thanh-toan">{formatMoney(tongThanhToan)}</strong>
+              <strong data-testid="grand-total">{formatMoney(grandTotal)}</strong>
             </div>
 
             {submitError && <div className="notice notice-danger" role="alert">{submitError}</div>}
 
             {canConfirm && (
               <>
-                <Button type="submit" form="form-xac-nhan" disabled={busy || !addressReady || dangLayPhi}>
-                  {busy ? "Đang xác nhận…" : dangLayPhi ? "Đang lấy phí vận chuyển…" : "Xác nhận đơn hàng"}
+                <Button type="submit" form="confirm-form" disabled={busy || !addressReady || loadingFee}>
+                  {busy ? "Đang xác nhận…" : loadingFee ? "Đang lấy phí vận chuyển…" : "Xác nhận đơn hàng"}
                 </Button>
-                <p className={styles.camKet}>
+                <p className={styles.commitment}>
                   Bằng việc xác nhận, bạn đồng ý với điều khoản mua hàng
                   livestream của shop.
                 </p>
@@ -467,30 +467,30 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
           {/* Thu xong thì GIẤU hẳn. Để nguyên là mời khách trả lần
               hai cho một đơn đã thanh toán — lỗi tiền bạc, không
               phải lỗi hiển thị. */}
-          {!daThu && !laCod && ["AWAITING_PAYMENT", "CONFIRMED", "PROCESSING"].includes(data.status) && (
+          {!paid && !isCod && ["AWAITING_PAYMENT", "CONFIRMED", "PROCESSING"].includes(data.status) && (
             <CustomerOnlinePayment token={token} amount={data.totalAmount} />
           )}
         </div>
       </div>
 
-      {hopThoaiDiaChi === "chon" && dsDiaChi && (
-        <ChonDiaChiDialog
-          items={dsDiaChi}
-          chonId={diaChiChon?.id ?? null}
-          onChon={setChonDiaChiId}
-          onClose={() => setHopThoaiDiaChi(null)}
-          onDoi={() => soDiaChi.reload()}
+      {addressDialog === "pick" && addresses && (
+        <AddressPickerDialog
+          items={addresses}
+          selectedId={selectedAddress?.id ?? null}
+          onSelect={setSelectedAddressId}
+          onClose={() => setAddressDialog(null)}
+          onChange={() => addressBook.reload()}
         />
       )}
-      {hopThoaiDiaChi === "them" && (
+      {addressDialog === "add" && (
         <AddressFormDialog
-          banDau={null}
-          laDauTien={(dsDiaChi?.length ?? 0) === 0}
-          onClose={() => setHopThoaiDiaChi(null)}
+          initial={null}
+          isFirst={(addresses?.length ?? 0) === 0}
+          onClose={() => setAddressDialog(null)}
           onSaved={(d) => {
-            setChonDiaChiId(d.id);
-            setHopThoaiDiaChi(null);
-            soDiaChi.reload();
+            setSelectedAddressId(d.id);
+            setAddressDialog(null);
+            addressBook.reload();
           }}
         />
       )}
@@ -530,22 +530,22 @@ export function CustomerOrderConfirmation({ token }: { token: string }) {
  * Không phải trang trí: khách tới đây từ một bình luận, chưa chắc
  * hiểu mình đang ở đâu trong quy trình và còn phải làm gì nữa.
  */
-function BaBuoc({ dangO }: { dangO: number }) {
-  const buoc = ["Bình luận chốt", "Xác nhận đơn", "Shop giao hàng"];
+function ThreeSteps({ current }: { current: number }) {
+  const step = ["Bình luận chốt", "Xác nhận đơn", "Shop giao hàng"];
   return (
-    <ol className={styles.baBuoc} aria-label="Các bước đặt hàng">
-      {buoc.map((ten, i) => (
+    <ol className={styles.threeSteps} aria-label="Các bước đặt hàng">
+      {step.map((name, i) => (
         <li
-          key={ten}
+          key={name}
           className={[
-            styles.buoc,
-            i < dangO ? styles.buocXong : "",
-            i === dangO ? styles.buocHienTai : "",
+            styles.step,
+            i < current ? styles.stepDone : "",
+            i === current ? styles.stepCurrent : "",
           ].filter(Boolean).join(" ")}
-          aria-current={i === dangO ? "step" : undefined}
+          aria-current={i === current ? "step" : undefined}
         >
-          <span className={styles.buocSo}>{i < dangO ? "✓" : i + 1}</span>
-          <span>{ten}</span>
+          <span className={styles.stepNumber}>{i < current ? "✓" : i + 1}</span>
+          <span>{name}</span>
         </li>
       ))}
     </ol>
@@ -560,12 +560,12 @@ function BaBuoc({ dangO }: { dangO: number }) {
  * cả vế "có thể hết" — hơn là một đồng hồ dí khách, hoặc một lời hứa
  * giữ hàng mà hệ thống không giữ.
  */
-function GiuCho({ soMon }: { soMon: number }) {
+function HoldNotice({ itemCount }: { itemCount: number }) {
   return (
-    <div className={styles.giuCho}>
-      <span className={styles.giuChoNhan}>Đơn của bạn đang chờ xác nhận</span>
-      <p className={styles.giuChoLoi}>
-        Link này không hết hạn. <strong>{soMon}</strong> sản phẩm chỉ được trừ
+    <div className={styles.holdNotice}>
+      <span className={styles.holdNoticeLabel}>Đơn của bạn đang chờ xác nhận</span>
+      <p className={styles.holdNoticeError}>
+        Link này không hết hạn. <strong>{itemCount}</strong> sản phẩm chỉ được trừ
         kho khi bạn bấm xác nhận — mã nào hết trước lúc đó, bạn sẽ được báo
         ngay tại đây.
       </p>
@@ -580,32 +580,32 @@ function GiuCho({ soMon }: { soMon: number }) {
  * sẽ gọi máy chủ mãi mãi. Cũng không chạy khi đơn chưa xác nhận:
  * lúc đó chưa có khoản thu nào để mà hỏi.
  */
-function useThanhToanXong(
+function usePaymentDone(
   token: string,
   status?: string
-): { daThu: boolean; phuongThuc: "COD" | "ONLINE" | null } {
-  const [xong, setXong] = useState(false);
-  const [phuongThuc, setPhuongThuc] = useState<"COD" | "ONLINE" | null>(null);
+): { paid: boolean; method: "COD" | "ONLINE" | null } {
+  const [done, setDone] = useState(false);
+  const [method, setMethod] = useState<"COD" | "ONLINE" | null>(null);
 
   // COD không bao giờ "PAID" qua cổng — tiền về sau khi giao. Biết là
   // COD rồi thì thôi hỏi, để một tab bỏ quên không gọi máy chủ mãi.
-  const dangCho =
-    !xong &&
-    phuongThuc !== "COD" &&
+  const waiting =
+    !done &&
+    method !== "COD" &&
     (status === "AWAITING_PAYMENT" || status === "CONFIRMED" || status === "PROCESSING");
 
   useEffect(() => {
-    if (!dangCho) return;
-    let huy = false;
+    if (!waiting) return;
+    let cancelled = false;
 
-    const hoi = async () => {
+    const ask = async () => {
       try {
-        const kq = await paymentsApi.customerPaymentStatus(token);
-        if (huy) return;
-        if (kq.method === "COD" || kq.method === "ONLINE") {
-          setPhuongThuc(kq.method);
+        const result = await paymentsApi.customerPaymentStatus(token);
+        if (cancelled) return;
+        if (result.method === "COD" || result.method === "ONLINE") {
+          setMethod(result.method);
         }
-        if (kq.status === "PAID") setXong(true);
+        if (result.status === "PAID") setDone(true);
       } catch {
         // Mạng chập một nhịp không phải lý do để bỏ cuộc; lần hỏi
         // sau vẫn chạy.
@@ -614,13 +614,13 @@ function useThanhToanXong(
 
     // Hỏi NGAY một lần: khách vừa chốt COD mà phải chờ 5 giây mới
     // thấy "đã chốt" là 5 giây tưởng trang treo.
-    void hoi();
-    const id = setInterval(hoi, 5000);
+    void ask();
+    const id = setInterval(ask, 5000);
     return () => {
-      huy = true;
+      cancelled = true;
       clearInterval(id);
     };
-  }, [token, dangCho]);
+  }, [token, waiting]);
 
-  return { daThu: xong, phuongThuc };
+  return { paid: done, method };
 }

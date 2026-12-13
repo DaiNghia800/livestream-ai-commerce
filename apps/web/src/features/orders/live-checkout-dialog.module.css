@@ -1,11 +1,11 @@
 /* Màn "Thanh toán" trong phiên live — bố cục cuộn giữa, thanh dưới cố định
    như TikTok Shop. Chạy trong <Dialog size="lg"> của hệ thống. */
 
-.khung { display: flex; flex-direction: column; gap: 0; max-height: min(78vh, 760px); }
+.frame { display: flex; flex-direction: column; gap: 0; max-height: min(78vh, 760px); }
 
 .than { display: grid; gap: 12px; overflow-y: auto; padding: 2px 2px 12px; align-content: start; }
 
-.khoi {
+.block {
   display: grid;
   gap: 8px;
   padding: 12px 14px;
@@ -14,49 +14,49 @@
   background: var(--color-surface);
 }
 
-.tieuDe { margin: 0; font-size: .95rem; display: inline-flex; align-items: center; gap: 6px; }
-.nhan { font-size: .85rem; font-weight: 600; }
+.title { margin: 0; font-size: .95rem; display: inline-flex; align-items: center; gap: 6px; }
+.label { font-size: .85rem; font-weight: 600; }
 
-.danhSach { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.mon { display: flex; gap: 12px; align-items: center; }
-.anh, .anhTrong {
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.lineItem { display: flex; gap: 12px; align-items: center; }
+.image, .imagePlaceholder {
   width: 56px; height: 56px; flex: 0 0 56px; border-radius: 8px; object-fit: cover;
   background: var(--color-subtle); border: 1px solid var(--color-border);
   display: grid; place-items: center; color: var(--color-muted);
 }
-.monThan { display: grid; gap: 2px; min-width: 0; flex: 1; font-size: .9rem; }
-.monThan strong { overflow-wrap: anywhere; }
-.giaSo { display: flex; justify-content: space-between; gap: 8px; }
+.lineItemBody { display: grid; gap: 2px; min-width: 0; flex: 1; font-size: .9rem; }
+.lineItemBody strong { overflow-wrap: anywhere; }
+.priceNumber { display: flex; justify-content: space-between; gap: 8px; }
 
-.dong { display: flex; justify-content: space-between; gap: 12px; font-size: .9rem; }
-.dong > :first-child { min-width: 0; }
-.tong { padding-top: 8px; border-top: 1px solid var(--color-subtle); font-size: 1rem; }
-.tong strong { color: var(--color-primary); }
+.row { display: flex; justify-content: space-between; gap: 12px; font-size: .9rem; }
+.row > :first-child { min-width: 0; }
+.total { padding-top: 8px; border-top: 1px solid var(--color-subtle); font-size: 1rem; }
+.total strong { color: var(--color-primary); }
 
-.cachTra { display: grid; gap: 8px; }
+.paymentMethod { display: grid; gap: 8px; }
 .checkbox { display: flex; align-items: center; gap: 8px; font-size: .85rem; cursor: pointer; }
 .checkbox input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--color-primary); }
 
-.chan {
+.footer {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--color-border);
 }
-.chanTong { display: grid; line-height: 1.2; }
-.chanTong strong { font-size: 1.15rem; color: var(--color-primary); }
-.nutDat { min-width: 160px; justify-content: center; }
+.footerTotal { display: grid; line-height: 1.2; }
+.footerTotal strong { font-size: 1.15rem; color: var(--color-primary); }
+.placeButton { min-width: 160px; justify-content: center; }
 
-.ketQua { display: grid; gap: 14px; }
-.ketQuaDau { display: grid; justify-items: center; gap: 4px; text-align: center; color: var(--color-success, #0a7d4b); }
-.ketQuaDau h4 { margin: 4px 0 0; color: var(--color-on-surface); }
-.ketQuaLoi { color: var(--color-error, #b3261e); }
-.ketQuaDau p { margin: 0; }
-.tomTat dd, .diaChiDu { overflow-wrap: anywhere; }
-.thanhToan { display: grid; gap: 12px; }
-.ketQuaNut { display: grid; gap: 8px; }
-.ketQuaNut > * { width: 100%; justify-content: center; text-align: center; }
+.result { display: grid; gap: 14px; }
+.resultHead { display: grid; justify-items: center; gap: 4px; text-align: center; color: var(--color-success, #0a7d4b); }
+.resultHead h4 { margin: 4px 0 0; color: var(--color-on-surface); }
+.resultError { color: var(--color-error, #b3261e); }
+.resultHead p { margin: 0; }
+.summary dd, .addressFull { overflow-wrap: anywhere; }
+.payment { display: grid; gap: 12px; }
+.resultButton { display: grid; gap: 8px; }
+.resultButton > * { width: 100%; justify-content: center; text-align: center; }
 
 @media (max-width: 640px) {
-  .khung { max-height: 82vh; }
-  .chan { flex-wrap: wrap; }
-  .nutDat { flex: 1 1 100%; }
+  .frame { max-height: 82vh; }
+  .footer { flex-wrap: wrap; }
+  .placeButton { flex: 1 1 100%; }
 }

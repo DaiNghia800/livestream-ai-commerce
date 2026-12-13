@@ -47,16 +47,16 @@ export function useApi<T>(
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   useEffect(() => {
-    let huy = false;
+    let cancelled = false;
 
     fetcher()
       .then((result) => {
         // Người dùng đã đổi bộ lọc hoặc rời màn hình trước khi API
         // trả về. Ghi state lúc này là đè kết quả cũ lên kết quả mới.
-        if (!huy) setState({ key, data: result, error: null });
+        if (!cancelled) setState({ key, data: result, error: null });
       })
       .catch((err) => {
-        if (huy) return;
+        if (cancelled) return;
         setState({
           key,
           data: null,
@@ -65,13 +65,13 @@ export function useApi<T>(
       });
 
     return () => {
-      huy = true;
+      cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   // Đang chờ dữ liệu của bộ lọc hiện tại.
-  const dangCho = state.key !== key;
+  const waiting = state.key !== key;
 
   // GIỮ dữ liệu cũ trong lúc tải lại, chỉ hiện khối "đang tải" ở lần
   // đầu. Thay bảng bằng một khối ngắn hơn rồi giãn lại khiến trang
@@ -79,9 +79,9 @@ export function useApi<T>(
   // sang phần tử khác.
   return {
     data: state.data,
-    loading: dangCho && state.key === null,
-    refreshing: dangCho && state.key !== null,
-    error: dangCho ? null : state.error,
+    loading: waiting && state.key === null,
+    refreshing: waiting && state.key !== null,
+    error: waiting ? null : state.error,
     reload,
   };
 }

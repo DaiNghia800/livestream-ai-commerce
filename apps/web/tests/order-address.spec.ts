@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { ORDER_DETAIL, ORDER_DIA_CHI_HONG, stubApi } from "./fixtures/api";
+import { ORDER_DETAIL, ORDER_BAD_ADDRESS, stubApi } from "./fixtures/api";
 
 /**
  * Sửa tay địa chỉ giao.
@@ -12,30 +12,30 @@ import { ORDER_DETAIL, ORDER_DIA_CHI_HONG, stubApi } from "./fixtures/api";
  * với việc tỉnh phải chọn từ danh mục chứ không gõ tay.
  */
 
-const DUONG_DAN = `/admin/orders/${ORDER_DIA_CHI_HONG.orderCode}`;
+const PATH = `/admin/orders/${ORDER_BAD_ADDRESS.orderCode}`;
 
-async function moSuaDiaChi(page: Page) {
+async function openEditAddress(page: Page) {
   await expect(
-    page.getByRole("heading", { name: new RegExp(ORDER_DIA_CHI_HONG.orderCode) }),
+    page.getByRole("heading", { name: new RegExp(ORDER_BAD_ADDRESS.orderCode) }),
   ).toBeVisible({ timeout: 15_000 });
-  const nut = page.getByRole("button", { name: "Sửa địa chỉ giao" });
-  await expect(nut).toBeVisible({ timeout: 15_000 });
-  await nut.scrollIntoViewIfNeeded();
-  await nut.click();
+  const button = page.getByRole("button", { name: "Sửa địa chỉ giao" });
+  await expect(button).toBeVisible({ timeout: 15_000 });
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
 }
 
 test.describe("Sửa địa chỉ giao", () => {
   test.beforeEach(async ({ page }) => {
-    await stubApi(page, { orderDetail: ORDER_DIA_CHI_HONG });
+    await stubApi(page, { orderDetail: ORDER_BAD_ADDRESS });
   });
 
   test("địa chỉ chưa chuẩn hoá thì cảnh báo kèm LỐI RA, không phải ngõ cụt", async ({
     page,
   }) => {
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
     await expect(
-      page.getByRole("heading", { name: new RegExp(ORDER_DIA_CHI_HONG.orderCode) }),
+      page.getByRole("heading", { name: new RegExp(ORDER_BAD_ADDRESS.orderCode) }),
     ).toBeVisible({ timeout: 15_000 });
 
     await expect(
@@ -49,37 +49,37 @@ test.describe("Sửa địa chỉ giao", () => {
   test("hộp thoại hiện lại nguyên văn khách đã gõ để đối chiếu", async ({
     page,
   }) => {
-    await page.goto(DUONG_DAN);
-    await moSuaDiaChi(page);
+    await page.goto(PATH);
+    await openEditAddress(page);
 
     // Người sửa cần nhìn thấy bản gốc, chứ không phải nhớ lại.
     // Khoanh vào hộp thoại: cùng dòng địa chỉ còn hiện ở thẻ đơn và
     // bản in phía sau.
     await expect(
-      page.getByRole("dialog").getByText(ORDER_DIA_CHI_HONG.shippingAddress),
+      page.getByRole("dialog").getByText(ORDER_BAD_ADDRESS.shippingAddress),
     ).toBeVisible({ timeout: 15_000 });
   });
 
   test("tỉnh là danh sách CHỌN, không cho gõ tay", async ({ page }) => {
     // Gõ tay là sai chính tả rồi hỏng ở bước tạo vận đơn — muộn hơn
     // và khó hiểu hơn nhiều.
-    await page.goto(DUONG_DAN);
-    await moSuaDiaChi(page);
+    await page.goto(PATH);
+    await openEditAddress(page);
 
-    const tinh = page.getByLabel("Tỉnh / Thành phố");
-    await expect(tinh).toBeVisible({ timeout: 15_000 });
-    await expect(tinh.locator("option")).toContainText(["Khánh Hòa"]);
+    const province = page.getByLabel("Tỉnh / Thành phố");
+    await expect(province).toBeVisible({ timeout: 15_000 });
+    await expect(province.locator("option")).toContainText(["Khánh Hòa"]);
   });
 
   test("chưa điền đủ thì nút Lưu vẫn khoá", async ({ page }) => {
-    await page.goto(DUONG_DAN);
-    await moSuaDiaChi(page);
+    await page.goto(PATH);
+    await openEditAddress(page);
 
-    const luu = page.getByRole("button", { name: "Lưu địa chỉ" });
-    await expect(luu).toBeDisabled();
+    const saveButton = page.getByRole("button", { name: "Lưu địa chỉ" });
+    await expect(saveButton).toBeDisabled();
 
     await page.getByLabel("Tỉnh / Thành phố").selectOption("Khánh Hòa");
-    await expect(luu).toBeDisabled();
+    await expect(saveButton).toBeDisabled();
 
     await expect(
       page.getByLabel("Quận / Huyện").locator("option"),
@@ -92,10 +92,10 @@ test.describe("Sửa địa chỉ giao", () => {
       page.getByLabel("Phường / Xã").locator("option"),
     ).toContainText(["Phường Lộc Thọ"]);
     await page.getByLabel("Phường / Xã").selectOption("Phường Lộc Thọ");
-    await expect(luu).toBeDisabled();
+    await expect(saveButton).toBeDisabled();
 
     await page.getByLabel("Số nhà, tên đường").fill("88 Trần Phú");
-    await expect(luu).toBeEnabled();
+    await expect(saveButton).toBeEnabled();
   });
 
   test("chọn tỉnh xong mới ra quận, chọn quận xong mới ra phường", async ({
@@ -103,18 +103,18 @@ test.describe("Sửa địa chỉ giao", () => {
   }) => {
     // Danh mục hãng vẫn ba cấp. Cho gõ tay phường mà không có quận
     // là đúng cái sinh ra lỗi "ward not found" của GHN.
-    await page.goto(DUONG_DAN);
-    await moSuaDiaChi(page);
+    await page.goto(PATH);
+    await openEditAddress(page);
 
-    const huyen = page.getByLabel("Quận / Huyện");
-    await expect(huyen).toBeDisabled();
+    const district = page.getByLabel("Quận / Huyện");
+    await expect(district).toBeDisabled();
 
     await page.getByLabel("Tỉnh / Thành phố").selectOption("Khánh Hòa");
-    await expect(huyen.locator("option")).toContainText([
+    await expect(district.locator("option")).toContainText([
       "Thành phố Nha Trang",
     ]);
 
-    await huyen.selectOption("Thành phố Nha Trang");
+    await district.selectOption("Thành phố Nha Trang");
     await expect(page.getByLabel("Phường / Xã").locator("option")).toContainText(
       ["Phường Lộc Thọ"],
     );
@@ -125,21 +125,21 @@ test.describe("Sửa địa chỉ giao", () => {
   }) => {
     // Giữ lại "Phường Lộc Thọ" sau khi đổi sang Cam Ranh là tạo ra
     // một địa chỉ không tồn tại, mà nhìn thì vẫn hợp lệ.
-    await page.goto(DUONG_DAN);
-    await moSuaDiaChi(page);
+    await page.goto(PATH);
+    await openEditAddress(page);
 
     await page.getByLabel("Tỉnh / Thành phố").selectOption("Khánh Hòa");
-    const huyen = page.getByLabel("Quận / Huyện");
-    await expect(huyen.locator("option")).toContainText([
+    const district = page.getByLabel("Quận / Huyện");
+    await expect(district.locator("option")).toContainText([
       "Thành phố Nha Trang",
     ]);
-    await huyen.selectOption("Thành phố Nha Trang");
+    await district.selectOption("Thành phố Nha Trang");
     await expect(page.getByLabel("Phường / Xã").locator("option")).toContainText([
       "Phường Lộc Thọ",
     ]);
     await page.getByLabel("Phường / Xã").selectOption("Phường Lộc Thọ");
 
-    await huyen.selectOption("Thành phố Cam Ranh");
+    await district.selectOption("Thành phố Cam Ranh");
     await expect(page.getByLabel("Phường / Xã")).toHaveValue("");
   });
 
@@ -148,8 +148,8 @@ test.describe("Sửa địa chỉ giao", () => {
   }) => {
     // Danh mục rỗng = chưa khai khoá hãng hoặc hãng hỏng. Khoá người
     // dùng lại chỉ vì thiếu một khoá API là phản ứng quá tay.
-    await page.goto(DUONG_DAN);
-    await moSuaDiaChi(page);
+    await page.goto(PATH);
+    await openEditAddress(page);
 
     // "Đà Nẵng" không có trong danh mục giả nên trả mảng rỗng.
     await page.getByLabel("Tỉnh / Thành phố").selectOption("Đà Nẵng");
@@ -165,8 +165,8 @@ test.describe("Sửa địa chỉ giao", () => {
   test("lưu xong gửi đúng trường riêng lẻ, không gửi một dòng gộp", async ({
     page,
   }) => {
-    await page.goto(DUONG_DAN);
-    await moSuaDiaChi(page);
+    await page.goto(PATH);
+    await openEditAddress(page);
 
     await page.getByLabel("Tỉnh / Thành phố").selectOption("Khánh Hòa");
     await expect(
@@ -182,14 +182,14 @@ test.describe("Sửa địa chỉ giao", () => {
     await page.getByLabel("Phường / Xã").selectOption("Phường Lộc Thọ");
     await page.getByLabel("Số nhà, tên đường").fill("88 Trần Phú");
 
-    const [yeuCau] = await Promise.all([
+    const [requests] = await Promise.all([
       page.waitForRequest(
         (r) => r.url().includes("/address") && r.method() === "POST",
       ),
       page.getByRole("button", { name: "Lưu địa chỉ" }).click(),
     ]);
 
-    expect(yeuCau.postDataJSON()).toMatchObject({
+    expect(requests.postDataJSON()).toMatchObject({
       provinceName: "Khánh Hòa",
       wardName: "Phường Lộc Thọ",
       streetLine: "88 Trần Phú",
@@ -202,8 +202,8 @@ test.describe("Sửa địa chỉ giao", () => {
   test("backend từ chối thì hiện NGUYÊN VĂN lý do", async ({ page }) => {
     // Khi tỉnh sai, câu backend trả về kèm luôn gợi ý tên đúng. Rút
     // gọn lại là mất đúng phần giúp được shop.
-    await page.goto(DUONG_DAN);
-    await moSuaDiaChi(page);
+    await page.goto(PATH);
+    await openEditAddress(page);
 
     await page.getByLabel("Tỉnh / Thành phố").selectOption("Hà Nội");
     await page.getByLabel("Phường / Xã").fill("Phường Dịch Vọng");
