@@ -207,5 +207,19 @@ Leader trả lời (2026-12-16):
 - **Q1. Guard-first hay AI-first?** Giữ guard-first (ADR-03 trong [ARCHITECTURE.md](ARCHITECTURE.md)). Không xoá 8 test AI-first mà viết lại thành test khẳng định AI không được gọi cho từng loại.
 - **Q2. `AO-SM-LUA`**: kiểm tra seed/schema/migration Commerce (chỉ đọc). `AO-SM-LUA` là mã sản phẩm thật trong `services/commerce/scripts/seed-livestream-data.ts`, nên không chặn trước AI. Kiểm tra cũng cho thấy ngữ pháp mã MVP loại nhiều mã thật khác (D-13, chờ leader); TD-11 đã được cập nhật.
 
-### C. Lớp tương đương, giá trị biên, bảng quyết định (M3.2–M3.4)
-Điền ở M3.
+### C. Lớp tương đương, giá trị biên, bảng quyết định (M3.1–M3.4)
+
+#### C.1 Có dấu / không dấu (M3.1, D-11)
+Lớp chuẩn: comment có dấu. Lớp tương đương: cùng comment bỏ dấu. Luật: mỗi cặp phải cho cùng số lượng, cùng `decision`, cùng `reason_codes`.
+
+| Lớp | Đại diện (có dấu → không dấu) | Test |
+|---|---|---|
+| Từ mua mạnh | `chốt` → `chot`, `đặt` → `dat` | `test_accent_free.py::test_compact_form_*_matches_accented_twin` |
+| Từ mua yếu | `lấy` → `lay` | như trên |
+| Từ mua không dấu sẵn | `mua` → `mua` (lớp đối chứng) | như trên |
+| Người nhận | `cho mình/tôi/chị/anh/em` → `cho minh/toi/chi/anh/em` | như trên |
+| Mã dạng `mã <số>` | `mã 5` → `ma 5` | như trên |
+| Đơn vị, nhãn số lượng | `cái` → `cai`, `số lượng` → `so luong`… | `test_unaccented_units_and_labels_count` (có từ trước) |
+
+#### C.2 Mã sản phẩm, giá trị biên, bảng quyết định (M3.2–M3.4)
+Điền sau khi M3.0 chốt luật mã mới.
