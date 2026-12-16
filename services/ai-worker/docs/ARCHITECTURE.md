@@ -181,10 +181,18 @@ Chỉ ghi quyết định đã có người duyệt hoặc đã merge. Quyết �
 - **Hệ quả:** tăng số request Gemini, dễ chạm rate limit hơn (TD-12). Chỉ bật lại cache khi `session_id` được truyền từ `process_comment` xuống (cùng thay đổi với TD-11) và khoá cache có `session_id`. Test: `tests/test_gemini_rest.py::test_two_sessions_same_comment_do_not_share_result`.
 
 ### ADR-03. Guard-first: `guard_comment` và regex quyết trước, AI chỉ nhận phần còn lại
-- **Trạng thái:** đã duyệt (leader, 2026-12-16, câu hỏi Q1 ở M2.3). Test viết lại theo quyết định: `672cf35`.
+- **Trạng thái:** đã duyệt (leader, 2026-12-16, câu hỏi Q1 ở M2.3). Test viết lại theo quyết định: `672cf35`; định nghĩa "mã lạ" cập nhật theo D-13 ở `a471c04`.
 - **Bối cảnh:** commit `2d60c64` thêm 8 test mô tả luồng "AI-first" (AI quyết cả câu hỏi, phủ định, nhiều mã, mã lạ, câu không có từ mua, và luôn nhận danh mục). Code không bao giờ đi theo luồng đó; `f1d7437` skip các test này (TD-14) nên hai thiết kế cùng tồn tại mà không ai chọn.
-- **Quyết định:** giữ thứ tự ở mục 2: `guard_comment` → regex → AI chỉ khi regex confidence `low` và được phép dùng AI. Câu hỏi, phủ định, nhiều mã, mã ngoài ngữ pháp MVP và câu không có từ mua không bao giờ tới AI. Danh mục chỉ lấy khi có `session_id`. Mã thật không có chữ số (vd. `AO-SM-LUA` trong seed Commerce) không bị chặn trước AI (Q2), nhưng vẫn bị ngữ pháp mã loại ở bước grounding (D-13).
-- **Hệ quả:** rẻ hơn (không tốn lượt AI cho câu guard đã chặn), dễ đoán, khớp `CLAUDE.md`. Đổi lại, comment hợp lệ nhưng diễn đạt lạ sẽ bị hỏi lại thay vì được AI đọc. Muốn chuyển sang AI-first phải mở mốc riêng để thiết kế lại guard. Test: `tests/test_ai_first.py::TestRouting`, `tests/test_regex_confidence.py::test_unsupported_long_sku_code_is_not_handed_to_the_ai`, `tests/test_product_identifiers.py::test_real_codes_without_digits_are_not_blocked_before_the_ai`.
+- **Quyết định:** giữ thứ tự ở mục 2: `guard_comment` → regex → AI chỉ khi regex confidence `low` và được phép dùng AI. Câu hỏi, phủ định, nhiều mã, mã ngoài luật mã và câu không có từ mua không bao giờ tới AI. Danh mục chỉ lấy khi có `session_id`. "Mã lạ" được định nghĩa theo luật mã D-13 (từ `a471c04`): mã là 1–50 ký tự `[A-Za-z0-9-]`, có ít nhất một chữ số hoặc `-`. Mã thật của Commerce như `AO-SM-LUA`, `AO01TFORMRONG`, `SHIPDEMO-…-M` giờ được regex nhận ra luôn, không cần AI; chỉ token ngoài luật (vd. `A12/RED`, `A12_B05`, `đA12`) mới là "mã lạ" và bị guard chặn.
+- **Hệ quả:** rẻ hơn (không tốn lượt AI cho câu guard đã chặn), dễ đoán, khớp `CLAUDE.md`. Đổi lại, comment hợp lệ nhưng diễn đạt lạ sẽ bị hỏi lại thay vì được AI đọc. Muốn chuyển sang AI-first phải mở mốc riêng để thiết kế lại guard. Test: `tests/test_ai_first.py::TestRouting`, `tests/test_regex_confidence.py::test_unsupported_long_sku_code_is_not_handed_to_the_ai`, `tests/test_product_code_rule.py`.
+- **Đánh đổi của luật mã D-13** (leader chọn phương án 1, 2026-12-16): luật chỉ nhìn định dạng nên có hai hướng sai.
+
+  | Hướng sai | Ví dụ | Hậu quả | Mức |
+  |---|---|---|---|
+  | Bỏ sót mã thật (luật quá hẹp, như ngữ pháp MVP cũ) | `Chốt AO-SM-LUA 2 cái` → `missing_product_code` | Khách muốn mua mà không chốt được; mất doanh thu, không có cách tự sửa ngoài gõ lại mã khác | Cao |
+  | Nhận nhầm từ thường thành mã (luật hiện tại) | `Chốt A12 ship-nhanh 2 cái` → `multiple_products`; `Chốt ship-nhanh 2 cái` → Commerce `SKU_NOT_FOUND` | Khách bị hỏi lại hoặc thấy "Không nhận ra mã sản phẩm"; không tạo đơn sai | Thấp |
+
+  Chọn chịu hướng sai mức Thấp. Lời giải triệt để là ADR-04 (worker đối chiếu với danh sách mã thật của phiên). Hành vi nhận nhầm được ghim bằng `tests/test_product_identifiers.py::test_unaccented_hyphenated_words_are_read_as_codes`; luật mới ở `tests/test_product_code_rule.py`.
 
 ### ADR-04. Commerce đẩy danh sách mã của phiên trong `comment.created` v2 (push) thay vì Lambda gọi API danh mục (pull)
 - **Trạng thái:** **ĐỀ XUẤT**, chưa duyệt (leader yêu cầu ghi 2026-12-16, sau bước a của M3.0 tại `ed4ec4a`). Cần chủ service Commerce duyệt vì đổi contract và code Commerce. Nếu duyệt thì giải luôn TD-10 và TD-11. Mốc thực hiện: M10 trong PROGRESS.md.
