@@ -6,10 +6,10 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 ## Trạng thái hiện tại
 - Mốc đang làm: **M3 (hộp đen)**, nhánh `feat/ai-worker-m3-blackbox`. M2 đã merge vào `dev` qua PR #97 (`a52a48d`).
 - M0 merge qua PR #90, M1 qua PR #94. Đã gỡ chặn deploy sau D-10; deploy Lambda vẫn thuộc M6 (cần duyệt).
-- Test (2026-12-16, nhánh `feat/ai-worker-m3-blackbox`): `950 passed, 5 xfailed` (xfail strict = D-14, D-15), 0 skip.
+- Test (2026-12-16, nhánh `feat/ai-worker-m3-blackbox`): `971 passed, 5 xfailed` (xfail strict = D-14, D-15), 0 skip.
 
 ## Task tiếp theo
-- **M3.3**: giá trị biên.
+- **M3.4**: bảng quyết định cho `apply_decision`.
 - Chờ leader: D-14 (nhiều size/màu), D-15 (màu không dấu).
 
 ## Checklist
@@ -38,7 +38,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M3.0 (D-13, leader 2026-12-16) Bước a, chỉ đọc: Commerce validate mã sản phẩm ở đâu (zod, ràng buộc DB, seed) và có đối chiếu mã trong kết quả AI với danh mục thật không. Bước b, nếu có đối chiếu: sửa luật nhận dạng mã ở worker theo đúng định dạng Commerce cho phép; test dùng mã thật trong seed (`AO-SM-LUA`, `VAY-MAXI-HOA`, `AO01TFORMRONG`, `SHIPDEMO-…-M` phải nhận ra được), mã bịa vẫn ra `needs_clarification`; định nghĩa lại "mã lạ" trong guard theo luật mới, cập nhật ADR-03 và TD-11. Bước c, nếu không đối chiếu: DỪNG, báo leader. Xong: Commerce có đối chiếu; leader chọn phương án 1 (luật định dạng, chấp nhận nhận nhầm từ có gạch nối). Commit `a471c04`.
 - [x] M3.1 (TD-14, D-11) Áp dụng phân loại ở M2.3 (phần lớn đã làm ở M2 theo quyết định leader 2026-12-16; còn sửa D-11 theo phân vùng có dấu / không dấu). Commit `5e6c4b3`; `grep -rn "mark.skip" tests/` rỗng. Xong khi: `pytest` báo 0 test `skip` không có mã TD (`grep -rn "mark.skip" tests/` rỗng hoặc chỉ có mã TD).
 - [x] M3.2 Phân vùng tương đương cho `parse_intent` (mã SP, màu, size, số lượng, có/không dấu). Xong khi: bảng lớp tương đương trong TEST_PLAN.md và mỗi lớp có ít nhất 1 test.
-- [ ] M3.3 Giá trị biên: số lượng (0, 1, max, âm, chữ), độ dài comment, ngưỡng confidence. Xong khi: test biên pass, giá trị biên ghi trong TEST_PLAN.md.
+- [x] M3.3 Giá trị biên: số lượng (0, 1, max, âm, chữ), độ dài comment, ngưỡng confidence. Xong khi: test biên pass, giá trị biên ghi trong TEST_PLAN.md.
 - [ ] M3.4 Bảng quyết định cho `intent_policy.apply_decision`. Xong khi: mỗi cột của bảng có đúng 1 test parametrize, tất cả pass.
 - [ ] M3.5 Ma trận truy vết yêu cầu ↔ test. Xong khi: mọi yêu cầu (business rule trong CLAUDE.md, contract) có ít nhất 1 test; yêu cầu thiếu test được ghi rõ.
 
@@ -89,3 +89,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | M3.1 sửa D-11 (`5e6c4b3`), thêm 20 test phân vùng có dấu / không dấu; thử luật mã mới (không commit): 48 test đổi kết quả, trong đó 3 ca từ thường có gạch nối bị nhận thành mã → dừng hỏi leader | 882 passed |
 | 2026-12-16 | M3.0 xong: luật mã D-13 (`a471c04`), sửa lỗi che `4XL`, che mã trước khi đọc số lượng; ADR-03 thêm bảng đánh đổi; ghi TD-16 (Commerce log comment) | 922 passed |
 | 2026-12-16 | M3.2 phân vùng tương đương: 32 lớp (mã, số lượng, từ mua, màu, size), `test_equivalence_classes.py`; ghi D-14 (Cao), D-15 | 950 passed, 5 xfailed |
+| 2026-12-16 | M3.3 giá trị biên (số lượng theo schema Commerce, độ dài comment, độ dài mã, ngưỡng confidence); sửa D-16 (`4728727`); ghi TD-17 | 971 passed, 5 xfailed |

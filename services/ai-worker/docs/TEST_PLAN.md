@@ -106,7 +106,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (M3.2). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **955 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (M3.3). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **976 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -122,6 +122,7 @@ Cách xếp mức:
 | `test_ai_provider.py` | unit | 7 | 0 |
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
+| `test_boundaries.py` | unit | 21 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
 | `test_equivalence_classes.py` | unit | 33 | 2 |
 | `test_gemini_budget.py` | integration | 29 | 0 |
@@ -151,11 +152,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 797 | 2 |
+| unit | 818 | 2 |
 | integration | 142 | 0 |
 | package | 8 | 0 |
 | doc | 8 | 0 |
-| **Tổng** | **955** | **2** |
+| **Tổng** | **976** | **2** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -261,7 +262,24 @@ Lớp chuẩn: comment có dấu. Lớp tương đương: cùng comment bỏ d�
 | EC-S5 | Size | hai size (`hay`, liệt kê) | `size M hay XL`, `size M, L` | **lỗi D-14**: lấy `M`, vẫn ra đơn (`xfail` strict) |
 
 #### C.3 Giá trị biên (M3.3)
-Điền ở M3.3.
+Biên lấy từ validation thật của Commerce, không tự đặt. Test: `tests/test_boundaries.py`, `tests/test_product_code_rule.py::test_rule_boundaries`.
+
+| Đại lượng | Nguồn biên | Giá trị thử | Kết quả mong đợi |
+|---|---|---|---|
+| Số lượng | Commerce `intentSchema.quantity`: int, dương, ≤ 100 (`consume-ai-results.job.ts`) | -1, 0 | `invalid_quantity` |
+| | | 1, 2, 99, 100 | `purchase_candidate` |
+| | | 101 | `invalid_quantity` (trước `4728727` là `purchase_candidate` → Commerce giao lại mãi, D-16) |
+| | `quantity_parser` giới hạn 100 chữ số | số 101 chữ số | `invalid_quantity` |
+| | | `hai` (chữ) | `missing_quantity` |
+| Độ dài comment | Commerce `livestream-comment.schema.ts`: 1–1000 ký tự | 1, 999, 1000 | xử lý bình thường |
+| | | ~10 000 ký tự (vượt biên ×10) | xong dưới 2 s, không treo regex |
+| Độ dài mã | Luật D-13: 1–50 ký tự | 50 | hợp lệ |
+| | | 51 | ngoài luật → `missing_product_code` |
+| Ngưỡng confidence regex | `_regex_parse`: `high` khi có từ mua mạnh + mã + ít nhất 1 trường nữa | mạnh + mã | `low` |
+| | | mạnh + mã + số lượng; mạnh + mã + size | `high` |
+| | | chỉ từ yếu + mã + số lượng | `low` |
+| | | mạnh, không mã, 3 trường khác | `low` |
+| | | không từ mua | `None` |
 
 #### C.4 Bảng quyết định `apply_decision` (M3.4)
 Điền ở M3.4.

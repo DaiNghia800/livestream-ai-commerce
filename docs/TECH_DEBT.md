@@ -111,3 +111,9 @@ Danh sách các điểm lệch giữa code, tài liệu và cấu hình được
 - **Rủi ro:** comment có thể chứa thông tin cá nhân (số điện thoại, địa chỉ). Log local/dev thường được chia sẻ, dán vào issue hoặc gom về hệ thống log chung. AI Worker đã có luật và test "không bao giờ log nội dung comment" (D-10), Commerce chưa có.
 - **Người phụ trách:** chủ service Commerce. Không sửa từ nhánh ai-worker.
 - **Đề xuất:** bỏ `content` khỏi dòng log, chỉ giữ ID. Tham khảo `services/ai-worker/tests/test_log_privacy.py`: test bắt log ở mức DEBUG trên mọi nhánh và khẳng định một chuỗi đánh dấu trong comment không xuất hiện trong log; Commerce có thể viết test tương tự với vitest bằng cách spy `console`/logger.
+
+## TD-17. Commerce giao lại mãi kết quả AI sai schema
+- **Mô tả:** `services/commerce/src/modules/order/jobs/consume-ai-results.job.ts`: `AiResultProcessor.process` gọi `aiResultSchema.parse`; nếu kết quả không khớp schema (vd. `quantity` > 100, `event_id` không phải UUID) thì ném lỗi, `runOnce` chỉ `console.error` và không xoá message. SQS giao lại tới khi hết `maxReceiveCount` (nếu có DLQ, xem TD-13), và không có dòng `purchase_requests` nào được ghi. Phát hiện khi làm D-16 (2026-12-16).
+- **Rủi ro:** khách thấy "đang xử lý" vô hạn; mỗi lần giao lại tốn một lượt xử lý; message độc chiếm chỗ trong queue.
+- **Người phụ trách:** chủ service Commerce. Phía worker đã chặn trường hợp đã biết (`quantity` > 100, D-16).
+- **Đề xuất:** phân biệt lỗi schema (không bao giờ tự hết) với lỗi hạ tầng: lỗi schema thì ghi `REJECTED` với lý do riêng (nếu đọc được `comment_id`) rồi xoá message; chỉ lỗi DB/mạng mới để SQS giao lại.
