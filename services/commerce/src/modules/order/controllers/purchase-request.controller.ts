@@ -15,7 +15,7 @@ import {
 import type { PurchaseRequestService } from "../services/purchase-request.service.js";
 import type { PurchaseRequestStatus } from "../types/purchase-request.types.js";
 
-const TRANG_THAI_DE_NGHI: readonly PurchaseRequestStatus[] = ["PENDING", "APPROVED", "REJECTED", "EXPIRED"];
+const REQUEST_STATUSES: readonly PurchaseRequestStatus[] = ["PENDING", "APPROVED", "REJECTED", "EXPIRED"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class PurchaseRequestController {
@@ -79,10 +79,10 @@ export class PurchaseRequestController {
         return;
       }
       const rawStatus = typeof req.query.status === "string" ? req.query.status.trim().toUpperCase() : "ALL";
-      if (rawStatus !== "ALL" && !TRANG_THAI_DE_NGHI.includes(rawStatus as PurchaseRequestStatus)) {
+      if (rawStatus !== "ALL" && !REQUEST_STATUSES.includes(rawStatus as PurchaseRequestStatus)) {
         res.status(400).json({
           error: "BadRequest",
-          message: `status must be one of ${TRANG_THAI_DE_NGHI.join(", ")} or all`,
+          message: `status must be one of ${REQUEST_STATUSES.join(", ")} or all`,
         });
         return;
       }

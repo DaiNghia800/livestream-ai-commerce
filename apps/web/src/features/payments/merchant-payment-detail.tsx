@@ -77,10 +77,10 @@ function PaymentDetailView({
     tone: "neutral" as const,
   };
 
-  const conThieu = Number(payment.amount) - Number(payment.paidAmount);
+  const shortfall = Number(payment.amount) - Number(payment.paidAmount);
 
-  async function run(ten: string, fn: () => Promise<unknown>): Promise<boolean> {
-    setBusy(ten);
+  async function run(name: string, fn: () => Promise<unknown>): Promise<boolean> {
+    setBusy(name);
     setError(null);
     setMessage(null);
     try {
@@ -131,7 +131,7 @@ function PaymentDetailView({
 
       {payment.reconcile === "UNDERPAID" && (
         <div className="notice notice-danger" role="alert">
-          <h3>Khách chuyển thiếu {formatMoney(conThieu)}</h3>
+          <h3>Khách chuyển thiếu {formatMoney(shortfall)}</h3>
           <p>
             Gọi nhắc khách chuyển bù trước khi giao. Hệ thống tự cộng dồn khi
             lần chuyển tiếp theo về.
@@ -140,7 +140,7 @@ function PaymentDetailView({
       )}
       {payment.reconcile === "OVERPAID" && (
         <div className="notice notice-warning">
-          <h3>Khách chuyển thừa {formatMoney(-conThieu)}</h3>
+          <h3>Khách chuyển thừa {formatMoney(-shortfall)}</h3>
           <p>Phần dư cần được hoàn lại cho khách.</p>
         </div>
       )}
@@ -168,8 +168,8 @@ function PaymentDetailView({
               )}
             </dl>
             <div className="money-row">
-              <span>{conThieu > 0 ? "Còn thiếu" : "Chênh lệch"}</span>
-              <span>{formatMoney(Math.abs(conThieu))}</span>
+              <span>{shortfall > 0 ? "Còn thiếu" : "Chênh lệch"}</span>
+              <span>{formatMoney(Math.abs(shortfall))}</span>
             </div>
           </Card>
 

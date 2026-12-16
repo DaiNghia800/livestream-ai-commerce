@@ -23,7 +23,7 @@ import {
   IAuthRepository,
   PostgresAuthRepository,
 } from "../../login/repositories/auth.repository.js";
-import { CartService, SO_LUONG_TOI_DA } from "../services/cart.service.js";
+import { CartService, MAX_QUANTITY } from "../services/cart.service.js";
 import { createDraftOrderService } from "../services/draft-order.factory.js";
 import { OrderLifecycleService } from "../services/order-lifecycle.service.js";
 
@@ -37,7 +37,7 @@ const AddItemSchema = z
       .number()
       .int({ message: "Số lượng phải là số nguyên" })
       .min(1, { message: "Số lượng ít nhất là 1" })
-      .max(SO_LUONG_TOI_DA, { message: `Số lượng tối đa ${SO_LUONG_TOI_DA}` }),
+      .max(MAX_QUANTITY, { message: `Số lượng tối đa ${MAX_QUANTITY}` }),
   })
   .strict({ message: "Chỉ nhận livestreamId, skuId, skuCode, quantity." })
   .refine((v) => v.skuId || v.skuCode, { message: "Cần skuId hoặc skuCode" });
@@ -48,7 +48,7 @@ const QuantitySchema = z
       .number()
       .int({ message: "Số lượng phải là số nguyên" })
       .min(1, { message: "Số lượng ít nhất là 1 — muốn bỏ món thì xoá" })
-      .max(SO_LUONG_TOI_DA, { message: `Số lượng tối đa ${SO_LUONG_TOI_DA}` }),
+      .max(MAX_QUANTITY, { message: `Số lượng tối đa ${MAX_QUANTITY}` }),
   })
   .strict({ message: "Chỉ nhận quantity." });
 
@@ -61,7 +61,7 @@ export function createCartRouter(
   const pool = customPool ?? defaultPool;
   const service = new CartService(pool, new OrderLifecycleService(pool), createDraftOrderService(pool));
 
-  const loi = (err: unknown, res: Response): void => {
+  const handleError = (err: unknown, res: Response): void => {
     if (err instanceof ZodError) {
       res.status(400).json({ error: "BadRequest", message: err.issues.map((i) => i.message).join("; ") });
       return;
@@ -97,18 +97,18 @@ export function createCartRouter(
     try {
       res.json({ cart: await service.get(req.auth!.userId, livestreamId) });
     } catch (err) {
-      loi(err, res);
+      handleError(err, res);
     }
   });
 
   router.post("/items", async (req: Request, res: Response) => {
     try {
       const body = AddItemSchema.parse(req.body);
-      const kq = await service.addItem(req.auth!.userId, body);
-      const { rejected, ...cart } = kq;
+      const result = await service.addItem(req.auth!.userId, body);
+      const { rejected, ...cart } = result;
       res.status(201).json({ cart, rejected });
     } catch (err) {
-      loi(err, res);
+      handleError(err, res);
     }
   });
 
@@ -117,7 +117,7 @@ export function createCartRouter(
       const { quantity } = QuantitySchema.parse(req.body);
       res.json({ cart: await service.setQuantity(req.auth!.userId, req.params.itemId, quantity) });
     } catch (err) {
-      loi(err, res);
+      handleError(err, res);
     }
   });
 
@@ -125,7 +125,7 @@ export function createCartRouter(
     try {
       res.json({ cart: await service.remove(req.auth!.userId, req.params.itemId) });
     } catch (err) {
-      loi(err, res);
+      handleError(err, res);
     }
   });
 

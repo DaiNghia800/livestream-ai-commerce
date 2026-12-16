@@ -23,27 +23,27 @@ import styles from "./customer-my-orders.module.css";
 
 const TABS: Array<{ key: string; label: string }> = [
   { key: "", label: "Tất cả" },
-  { key: "CHO_XAC_NHAN", label: "Chờ xác nhận" },
-  { key: "CHO_THANH_TOAN", label: "Chờ thanh toán" },
-  { key: "DANG_XU_LY", label: "Đang xử lý" },
-  { key: "DANG_GIAO", label: "Đang giao" },
-  { key: "HOAN_THANH", label: "Hoàn thành" },
-  { key: "DA_HUY", label: "Đã huỷ" },
+  { key: "AWAITING_CONFIRMATION", label: "Chờ xác nhận" },
+  { key: "AWAITING_PAYMENT", label: "Chờ thanh toán" },
+  { key: "PROCESSING", label: "Đang xử lý" },
+  { key: "SHIPPING", label: "Đang giao" },
+  { key: "COMPLETED", label: "Hoàn thành" },
+  { key: "CANCELLED", label: "Đã huỷ" },
 ];
 
-const CHO_XAC_NHAN = new Set(["DRAFT", "PENDING_CONFIRMATION"]);
+const AWAITING_CONFIRMATION = new Set(["DRAFT", "PENDING_CONFIRMATION"]);
 
 export function CustomerMyOrders() {
   const [tab, setTab] = useState("");
-  const daGan = useDaGan();
-  const daDangNhap = daGan && Boolean(layTokenKhach());
+  const linked = useDaGan();
+  const loggedIn = linked && Boolean(layTokenKhach());
   const { data, loading, error, reload } = useApi(
-    () => (daDangNhap ? myOrdersApi.list(tab || undefined) : Promise.resolve([] as MyOrder[])),
-    [tab, daDangNhap],
+    () => (loggedIn ? myOrdersApi.list(tab || undefined) : Promise.resolve([] as MyOrder[])),
+    [tab, loggedIn],
   );
 
-  if (!daGan) return <LoadingState />;
-  if (!daDangNhap) {
+  if (!linked) return <LoadingState />;
+  if (!loggedIn) {
     return (
       <div className="state">
         <h2>Đăng nhập để xem đơn mua</h2>
@@ -55,7 +55,7 @@ export function CustomerMyOrders() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.tieuDe}>Đơn mua</h1>
+      <h1 className={styles.title}>Đơn mua</h1>
 
       <div className={styles.tabs} role="tablist" aria-label="Trạng thái đơn">
         {TABS.map((t) => (
@@ -93,42 +93,42 @@ export function CustomerMyOrders() {
       )}
 
       {data && data.length > 0 && (
-        <ul className={styles.danhSach}>
-          {data.map((don) => <TheDon key={don.id} don={don} />)}
+        <ul className={styles.list}>
+          {data.map((order) => <OrderCard key={order.id} order={order} />)}
         </ul>
       )}
     </div>
   );
 }
 
-function TheDon({ don }: { don: MyOrder }) {
+function OrderCard({ order }: { order: MyOrder }) {
   // Với khách, "nháp" hay "chờ xác nhận" đều là một việc: bấm xác nhận.
   // "Đơn nháp" là chữ của shop, khách đọc sẽ tưởng đơn chưa được ghi.
-  const nhan = don.status === "DRAFT"
+  const label = order.status === "DRAFT"
     ? orderStatuses.PENDING_CONFIRMATION
-    : orderStatuses[don.status as OrderStatusKey] ?? { label: don.status, tone: "neutral" as const };
-  const choXacNhan = CHO_XAC_NHAN.has(don.status);
-  const linkDon = don.confirmToken ? `/confirm/${encodeURIComponent(don.confirmToken)}` : null;
-  const soMon = don.items.reduce((t, i) => t + i.quantity, 0);
+    : orderStatuses[order.status as OrderStatusKey] ?? { label: order.status, tone: "neutral" as const };
+  const awaitingConfirmation = AWAITING_CONFIRMATION.has(order.status);
+  const orderLink = order.confirmToken ? `/confirm/${encodeURIComponent(order.confirmToken)}` : null;
+  const itemCount = order.items.reduce((t, i) => t + i.quantity, 0);
 
   return (
-    <li className={styles.the} data-testid="don-mua">
-      <div className={styles.theDau}>
-        <span className={styles.phien}>
-          {don.livestreamTitle ? `Phiên “${don.livestreamTitle}”` : "Đơn chốt live"}
-          <span className={styles.maDon}>{don.orderCode}</span>
+    <li className={styles.the} data-testid="my-order-card">
+      <div className={styles.cardHead}>
+        <span className={styles.session}>
+          {order.livestreamTitle ? `Phiên “${order.livestreamTitle}”` : "Đơn chốt live"}
+          <span className={styles.orderCode}>{order.orderCode}</span>
         </span>
-        <Badge tone={nhan.tone}>{nhan.label}</Badge>
+        <Badge tone={label.tone}>{label.label}</Badge>
       </div>
 
       <ul className={styles.items}>
-        {don.items.map((item, i) => (
-          <li key={`${don.id}-${i}`}>
+        {order.items.map((item, i) => (
+          <li key={`${order.id}-${i}`}>
             {item.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img className={styles.anh} src={item.imageUrl} alt="" loading="lazy" />
+              <img className={styles.image} src={item.imageUrl} alt="" loading="lazy" />
             ) : (
-              <span className={styles.anhTrong} aria-hidden="true" />
+              <span className={styles.imagePlaceholder} aria-hidden="true" />
             )}
             <div className={styles.itemThan}>
               <strong>{item.productName}</strong>
@@ -137,33 +137,33 @@ function TheDon({ don }: { don: MyOrder }) {
               </span>
               <span className="muted">x{item.quantity}</span>
             </div>
-            <span className={styles.gia}>{formatMoney(Number(item.unitPrice))}</span>
+            <span className={styles.price}>{formatMoney(Number(item.unitPrice))}</span>
           </li>
         ))}
       </ul>
 
-      <div className={styles.theChan}>
-        <span className={styles.thanhToan}>
-          {don.payment
-            ? `${don.payment.method === "COD" ? "Thanh toán khi nhận hàng" : "Chuyển khoản / ví"} · ${
-                paymentStatuses[don.payment.status as keyof typeof paymentStatuses]?.label ?? don.payment.status
+      <div className={styles.cardFooter}>
+        <span className={styles.payment}>
+          {order.payment
+            ? `${order.payment.method === "COD" ? "Thanh toán khi nhận hàng" : "Chuyển khoản / ví"} · ${
+                paymentStatuses[order.payment.status as keyof typeof paymentStatuses]?.label ?? order.payment.status
               }`
-            : choXacNhan ? "Chưa chọn cách thanh toán" : ""}
+            : awaitingConfirmation ? "Chưa chọn cách thanh toán" : ""}
         </span>
-        <span className={styles.tong}>
-          Thành tiền ({soMon} sản phẩm): <strong>{formatMoney(Number(don.totalAmount))}</strong>
+        <span className={styles.total}>
+          Thành tiền ({itemCount} sản phẩm): <strong>{formatMoney(Number(order.totalAmount))}</strong>
         </span>
       </div>
 
-      <div className={styles.hanhDong}>
-        {don.shipment?.trackingToken && (
-          <Link className="button button-secondary" href={`/tracking/${encodeURIComponent(don.shipment.trackingToken)}`}>
+      <div className={styles.actions}>
+        {order.shipment?.trackingToken && (
+          <Link className="button button-secondary" href={`/tracking/${encodeURIComponent(order.shipment.trackingToken)}`}>
             Theo dõi vận đơn
           </Link>
         )}
-        {linkDon && (
-          <Link className={`button ${choXacNhan ? "button-primary" : "button-secondary"}`} href={linkDon}>
-            {choXacNhan ? "Xác nhận đơn" : "Xem đơn"}
+        {orderLink && (
+          <Link className={`button ${awaitingConfirmation ? "button-primary" : "button-secondary"}`} href={orderLink}>
+            {awaitingConfirmation ? "Xác nhận đơn" : "Xem đơn"}
           </Link>
         )}
       </div>

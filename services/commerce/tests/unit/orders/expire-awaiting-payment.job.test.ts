@@ -7,10 +7,10 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { Pool } from "pg";
-import { ExpireAwaitingPaymentJob, LY_DO_QUA_HAN_THANH_TOAN } from "../../../src/modules/order/jobs/expire-awaiting-payment.job.js";
+import { ExpireAwaitingPaymentJob, PAYMENT_TIMEOUT_REASON } from "../../../src/modules/order/jobs/expire-awaiting-payment.job.js";
 import type { OrderLifecycleService } from "../../../src/modules/order/services/order-lifecycle.service.js";
 
-function poolGia(ids: string[]): Pool {
+function fakePool(ids: string[]): Pool {
   const release = vi.fn();
   const query = vi.fn().mockResolvedValue({ rows: ids.map((id) => ({ id })) });
   return { connect: vi.fn().mockResolvedValue({ query, release }) } as unknown as Pool;
@@ -27,13 +27,13 @@ describe("ExpireAwaitingPaymentJob — một đơn huỷ lỗi không chặn cá
       .mockResolvedValueOnce(undefined);
     const lifecycle = { cancelOrder } as unknown as OrderLifecycleService;
 
-    const kq = await new ExpireAwaitingPaymentJob(poolGia(["a", "b", "c"]), lifecycle, {
+    const result = await new ExpireAwaitingPaymentJob(fakePool(["a", "b", "c"]), lifecycle, {
       ttlMinutes: 30,
     }).runOnce();
 
-    expect(kq).toEqual({ scanned: 3, cancelled: 2, failed: 1 });
+    expect(result).toEqual({ scanned: 3, cancelled: 2, failed: 1 });
     expect(cancelOrder).toHaveBeenCalledTimes(3);
-    expect(cancelOrder).toHaveBeenLastCalledWith("c", LY_DO_QUA_HAN_THANH_TOAN);
+    expect(cancelOrder).toHaveBeenLastCalledWith("c", PAYMENT_TIMEOUT_REASON);
     vi.restoreAllMocks();
   });
 });

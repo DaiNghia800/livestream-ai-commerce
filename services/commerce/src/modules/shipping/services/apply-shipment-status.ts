@@ -23,7 +23,7 @@ import type { ShipmentStatus } from "../carriers/index.js";
 import {
   markOrderStatus,
   restockFromReturn,
-  type VanDon,
+  type Shipment,
 } from "../repositories/shipment.repository.js";
 
 /**
@@ -32,36 +32,36 @@ import {
  * Những mốc còn lại (IN_TRANSIT, OUT_FOR_DELIVERY...) chỉ để khách
  * theo dõi, không kéo theo thay đổi nào về tiền hay tồn.
  */
-export async function apDungMocLon(
+export async function applyMajorCheckpoint(
   client: PoolClient,
-  vanDon: VanDon,
-  moc: ShipmentStatus,
-  moTa = ""
+  shipment: Shipment,
+  milestone: ShipmentStatus,
+  description = ""
 ): Promise<void> {
-  if (moc === "PICKED_UP") {
+  if (milestone === "PICKED_UP") {
     // HÀNG RỜI KHO Ở ĐÂY, không phải lúc khách ký nhận (QĐ-V3).
     //
     // commitStock trừ cả on_hand lẫn held trong một câu nên bất biến
     // "khả dụng = on_hand - held" không sai ở giữa chừng. Nó cũng có
     // guard `status='HOLDING'` nên gọi trùng là vô hại.
-    for (const id of await findHoldingReservationIds(client, vanDon.orderId)) {
+    for (const id of await findHoldingReservationIds(client, shipment.orderId)) {
       await commitStock(client, id);
     }
     await markOrderStatus(client, {
-      orderId: vanDon.orderId,
+      orderId: shipment.orderId,
       from: "PROCESSING",
       to: "SHIPPING",
-      note: `Hãng ${vanDon.carrier} đã lấy hàng`,
+      note: `Hãng ${shipment.carrier} đã lấy hàng`,
     });
     return;
   }
 
-  if (moc === "DELIVERED") {
+  if (milestone === "DELIVERED") {
     // Giao xong chỉ ĐÓNG ĐƠN. Tiền COD còn nằm ở hãng, thường vài
     // ngày tới một tuần mới chuyển về — ghi nhận đã thu ở đây là báo
     // cáo có doanh thu mà tài khoản thì không có tiền (QĐ-V5).
     await markOrderStatus(client, {
-      orderId: vanDon.orderId,
+      orderId: shipment.orderId,
       from: "SHIPPING",
       to: "COMPLETED",
       note: "Khách đã nhận hàng",
@@ -69,25 +69,25 @@ export async function apDungMocLon(
     return;
   }
 
-  if (moc === "RETURNED") {
+  if (milestone === "RETURNED") {
     // Hàng quay về là một lần NHẬP KHO thật. Thiếu nhánh này thì tồn
     // thiếu vĩnh viễn và không ai truy ra vì sao.
     await restockFromReturn(
       client,
-      vanDon.orderId,
-      `Hoàn từ vận đơn ${vanDon.trackingCode ?? vanDon.clientOrderCode}`
+      shipment.orderId,
+      `Hoàn từ vận đơn ${shipment.trackingCode ?? shipment.clientOrderCode}`
     );
 
     // Phần chưa kịp xuất (nếu có) thì trả chỗ giữ về.
-    for (const id of await findHoldingReservationIds(client, vanDon.orderId)) {
+    for (const id of await findHoldingReservationIds(client, shipment.orderId)) {
       await releaseStock(client, id, "RETURNED");
     }
 
     await markOrderStatus(client, {
-      orderId: vanDon.orderId,
+      orderId: shipment.orderId,
       from: "SHIPPING",
       to: "RETURNED",
-      note: moTa || "Hàng hoàn về kho",
+      note: description || "Hàng hoàn về kho",
     });
   }
 }

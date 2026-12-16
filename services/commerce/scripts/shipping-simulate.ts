@@ -27,7 +27,7 @@ import pg from "pg";
 import { config } from "../src/config.js";
 
 /** Chặng mặc định của một đơn giao thành công, theo mã của từng hãng. */
-const HANH_TRINH: Record<string, string[]> = {
+const JOURNEYS: Record<string, string[]> = {
   ghn: ["picked", "delivering", "delivered"],
   // 903 lấy hàng → 904 đang giao → 905 giao xong.
   // KHÔNG phải 906: đó là giao THẤT BẠI.
@@ -35,9 +35,9 @@ const HANH_TRINH: Record<string, string[]> = {
 };
 
 /** Mốc "hãng đã chuyển tiền thu hộ về tài khoản shop". */
-const MOC_COD: Record<string, string> = { ghn: "cod", goship: "911" };
+const COD_CHECKPOINT: Record<string, string> = { ghn: "cod", goship: "911" };
 
-interface VanDon {
+interface Shipment {
   carrier: string;
   tracking_code: string;
   client_order_code: string;
@@ -46,26 +46,26 @@ interface VanDon {
   order_status: string;
 }
 
-function thanGoiTin(
-  hang: string,
-  van: VanDon,
-  ma: string,
-  thuTu: number
+function payloadBody(
+  carrier: string,
+  shipment: Shipment,
+  status: string,
+  order: number
 ): Record<string, unknown> {
-  const luc = new Date(Date.now() + thuTu * 1000);
+  const at = new Date(Date.now() + order * 1000);
 
-  if (hang === "ghn") {
-    const laCod = ma === MOC_COD.ghn;
+  if (carrier === "ghn") {
+    const isCod = status === COD_CHECKPOINT.ghn;
     return {
-      Type: ma,
-      Status: laCod ? "delivered" : ma,
-      OrderCode: van.tracking_code,
-      ClientOrderCode: van.client_order_code,
-      Time: luc.toISOString(),
-      Description: `Giả lập mốc ${ma}`,
-      ...(laCod
+      Type: status,
+      Status: isCod ? "delivered" : status,
+      OrderCode: shipment.tracking_code,
+      ClientOrderCode: shipment.client_order_code,
+      Time: at.toISOString(),
+      Description: `Giả lập mốc ${status}`,
+      ...(isCod
         ? {
-            CODAmount: Number(van.cod_amount),
+            CODAmount: Number(shipment.cod_amount),
             // Ngày chuyển tiền tham gia mã đối soát, nên phải CỐ ĐỊNH
             // theo vận đơn chứ không theo lúc chạy script — nếu không
             // chạy hai lần là ghi nhận tiền hai lần.
@@ -77,39 +77,39 @@ function thanGoiTin(
 
   // Goship: mã của họ nằm ở `id`, còn `code` là mã HTTP.
   return {
-    id: van.tracking_code,
+    id: shipment.tracking_code,
     code: 200,
-    status: Number(ma),
-    shipment_status: Number(ma),
-    metadata: van.client_order_code,
-    update_time: Math.floor(luc.getTime() / 1000),
-    status_text: `Giả lập mốc ${ma}`,
-    ...(ma === MOC_COD.goship ? { cod: Number(van.cod_amount) } : {}),
+    status: Number(status),
+    shipment_status: Number(status),
+    metadata: shipment.client_order_code,
+    update_time: Math.floor(at.getTime() / 1000),
+    status_text: `Giả lập mốc ${status}`,
+    ...(status === COD_CHECKPOINT.goship ? { cod: Number(shipment.cod_amount) } : {}),
   };
 }
 
-function headerXacThuc(hang: string, than: string): Record<string, string> {
-  if (hang === "ghn") {
+function authHeaders(carrier: string, body: string): Record<string, string> {
+  if (carrier === "ghn") {
     // GHN không ký gói tin; bí mật nằm ở header khai lúc đăng ký.
     return { "x-webhook-secret": config.ghn.webhookSecret };
   }
   // Goship ký HMAC-SHA256 trên thân NGUYÊN BẢN, mã hoá base64.
-  const khoa = config.goship.webhookSecret || config.goship.clientSecret;
+  const secret = config.goship.webhookSecret || config.goship.clientSecret;
   return {
     "x-goship-hmac-sha256": crypto
-      .createHmac("sha256", khoa)
-      .update(than)
+      .createHmac("sha256", secret)
+      .update(body)
       .digest("base64"),
   };
 }
 
 async function main(): Promise<void> {
-  const doiSo = process.argv.slice(2);
-  const maVanDon = doiSo.find((x) => !x.startsWith("--"));
-  const themCod = doiSo.includes("--cod");
-  const chang = doiSo.filter((x) => x !== maVanDon && !x.startsWith("--"));
+  const args = process.argv.slice(2);
+  const trackingCode = args.find((x) => !x.startsWith("--"));
+  const withCod = args.includes("--cod");
+  const legs = args.filter((x) => x !== trackingCode && !x.startsWith("--"));
 
-  if (!maVanDon) {
+  if (!trackingCode) {
     console.error(
       "Thiếu mã vận đơn.\n" +
         "  npm run shipping:simulate -- <mã> [chặng...] [--cod]"
@@ -118,24 +118,24 @@ async function main(): Promise<void> {
   }
 
   const pool = new pg.Pool({ connectionString: config.databaseUrl });
-  const { rows } = await pool.query<VanDon>(
+  const { rows } = await pool.query<Shipment>(
     `SELECT s.carrier, s.tracking_code, s.client_order_code, s.cod_amount,
             o.order_code, o.status AS order_status
        FROM shipments s JOIN orders o ON o.id = s.order_id
       WHERE s.tracking_code = $1`,
-    [maVanDon]
+    [trackingCode]
   );
 
-  const van = rows[0];
-  if (!van) {
-    console.error(`Không có vận đơn nào mang mã "${maVanDon}".`);
+  const shipment = rows[0];
+  if (!shipment) {
+    console.error(`Không có vận đơn nào mang mã "${trackingCode}".`);
     await pool.end();
     process.exit(1);
   }
 
-  if (!HANH_TRINH[van.carrier]) {
+  if (!JOURNEYS[shipment.carrier]) {
     console.error(
-      `Hãng "${van.carrier}" không nhận webhook.\n` +
+      `Hãng "${shipment.carrier}" không nhận webhook.\n` +
         `  - "self" (shop tự giao): bấm tay trên màn chi tiết vận đơn.\n` +
         `  - "mock": hãng giả tự chạy, không cần giả lập.`
     );
@@ -143,46 +143,46 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const buoc = chang.length > 0 ? chang : [...HANH_TRINH[van.carrier]];
-  if (themCod) buoc.push(MOC_COD[van.carrier]);
+  const step = legs.length > 0 ? legs : [...JOURNEYS[shipment.carrier]];
+  if (withCod) step.push(COD_CHECKPOINT[shipment.carrier]);
 
   console.log(
-    `\n${van.tracking_code} (${van.carrier}) — đơn ${van.order_code}` +
-      ` đang ${van.order_status}\n`
+    `\n${shipment.tracking_code} (${shipment.carrier}) — đơn ${shipment.order_code}` +
+      ` đang ${shipment.order_status}\n`
   );
 
-  for (const [i, ma] of buoc.entries()) {
-    const than = JSON.stringify(thanGoiTin(van.carrier, van, ma, i));
+  for (const [i, status] of step.entries()) {
+    const body = JSON.stringify(payloadBody(shipment.carrier, shipment, status, i));
     const res = await fetch(
-      `${config.publicBaseUrl}/api/webhooks/shipping/${van.carrier}`,
+      `${config.publicBaseUrl}/api/webhooks/shipping/${shipment.carrier}`,
       {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          ...headerXacThuc(van.carrier, than),
+          ...authHeaders(shipment.carrier, body),
         },
-        body: than,
+        body,
       }
     );
-    const tra = (await res.json().catch(() => ({}))) as {
-      ketQua?: string;
+    const reply = (await res.json().catch(() => ({}))) as {
+      result?: string;
       status?: string;
     };
-    const dat = res.status < 300;
+    const place = res.status < 300;
     console.log(
-      `  ${dat ? "✓" : "✗"} ${ma.padEnd(12)} HTTP ${res.status}` +
-        `  ${tra.ketQua ?? ""} ${tra.status ?? ""}`
+      `  ${place ? "✓" : "✗"} ${status.padEnd(12)} HTTP ${res.status}` +
+        `  ${reply.result ?? ""} ${reply.status ?? ""}`
     );
   }
 
-  const sau = await pool.query<{ don: string; van: string }>(
-    `SELECT o.status AS don, s.status AS van
+  const after = await pool.query<{ order_status: string; shipment_status: string }>(
+    `SELECT o.status AS order_status, s.status AS shipment_status
        FROM shipments s JOIN orders o ON o.id = s.order_id
       WHERE s.tracking_code = $1`,
-    [maVanDon]
+    [trackingCode]
   );
   console.log(
-    `\nKết quả: vận đơn ${sau.rows[0].van}, đơn hàng ${sau.rows[0].don}\n`
+    `\nKết quả: vận đơn ${after.rows[0].shipment_status}, đơn hàng ${after.rows[0].order_status}\n`
   );
 
   await pool.end();

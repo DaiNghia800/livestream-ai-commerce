@@ -26,17 +26,17 @@
 import pg from "pg";
 import { config } from "../src/config.js";
 import {
-  moTaLyDo,
-  tachDiaChi,
+  describeIssues,
+  parseAddress,
 } from "../src/modules/shipping/address/normalize-address.js";
 import {
   attachAddressToOrder,
   insertAddress,
 } from "../src/modules/shipping/repositories/shipment.repository.js";
 
-const THAT = process.argv.includes("--apply");
+const APPLY = process.argv.includes("--apply");
 
-interface DonCanSua {
+interface OrderToFix {
   id: string;
   order_code: string;
   status: string;
@@ -48,7 +48,7 @@ interface DonCanSua {
 async function main(): Promise<void> {
   const pool = new pg.Pool({ connectionString: config.databaseUrl });
 
-  const { rows } = await pool.query<DonCanSua>(
+  const { rows } = await pool.query<OrderToFix>(
     `SELECT id, order_code, status, recipient_name, recipient_phone,
             shipping_address
        FROM orders
@@ -59,77 +59,77 @@ async function main(): Promise<void> {
   );
 
   console.log(
-    `\n${THAT ? "GHI THẬT" : "CHẠY THỬ (chưa ghi gì)"} — ${rows.length} đơn chưa có bản ghi địa chỉ\n`
+    `\n${APPLY ? "GHI THẬT" : "CHẠY THỬ (chưa ghi gì)"} — ${rows.length} đơn chưa có bản ghi địa chỉ\n`
   );
 
-  const hong: Array<{ ma: string; diaChi: string; lyDo: string }> = [];
-  let xong = 0;
+  const broken: Array<{ orderCode: string; address: string; reason: string }> = [];
+  let done = 0;
 
-  for (const don of rows) {
-    const tach = tachDiaChi(don.shipping_address);
+  for (const order of rows) {
+    const parsed = parseAddress(order.shipping_address);
 
     // Thiếu tên hoặc số điện thoại thì bản ghi địa chỉ vô dụng: hãng
     // nào cũng bắt buộc hai trường này để giao và để gọi khách.
-    const thieuNguoiNhan = !don.recipient_name || !don.recipient_phone;
+    const missingRecipient = !order.recipient_name || !order.recipient_phone;
 
-    if (!tach.daChuanHoa || thieuNguoiNhan) {
-      hong.push({
-        ma: don.order_code,
-        diaChi: don.shipping_address,
-        lyDo: thieuNguoiNhan
+    if (!parsed.normalized || missingRecipient) {
+      broken.push({
+        orderCode: order.order_code,
+        address: order.shipping_address,
+        reason: missingRecipient
           ? "Thiếu tên hoặc số điện thoại người nhận"
-          : moTaLyDo(tach.lyDo) +
-            (tach.goiYTinh ? ` → có thể là "${tach.goiYTinh}"` : ""),
+          : describeIssues(parsed.reason) +
+            (parsed.provinceSuggestion ? ` → có thể là "${parsed.provinceSuggestion}"` : ""),
       });
       continue;
     }
 
-    xong += 1;
-    if (!THAT) continue;
+    done += 1;
+    if (!APPLY) continue;
 
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       const addressId = await insertAddress(client, {
-        recipientName: don.recipient_name!,
-        recipientPhone: don.recipient_phone!,
-        provinceName: tach.provinceName,
-        districtName: tach.districtName,
-        wardName: tach.wardName,
-        streetLine: tach.streetLine,
-        isNewFormat: tach.isNewFormat,
+        recipientName: order.recipient_name!,
+        recipientPhone: order.recipient_phone!,
+        provinceName: parsed.provinceName,
+        districtName: parsed.districtName,
+        wardName: parsed.wardName,
+        streetLine: parsed.streetLine,
+        isNewFormat: parsed.isNewFormat,
         normalizedAt: new Date(),
       });
-      await attachAddressToOrder(client, don.id, addressId);
+      await attachAddressToOrder(client, order.id, addressId);
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);
-      console.error(`  ✗ ${don.order_code}: ${(err as Error).message}`);
-      xong -= 1;
+      console.error(`  ✗ ${order.order_code}: ${(err as Error).message}`);
+      done -= 1;
     } finally {
       client.release();
     }
   }
 
-  console.log(`✓ Tách được      : ${xong}`);
-  console.log(`✗ Phải sửa tay   : ${hong.length}\n`);
+  console.log(`✓ Tách được      : ${done}`);
+  console.log(`✗ Phải sửa tay   : ${broken.length}\n`);
 
-  if (hong.length > 0) {
+  if (broken.length > 0) {
     // Gom theo lý do: mười đơn cùng một lý do là một việc cần sửa,
     // không phải mười việc.
-    const theoLyDo = new Map<string, typeof hong>();
-    for (const h of hong) {
-      const cu = theoLyDo.get(h.lyDo) ?? [];
-      cu.push(h);
-      theoLyDo.set(h.lyDo, cu);
+    const byReason = new Map<string, typeof broken>();
+    for (const h of broken) {
+      const existing = byReason.get(h.reason) ?? [];
+      existing.push(h);
+      byReason.set(h.reason, existing);
     }
 
-    for (const [lyDo, ds] of [...theoLyDo].sort((a, b) => b[1].length - a[1].length)) {
-      console.log(`── ${lyDo} (${ds.length} đơn)`);
-      for (const d of ds.slice(0, 5)) {
-        console.log(`     ${d.ma}  ${d.diaChi}`);
+    for (const [reason, list] of [...byReason].sort((a, b) => b[1].length - a[1].length)) {
+      console.log(`── ${reason} (${list.length} đơn)`);
+      for (const d of list.slice(0, 5)) {
+        console.log(`     ${d.orderCode}  ${d.address}`);
       }
-      if (ds.length > 5) console.log(`     … còn ${ds.length - 5} đơn nữa`);
+      if (list.length > 5) console.log(`     … còn ${list.length - 5} đơn nữa`);
       console.log();
     }
 
@@ -138,7 +138,7 @@ async function main(): Promise<void> {
     );
   }
 
-  if (!THAT && xong > 0) {
+  if (!APPLY && done > 0) {
     console.log("Chạy lại kèm --apply để ghi thật.\n");
   }
 

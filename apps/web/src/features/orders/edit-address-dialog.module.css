@@ -7,7 +7,7 @@
  */
 
 /* Chuỗi khách đã gõ, để người sửa đối chiếu chứ không phải nhớ lại. */
-.goc {
+.original {
   margin-bottom: 1rem;
   padding: 0.625rem 0.75rem;
   border-left: 3px solid var(--border-strong, #cbd5e1);
@@ -15,7 +15,7 @@
   border-radius: 0 6px 6px 0;
 }
 
-.gocNhan {
+.originalLabel {
   display: block;
   font-size: 0.6875rem;
   font-weight: 600;
@@ -24,7 +24,7 @@
   color: var(--text-muted, #64748b);
 }
 
-.gocNoiDung {
+.originalContent {
   margin: 0.25rem 0 0;
   /* Địa chỉ gốc hay dài và gõ liền một mạch; cho xuống dòng tự do
      thay vì tràn ngang làm hộp thoại có thanh cuộn. */
@@ -36,7 +36,7 @@
  * Lỗi từ backend. Giữ xuống dòng của câu gốc: khi tỉnh sai, câu đó
  * kèm gợi ý tên đúng và đó là phần giúp được shop nhiều nhất.
  */
-.loi {
+.error {
   margin: 0.75rem 0 0;
   padding: 0.625rem 0.75rem;
   border-radius: 6px;

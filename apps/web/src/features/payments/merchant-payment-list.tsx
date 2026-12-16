@@ -133,15 +133,15 @@ export function MerchantPaymentList() {
   // đó đã nằm trong tài khoản shop rồi.
   //
   // Trừ khoản đã hoàn: tiền vào rồi ra, không còn trong két.
-  const daThu = payments
+  const paid = payments
     .filter((p) => p.status !== "REFUNDED")
     .reduce((sum, p) => sum + Number(p.paidAmount), 0);
-  const canXuLy = payments.filter(
+  const needsAction = payments.filter(
     (p) => p.reconcile === "UNDERPAID" || p.reconcile === "OVERPAID",
   );
-  const choThu = payments.filter((p) => p.status === "PENDING");
+  const awaitingCollection = payments.filter((p) => p.status === "PENDING");
 
-  async function xuatExcel() {
+  async function exportExcel() {
     setExportError(null);
     try {
       await downloadXlsx("thanh-toan", "Thanh toán", filtered, [
@@ -176,7 +176,7 @@ export function MerchantPaymentList() {
           </p>
         </div>
         <div className="head-actions">
-          <Button variant="secondary" onClick={xuatExcel} disabled={!filtered.length}>
+          <Button variant="secondary" onClick={exportExcel} disabled={!filtered.length}>
             <Download size={17} aria-hidden="true" /> Xuất Excel ({filtered.length})
           </Button>
           <Button variant="secondary" onClick={reload}>
@@ -189,17 +189,17 @@ export function MerchantPaymentList() {
       <div className="metric-grid">
         <Card>
           <h2 className="muted">Đã thu</h2>
-          <strong className="metric-value">{formatMoney(daThu)}</strong>
+          <strong className="metric-value">{formatMoney(paid)}</strong>
           <p className="metric-note">Tổng tiền thực nhận, trừ khoản đã hoàn</p>
         </Card>
         <Card>
           <h2 className="muted">Chờ thu</h2>
-          <strong className="metric-value">{choThu.length}</strong>
+          <strong className="metric-value">{awaitingCollection.length}</strong>
           <p className="metric-note">Khoản chưa nhận đủ tiền</p>
         </Card>
         <Card>
           <h2 className="muted">Lệch cần xử lý</h2>
-          <strong className="metric-value">{canXuLy.length}</strong>
+          <strong className="metric-value">{needsAction.length}</strong>
           <p className="metric-note">Khách chuyển thiếu hoặc thừa</p>
         </Card>
         <Card>
@@ -209,9 +209,9 @@ export function MerchantPaymentList() {
         </Card>
       </div>
 
-      {canXuLy.length > 0 && (
+      {needsAction.length > 0 && (
         <div className="notice notice-warning">
-          <h3>{canXuLy.length} khoản thu đang lệch số tiền</h3>
+          <h3>{needsAction.length} khoản thu đang lệch số tiền</h3>
           <p>
             Khách chuyển thiếu thì cần gọi nhắc trước khi giao; chuyển thừa thì
             phải hoàn lại phần dư.

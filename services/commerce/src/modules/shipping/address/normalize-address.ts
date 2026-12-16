@@ -18,45 +18,45 @@
  * phát hiện địa chỉ hỏng là quá muộn.
  */
 
-import { traTinh, type TenTinh } from "./vietnam-provinces.js";
+import { lookupProvince, type ProvinceName } from "./vietnam-provinces.js";
 
 /** Vì sao một địa chỉ chưa dùng được. Dùng làm nội dung cảnh báo. */
-export type LyDoChuaChuan =
-  | "THIEU_TINH"
-  | "TINH_LA"
-  | "TINH_DA_SAP_NHAP"
-  | "TEN_CAP_DUOI_TINH"
-  | "THIEU_PHUONG_XA"
-  | "THIEU_SO_NHA";
+export type NormalizationIssue =
+  | "MISSING_PROVINCE"
+  | "UNKNOWN_PROVINCE"
+  | "PROVINCE_MERGED"
+  | "SUB_PROVINCE_NAME"
+  | "MISSING_WARD"
+  | "MISSING_STREET";
 
-export const MO_TA_LY_DO: Record<LyDoChuaChuan, string> = {
-  THIEU_TINH: "Không tìm thấy tỉnh/thành trong địa chỉ",
-  TINH_LA: "Tỉnh/thành không nằm trong danh mục 34 đơn vị hiện hành",
-  TINH_DA_SAP_NHAP: "Tỉnh/thành này đã sáp nhập, cần xác nhận tên mới",
-  TEN_CAP_DUOI_TINH:
+export const ISSUE_DESCRIPTIONS: Record<NormalizationIssue, string> = {
+  MISSING_PROVINCE: "Không tìm thấy tỉnh/thành trong địa chỉ",
+  UNKNOWN_PROVINCE: "Tỉnh/thành không nằm trong danh mục 34 đơn vị hiện hành",
+  PROVINCE_MERGED: "Tỉnh/thành này đã sáp nhập, cần xác nhận tên mới",
+  SUB_PROVINCE_NAME:
     "Đây là tên thành phố/thị xã, không phải tỉnh — cần xác nhận tỉnh",
-  THIEU_PHUONG_XA: "Không tìm thấy phường/xã trong địa chỉ",
-  THIEU_SO_NHA: "Không tìm thấy số nhà hoặc tên đường",
+  MISSING_WARD: "Không tìm thấy phường/xã trong địa chỉ",
+  MISSING_STREET: "Không tìm thấy số nhà hoặc tên đường",
 };
 
-export interface DiaChiDaTach {
-  daChuanHoa: boolean;
+export interface ParsedAddress {
+  normalized: boolean;
   provinceName: string;
   districtName: string | null;
   wardName: string;
   streetLine: string;
   /** false = địa chỉ 3 cấp kiểu cũ, còn tên quận/huyện. */
   isNewFormat: boolean;
-  lyDo: LyDoChuaChuan[];
+  reason: NormalizationIssue[];
   /** Tên tỉnh mới đề nghị, khi khách gõ tên tỉnh đã sáp nhập. */
-  goiYTinh: TenTinh | null;
+  provinceSuggestion: ProvinceName | null;
 }
 
-const DAU_PHUONG_XA = /^(phuong|xa|thi tran|p|tt)\b/;
-const DAU_QUAN_HUYEN = /^(quan|huyen|thi xa|q|h|tx)\b/;
+const WARD_PREFIX = /^(phuong|xa|thi tran|p|tt)\b/;
+const DISTRICT_PREFIX = /^(quan|huyen|thi xa|q|h|tx)\b/;
 
 /** Bỏ dấu để nhận dạng tiền tố, bản gốc vẫn giữ nguyên để lưu. */
-function boDau(s: string): string {
+function stripDiacritics(s: string): string {
   return s
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -67,46 +67,46 @@ function boDau(s: string): string {
     .trim();
 }
 
-export function tachDiaChi(nguyenVan: string): DiaChiDaTach {
-  const lyDo: LyDoChuaChuan[] = [];
+export function parseAddress(raw: string): ParsedAddress {
+  const reason: NormalizationIssue[] = [];
 
-  const doan = nguyenVan
+  const segments = raw
     .split(",")
     .map((d) => d.trim())
     .filter(Boolean);
 
   // ── Tỉnh/thành: luôn là đoạn cuối cùng ───────────────────────────
   let provinceName = "";
-  let goiYTinh: TenTinh | null = null;
-  let viTriTinh = -1;
+  let provinceSuggestion: ProvinceName | null = null;
+  let provinceIndex = -1;
 
   // Quét ngược: có người viết thừa "Việt Nam" ở cuối.
-  for (let i = doan.length - 1; i >= 0 && i >= doan.length - 2; i -= 1) {
-    const kq = traTinh(doan[i]);
-    if (kq.tinh) {
-      provinceName = kq.tinh;
-      viTriTinh = i;
+  for (let i = segments.length - 1; i >= 0 && i >= segments.length - 2; i -= 1) {
+    const result = lookupProvince(segments[i]);
+    if (result.province) {
+      provinceName = result.province;
+      provinceIndex = i;
       break;
     }
-    if (kq.goiY) {
-      goiYTinh = kq.goiY;
-      viTriTinh = i;
-      lyDo.push(
-        kq.loaiGoiY === "CAP_DUOI_TINH"
-          ? "TEN_CAP_DUOI_TINH"
-          : "TINH_DA_SAP_NHAP"
+    if (result.suggestion) {
+      provinceSuggestion = result.suggestion;
+      provinceIndex = i;
+      reason.push(
+        result.suggestionKind === "SUB_PROVINCE"
+          ? "SUB_PROVINCE_NAME"
+          : "PROVINCE_MERGED"
       );
       break;
     }
   }
 
-  if (!provinceName && !goiYTinh) {
-    lyDo.push(doan.length < 2 ? "THIEU_TINH" : "TINH_LA");
-    viTriTinh = doan.length - 1;
+  if (!provinceName && !provinceSuggestion) {
+    reason.push(segments.length < 2 ? "MISSING_PROVINCE" : "UNKNOWN_PROVINCE");
+    provinceIndex = segments.length - 1;
   }
 
   // Các đoạn còn lại nằm trước tỉnh.
-  const conLai = doan.slice(0, viTriTinh >= 0 ? viTriTinh : doan.length);
+  const remaining = segments.slice(0, provinceIndex >= 0 ? provinceIndex : segments.length);
 
   // ── Quận/huyện: có mặt nghĩa là địa chỉ kiểu CŨ ba cấp ───────────
   //
@@ -114,43 +114,43 @@ export function tachDiaChi(nguyenVan: string): DiaChiDaTach {
   // kiểu, và địa chỉ cũ thì bưu tá quen thuộc hơn. Việc của ta chỉ là
   // nhận ra đang ở kiểu nào để gửi đúng cờ.
   let districtName: string | null = null;
-  const viTriQuan = conLai.findIndex((d) => DAU_QUAN_HUYEN.test(boDau(d)));
-  if (viTriQuan >= 0) {
-    districtName = conLai[viTriQuan];
+  const districtIndex = remaining.findIndex((d) => DISTRICT_PREFIX.test(stripDiacritics(d)));
+  if (districtIndex >= 0) {
+    districtName = remaining[districtIndex];
   }
 
   // ── Phường/xã ────────────────────────────────────────────────────
   let wardName = "";
-  const viTriPhuong = conLai.findIndex((d) => DAU_PHUONG_XA.test(boDau(d)));
-  if (viTriPhuong >= 0) {
-    wardName = conLai[viTriPhuong];
+  const wardIndex = remaining.findIndex((d) => WARD_PREFIX.test(stripDiacritics(d)));
+  if (wardIndex >= 0) {
+    wardName = remaining[wardIndex];
   } else {
-    lyDo.push("THIEU_PHUONG_XA");
+    reason.push("MISSING_WARD");
   }
 
   // ── Số nhà và tên đường: mọi đoạn còn lại ────────────────────────
-  const streetLine = conLai
-    .filter((_, i) => i !== viTriPhuong && i !== viTriQuan)
+  const streetLine = remaining
+    .filter((_, i) => i !== wardIndex && i !== districtIndex)
     .join(", ");
 
   if (!streetLine) {
-    lyDo.push("THIEU_SO_NHA");
+    reason.push("MISSING_STREET");
   }
 
   return {
-    daChuanHoa: lyDo.length === 0,
+    normalized: reason.length === 0,
     provinceName,
     districtName,
     wardName,
     streetLine,
     // Không có quận/huyện = địa chỉ hai cấp sau sáp nhập.
     isNewFormat: districtName === null,
-    lyDo,
-    goiYTinh,
+    reason,
+    provinceSuggestion,
   };
 }
 
 /** Gộp lý do thành một câu để hiện lên giao diện. */
-export function moTaLyDo(lyDo: LyDoChuaChuan[]): string {
-  return lyDo.map((l) => MO_TA_LY_DO[l]).join("; ");
+export function describeIssues(reason: NormalizationIssue[]): string {
+  return reason.map((l) => ISSUE_DESCRIPTIONS[l]).join("; ");
 }

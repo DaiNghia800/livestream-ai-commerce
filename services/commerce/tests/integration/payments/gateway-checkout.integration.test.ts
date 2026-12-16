@@ -35,7 +35,7 @@ afterAll(async () => {
 });
 
 /** Ký theo đặc tả VNPay, viết độc lập với phần cài đặt. */
-function kyVnpay(params: Record<string, string>): string {
+function signVnpay(params: Record<string, string>): string {
   const data = Object.keys(params)
     .filter((k) => params[k] !== "")
     .sort()
@@ -191,7 +191,7 @@ describe("VNPay báo kết quả về", () => {
       vnp_BankCode: "NCB",
       ...extra,
     };
-    return { ...p, vnp_SecureHash: kyVnpay(p) };
+    return { ...p, vnp_SecureHash: signVnpay(p) };
   }
 
   it("IPN hợp lệ thì ghi nhận tiền và trả RspCode 00", async () => {
@@ -311,14 +311,14 @@ describe("VNPay báo kết quả về", () => {
     // (cổng 3000), mang theo kết quả cổng báo để trang hiện banner.
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe(
-      `${config.webBaseUrl}/confirm/${confirmToken}?thanhToan=ok`
+      `${config.webBaseUrl}/confirm/${confirmToken}?payment=ok`
     );
     // Khách có thể tự gõ tay đường dẫn này. Tin nó để ghi nhận đã thu
     // tiền là mở cửa cho người ta tự tạo đơn đã thanh toán.
     expect((await readStatus(orderId)).status).toBe("PENDING");
   });
 
-  it("RETURN báo khách huỷ thì về trang xác nhận với thanhToan=loi", async () => {
+  it("RETURN báo khách huỷ thì về trang xác nhận với payment=error", async () => {
     const { orderId, payment } = await orderWithPayment();
     const res = await request(app)
       .get("/api/payments/vnpay/return")
@@ -326,7 +326,7 @@ describe("VNPay báo kết quả về", () => {
         vnp_ResponseCode: "24", vnp_TransactionStatus: "02",
       }));
     expect(res.status).toBe(302);
-    expect(res.headers.location).toMatch(/\/confirm\/[^?]+\?thanhToan=loi$/);
+    expect(res.headers.location).toMatch(/\/confirm\/[^?]+\?payment=error$/);
     expect((await readStatus(orderId)).status).toBe("PENDING");
   });
 
@@ -358,23 +358,23 @@ describe("VNPay báo kết quả về", () => {
 
   it("cờ dev trustSignedReturn: RETURN ký đúng được ghi nhận như IPN, bắn lại không ghi đôi", async () => {
     const { orderId, payment } = await orderWithPayment();
-    const tinReturn = new PaymentService(pool, undefined, { trustSignedReturn: true });
-    const goi = ipnParams(payment.txnRef, payment.amount);
+    const trustReturn = new PaymentService(pool, undefined, { trustSignedReturn: true });
+    const payload = ipnParams(payment.txnRef, payment.amount);
 
-    const lan1 = await tinReturn.handleGatewayCallback("vnpay", goi, "RETURN");
+    const lan1 = await trustReturn.handleGatewayCallback("vnpay", payload, "RETURN");
     expect(lan1.outcome).toBe("SUCCESS");
     expect(lan1.confirmToken).toBeTruthy();
     expect((await readStatus(orderId)).status).toBe("PAID");
 
     // IPN tới sau (qua tunnel) mang cùng mã giao dịch: đã có rồi.
-    const lan2 = await tinReturn.handleGatewayCallback("vnpay", goi, "IPN");
+    const lan2 = await trustReturn.handleGatewayCallback("vnpay", payload, "IPN");
     expect(lan2.outcome).toBe("ALREADY_CONFIRMED");
     expect((await readStatus(orderId)).paid_amount).toBe(payment.amount);
 
     // Sai chữ ký vẫn bị chặn dù có cờ.
-    const gia = await tinReturn.handleGatewayCallback(
-      "vnpay", { ...goi, vnp_SecureHash: "0".repeat(128) }, "RETURN");
-    expect(gia.outcome).toBe("INVALID_SIGNATURE");
+    const forged = await trustReturn.handleGatewayCallback(
+      "vnpay", { ...payload, vnp_SecureHash: "0".repeat(128) }, "RETURN");
+    expect(forged.outcome).toBe("INVALID_SIGNATURE");
   });
 
   it("cổng lạ trên đường dẫn trả 404", async () => {
@@ -398,14 +398,14 @@ describe("Cổng giả — chạy trọn luồng không cần tài khoản nào"
 
     expect(page.status).toBe(200);
     expect(page.body.sandbox).toBe(true);
-    expect(page.body.thanhCong.signature).toBeTruthy();
-    expect(page.body.thatBai.resultCode).toBe("24");
+    expect(page.body.success.signature).toBeTruthy();
+    expect(page.body.failure.resultCode).toBe("24");
   });
 
   it("gửi gói thành công thì tiền vào sổ", async () => {
     const { orderId, payment } = await orderWithPayment();
 
-    const goi = {
+    const payload = {
       txnRef: payment.txnRef,
       amount: payment.amount,
       providerTxnId: `MOCK-${crypto.randomUUID()}`,
@@ -413,7 +413,7 @@ describe("Cổng giả — chạy trọn luồng không cần tài khoản nào"
     };
     const res = await request(app)
       .post("/api/payments/mock/ipn")
-      .send({ ...goi, signature: mockGateway.sign(goi) });
+      .send({ ...payload, signature: mockGateway.sign(payload) });
 
     expect(res.status).toBe(200);
     expect((await readStatus(orderId)).status).toBe("PAID");
@@ -435,7 +435,7 @@ describe("Cổng giả — chạy trọn luồng không cần tài khoản nào"
 
   it("gói báo khách huỷ thì không ghi nhận tiền", async () => {
     const { orderId, payment } = await orderWithPayment();
-    const goi = {
+    const payload = {
       txnRef: payment.txnRef,
       amount: payment.amount,
       providerTxnId: `MOCK-${crypto.randomUUID()}`,
@@ -444,14 +444,14 @@ describe("Cổng giả — chạy trọn luồng không cần tài khoản nào"
 
     await request(app)
       .post("/api/payments/mock/ipn")
-      .send({ ...goi, signature: mockGateway.sign(goi) });
+      .send({ ...payload, signature: mockGateway.sign(payload) });
 
     expect((await readStatus(orderId)).status).toBe("PENDING");
   });
 
   it("đường /callback cũng đi vào luồng IPN", async () => {
     const { orderId, payment } = await orderWithPayment();
-    const goi = {
+    const payload = {
       txnRef: payment.txnRef,
       amount: payment.amount,
       providerTxnId: `MOCK-${crypto.randomUUID()}`,
@@ -461,7 +461,7 @@ describe("Cổng giả — chạy trọn luồng không cần tài khoản nào"
     // ZaloPay gọi /callback thay vì /ipn — cùng xử lý một chỗ.
     await request(app)
       .post("/api/payments/mock/callback")
-      .send({ ...goi, signature: mockGateway.sign(goi) });
+      .send({ ...payload, signature: mockGateway.sign(payload) });
 
     expect((await readStatus(orderId)).status).toBe("PAID");
   });
@@ -472,12 +472,12 @@ describe("Bất biến sau khi có cổng điện tử", () => {
     const lech = await pool.query(
       `SELECT p.id FROM payments p
          LEFT JOIN (
-              SELECT payment_id, SUM(amount) AS tong
+              SELECT payment_id, SUM(amount) AS total
                 FROM payment_transactions GROUP BY payment_id
          ) t ON t.payment_id = p.id
         WHERE p.status = 'PAID'
           AND p.method = 'ONLINE'
-          AND COALESCE(t.tong, 0) < p.amount`
+          AND COALESCE(t.total, 0) < p.amount`
     );
     expect(lech.rows).toEqual([]);
   });

@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Toast, type ToastMessage } from "@/components/feedback/toast";
 import { formatMoney } from "@/lib/format";
 import { useDaGan } from "@/lib/use-da-gan";
-import { CartDrawer, monVuaThem, useGioHang } from "@/features/orders/cart-drawer";
-import gioStyles from "@/features/orders/cart-drawer.module.css";
+import { CartDrawer, justAddedItem, useCart } from "@/features/orders/cart-drawer";
+import cartStyles from "@/features/orders/cart-drawer.module.css";
 import { COMMERCE_API_BASE_URL } from "./api/create-livestream";
 import { getLivestreamDetail, isValidUuid, type BackendLivestreamDetailResponse } from "./api/get-livestreams";
 import { getCommentConfirmation, postLivestreamCommentWithReceipt } from "./api/livestream-comments";
@@ -21,7 +21,7 @@ import styles from "./customer-live.module.css";
 type LiveSession = { id: string; title: string };
 
 /** Câu trả lời cho khách khi AI đã đọc xong mà không ra đơn. */
-const LY_DO_KHONG_RA_DON: Record<string, string> = {
+const NO_ORDER_REASONS: Record<string, string> = {
   OUT_OF_STOCK: "Sản phẩm bạn chốt đã hết hàng. Hãy chọn mã khác trong phiên.",
   SKU_NOT_FOUND: "Không nhận ra mã sản phẩm trong phiên này. Gõ đúng mã như shop đọc (ví dụ A12).",
   NO_PURCHASE_INTENT: "AI thấy đây không phải bình luận chốt đơn. Muốn mua thì gõ mã + số lượng.",
@@ -88,16 +88,16 @@ export function CustomerLiveConnected() {
   });
 
   // Giỏ hàng = đơn nháp đang mở trong phiên; chỉ có khi đã đăng nhập.
-  const daDangNhap = useDaGan() && Boolean(layTokenKhach());
-  const gio = useGioHang(session?.id ?? null, daDangNhap);
-  const [moGio, setMoGio] = useState(false);
+  const loggedIn = useDaGan() && Boolean(layTokenKhach());
+  const cart = useCart(session?.id ?? null, loggedIn);
+  const [cartOpen, setCartOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   // Ảnh giỏ và hàm tải lại để checkConfirmation đọc mà không phải đưa
   // `gio` vào deps — đưa vào là interval poll bị dựng lại mỗi render.
-  const gioRef = useRef<{ gio: CartOrder | null; taiLai: () => void }>({ gio: null, taiLai: () => undefined });
+  const cartRef = useRef<{ cart: CartOrder | null; reload: () => void }>({ cart: null, reload: () => undefined });
   useEffect(() => {
-    gioRef.current = { gio: gio.gio, taiLai: gio.taiLai };
-  }, [gio.gio, gio.taiLai]);
+    cartRef.current = { cart: cart.cart, reload: cart.reload };
+  }, [cart.cart, cart.reload]);
 
   // Hai effect dưới đọc localStorage SAU khi hydrate rồi mới set state:
   // đọc trong useState() thì server và client render khác nhau. Rule
@@ -123,10 +123,10 @@ export function CustomerLiveConnected() {
     if (!layTokenKhach()) return;
     void customerIdentityApi.link(id).catch(async (err: unknown) => {
       if (!(err instanceof ApiError && err.status === 409)) return;
-      const moi = crypto.randomUUID();
-      localStorage.setItem(key, moi);
-      setCustomerId(moi);
-      await customerIdentityApi.link(moi).catch(() => undefined);
+      const freshId = crypto.randomUUID();
+      localStorage.setItem(key, freshId);
+      setCustomerId(freshId);
+      await customerIdentityApi.link(freshId).catch(() => undefined);
     });
   }, []);
 
@@ -178,17 +178,17 @@ export function CustomerLiveConnected() {
       if (result.status === "ready" && result.confirmPath) {
         setPending(null);
         if (session) localStorage.removeItem(pendingStorageKey(session.id, customerId));
-        if (daDangNhap && session) {
+        if (loggedIn && session) {
           // Đã đăng nhập: món vào giỏ. So giỏ trước/sau để toast nói
           // đúng tên món thay vì một câu chung chung.
-          const truoc = gioRef.current.gio;
-          const sau = await cartApi.get(session.id).catch(() => null);
-          gioRef.current.taiLai();
-          const them = monVuaThem(truoc, sau);
+          const before = cartRef.current.cart;
+          const after = await cartApi.get(session.id).catch(() => null);
+          cartRef.current.reload();
+          const added = justAddedItem(before, after);
           setToast({
             id: Date.now(),
-            text: them.length > 0 ? `Đã thêm ${them.join(", ")} vào giỏ hàng` : "Đã thêm vào giỏ hàng",
-            action: { label: "Xem giỏ", onClick: () => setMoGio(true) },
+            text: added.length > 0 ? `Đã thêm ${added.join(", ")} vào giỏ hàng` : "Đã thêm vào giỏ hàng",
+            action: { label: "Xem giỏ", onClick: () => setCartOpen(true) },
           });
           setNotice("Đã bỏ vào giỏ hàng. Mở giỏ để xác nhận mua.");
         } else {
@@ -200,22 +200,22 @@ export function CustomerLiveConnected() {
       } else if (result.status === "unavailable") {
         setPending(null);
         if (session) localStorage.removeItem(pendingStorageKey(session.id, customerId));
-        setNotice(LY_DO_KHONG_RA_DON[result.reason ?? ""] ?? "Bình luận này không tạo được đơn. Kiểm tra lại mã hàng và tồn kho.");
+        setNotice(NO_ORDER_REASONS[result.reason ?? ""] ?? "Bình luận này không tạo được đơn. Kiểm tra lại mã hàng và tồn kho.");
       } else if (Date.now() - pending.createdAt > 60_000) {
         setAutoCheck(false);
         setNotice("Chưa có đơn từ bình luận này. AI có thể chưa xử lý hoặc chưa xác định ý định mua; bạn có thể kiểm tra lại.");
       }
     } catch { setNotice("Chưa kiểm tra được kết quả AI. Vui lòng thử lại."); }
-  }, [pending, session, customerId, daDangNhap]);
+  }, [pending, session, customerId, loggedIn]);
 
   useEffect(() => {
     if (!pending || !autoCheck) return;
     // Kiểm tra ngay một nhịp rồi lặp mỗi 3 giây. Nhịp đầu đi qua timer
     // để effect không gọi hàm set state một cách đồng bộ.
-    const dauTien = window.setTimeout(() => { void checkConfirmation(); }, 0);
+    const firstCheck = window.setTimeout(() => { void checkConfirmation(); }, 0);
     const timer = window.setInterval(() => { void checkConfirmation(); }, 3000);
     return () => {
-      window.clearTimeout(dauTien);
+      window.clearTimeout(firstCheck);
       window.clearInterval(timer);
     };
   }, [pending, autoCheck, checkConfirmation]);
@@ -267,13 +267,13 @@ export function CustomerLiveConnected() {
       </section>
       <aside className={styles.chatPanel} aria-label="Bình luận trong phiên livestream">
         <div className={styles.chatHeader}><MessageCircle size={19} /><div><h2>Trò chuyện</h2><p>IVS Chat</p></div>
-          {daDangNhap ? (
-            <button type="button" className={gioStyles.nutGio} onClick={() => setMoGio(true)} aria-label={`Giỏ hàng, ${gio.soMon} sản phẩm`}>
+          {loggedIn ? (
+            <button type="button" className={cartStyles.cartButton} onClick={() => setCartOpen(true)} aria-label={`Giỏ hàng, ${cart.itemCount} sản phẩm`}>
               <ShoppingCart size={16} aria-hidden="true" /> Giỏ hàng
-              {gio.soMon > 0 && <span className={gioStyles.huyHieu} data-testid="so-mon-gio">{gio.soMon}</span>}
+              {cart.itemCount > 0 && <span className={cartStyles.badge} data-testid="cart-item-count">{cart.itemCount}</span>}
             </button>
           ) : (
-            <Link href="/login" className={gioStyles.nutGio} title="Đăng nhập để dùng giỏ hàng">
+            <Link href="/login" className={cartStyles.cartButton} title="Đăng nhập để dùng giỏ hàng">
               <ShoppingCart size={16} aria-hidden="true" /> Giỏ hàng
             </Link>
           )}
@@ -290,11 +290,11 @@ export function CustomerLiveConnected() {
           <Button type="submit" disabled={!session || !customerId || !message.trim() || sending}><Send size={16} /> {sending ? "Đang gửi..." : "Gửi bình luận"}</Button>
           <p className={styles.notice} role="status">{notice}</p>
           {pending && <button type="button" onClick={() => void checkConfirmation()}>Kiểm tra kết quả AI</button>}
-          {confirmPath && !daDangNhap && <Link href={confirmPath} className={styles.confirmLink}>Mở form xác nhận đơn hàng →</Link>}
+          {confirmPath && !loggedIn && <Link href={confirmPath} className={styles.confirmLink}>Mở form xác nhận đơn hàng →</Link>}
         </form>
       </aside>
     </div>
-    <CartDrawer open={moGio} onClose={() => setMoGio(false)} gio={gio.gio} dangTai={gio.dangTai} taiLai={gio.taiLai} />
+    <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} cart={cart.cart} loading={cart.loading} reload={cart.reload} />
     <Toast message={toast} onClose={() => setToast(null)} />
   </div>;
 }

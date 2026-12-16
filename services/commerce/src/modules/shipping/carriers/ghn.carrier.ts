@@ -14,7 +14,7 @@
  * đường dẫn giữa các phiên bản API.
  */
 
-import { tinhCuCua, type TenTinh } from "../address/vietnam-provinces.js";
+import { oldProvincesOf, type ProvinceName } from "../address/vietnam-provinces.js";
 import {
   CarrierNotConfiguredError,
   CarrierRejectedError,
@@ -50,7 +50,7 @@ export interface GhnConfig {
  * 2xx, nếu không hãng gửi lại mãi và log ngập. Mã lạ đi vào
  * `shipment_events` với `mapped_status = NULL` để người xem sau.
  */
-const ANH_XA: Record<string, ShipmentStatus> = {
+const STATUS_MAP: Record<string, ShipmentStatus> = {
   ready_to_pick: "CREATED",
   picking: "CREATED",
   money_collect_picking: "CREATED",
@@ -73,9 +73,9 @@ const ANH_XA: Record<string, ShipmentStatus> = {
 };
 
 /** GHN: 2 = dưới 20kg, 5 = từ 20kg trở lên và bắt buộc kèm `items`. */
-const DICH_VU_NHE = 2;
-const DICH_VU_NANG = 5;
-const NGUONG_NANG_GRAM = 20000;
+const LIGHT_SERVICE = 2;
+const HEAVY_SERVICE = 5;
+const HEAVY_THRESHOLD_GRAM = 20000;
 
 /**
  * Một địa danh đã tra xong trong danh mục GHN.
@@ -85,13 +85,13 @@ const NGUONG_NANG_GRAM = 20000;
  * danh mục của họ, không phải chữ người dùng gõ — "Khánh Hoà" với
  * "Khánh Hòa" là hai chuỗi khác nhau dưới mắt máy chủ.
  */
-interface MaDiaDanh {
+interface PlaceCodes {
   provinceId: number;
   districtId: number;
   wardCode: string | null;
-  provinceNameChuan: string;
-  districtNameChuan: string;
-  wardNameChuan: string | null;
+  provinceNameNormalized: string;
+  districtNameNormalized: string;
+  wardNameNormalized: string | null;
 }
 
 export class GhnCarrier implements ShippingCarrier {
@@ -99,28 +99,28 @@ export class GhnCarrier implements ShippingCarrier {
   readonly supportsApi = true;
 
   constructor(private readonly cfg: GhnConfig) {
-    const thieu = missingKeys({
+    const missing = missingKeys({
       GHN_TOKEN: cfg.token,
       GHN_SHOP_ID: cfg.shopId,
       GHN_WEBHOOK_SECRET: cfg.webhookSecret,
     });
-    if (thieu.length > 0) {
-      throw new CarrierNotConfiguredError("ghn", thieu);
+    if (missing.length > 0) {
+      throw new CarrierNotConfiguredError("ghn", missing);
     }
     assertSandbox(cfg.baseUrl, "ghn");
   }
 
   // ── Gọi HTTP ─────────────────────────────────────────────────────
 
-  private async goi<T>(duongDan: string, than: unknown): Promise<T> {
-    const res = await fetch(`${this.cfg.baseUrl}${duongDan}`, {
+  private async callApi<T>(path: string, body: unknown): Promise<T> {
+    const res = await fetch(`${this.cfg.baseUrl}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Token: this.cfg.token,
         ShopId: this.cfg.shopId,
       },
-      body: JSON.stringify(than),
+      body: JSON.stringify(body),
       // Hãng chậm thì phải bỏ cuộc chứ không giữ kết nối vô hạn. Lời
       // gọi này nằm NGOÀI transaction nên bỏ cuộc không hỏng dữ liệu.
       signal: AbortSignal.timeout(15_000),
@@ -145,9 +145,9 @@ export class GhnCarrier implements ShippingCarrier {
     return json.data as T;
   }
 
-  private chonDichVu(weightGram: number, serviceCode?: string | null): number {
+  private pickService(weightGram: number, serviceCode?: string | null): number {
     if (serviceCode) return Number(serviceCode);
-    return weightGram >= NGUONG_NANG_GRAM ? DICH_VU_NANG : DICH_VU_NHE;
+    return weightGram >= HEAVY_THRESHOLD_GRAM ? HEAVY_SERVICE : LIGHT_SERVICE;
   }
 
   /**
@@ -173,16 +173,16 @@ export class GhnCarrier implements ShippingCarrier {
    * lại đúng kết quả đó ở đây: gửi tên lấy từ danh mục của GHN, thay
    * vì chữ người dùng gõ.
    */
-  private async diaChiNhan(req: QuoteRequest) {
+  private async receiverAddress(req: QuoteRequest) {
     const to = req.to;
-    const ma = await this.traMa(to.provinceName, to.districtName, to.wardName);
+    const code = await this.lookupCodes(to.provinceName, to.districtName, to.wardName);
     return {
       to_name: to.recipientName,
       to_phone: to.recipientPhone,
       to_address: formatAddressLine(to),
-      to_ward_name: ma.wardNameChuan ?? to.wardName,
-      to_district_name: ma.districtNameChuan,
-      to_province_name: ma.provinceNameChuan,
+      to_ward_name: code.wardNameNormalized ?? to.wardName,
+      to_district_name: code.districtNameNormalized,
+      to_province_name: code.provinceNameNormalized,
       // LUÔN false, kể cả khi khách viết địa chỉ hai cấp.
       //
       // Cờ này mô tả GÓI TIN TA GỬI, không phải địa chỉ khách viết.
@@ -208,8 +208,8 @@ export class GhnCarrier implements ShippingCarrier {
   // Gửi tên vào API hỏi giá thì hãng chỉ trả về "to district not
   // found", không nói gì về việc nó đang cần mã.
 
-  private async goiGet<T>(duongDan: string): Promise<T> {
-    const res = await fetch(`${this.cfg.baseUrl}${duongDan}`, {
+  private async callGet<T>(path: string): Promise<T> {
+    const res = await fetch(`${this.cfg.baseUrl}${path}`, {
       headers: { "Content-Type": "application/json", Token: this.cfg.token },
       signal: AbortSignal.timeout(15_000),
     });
@@ -225,7 +225,7 @@ export class GhnCarrier implements ShippingCarrier {
   }
 
   /** Bỏ dấu và gom khoảng trắng, chỉ dùng để so khớp. */
-  private static chuan(s: string): string {
+  private static normalize(s: string): string {
     return s
       .normalize("NFD")
       .replace(/[̀-ͯ]/g, "")
@@ -240,8 +240,8 @@ export class GhnCarrier implements ShippingCarrier {
   }
 
   /** Bỏ thêm tiền tố hành chính: "Quận 1" và "1" là một. */
-  private static chuanBo(s: string): string {
-    return GhnCarrier.chuan(s).replace(
+  private static normalizeLoose(s: string): string {
+    return GhnCarrier.normalize(s).replace(
       /^(tinh|thanh pho|tp|quan|huyen|thi xa|tx|phuong|xa|thi tran|tt)\s+/,
       ""
     );
@@ -255,49 +255,49 @@ export class GhnCarrier implements ShippingCarrier {
    * "Thủ Đức" vừa khớp "Thành Phố Thủ Đức" vừa khớp "Quận Thủ Đức",
    * và đoán bừa một trong hai là hàng đi lạc nửa thành phố.
    */
-  private static timTrongDanhMuc<T>(
-    ds: T[],
-    layTen: (x: T) => string,
+  private static findInCatalog<T>(
+    list: T[],
+    getName: (x: T) => string,
     can: string,
-    loai: string
+    kind: string
   ): T {
-    const nguyen = ds.filter((x) => GhnCarrier.chuan(layTen(x)) === GhnCarrier.chuan(can));
-    if (nguyen.length === 1) return nguyen[0];
+    const exact = list.filter((x) => GhnCarrier.normalize(getName(x)) === GhnCarrier.normalize(can));
+    if (exact.length === 1) return exact[0];
 
-    const boTienTo = ds.filter(
-      (x) => GhnCarrier.chuanBo(layTen(x)) === GhnCarrier.chuanBo(can)
+    const withoutPrefix = list.filter(
+      (x) => GhnCarrier.normalizeLoose(getName(x)) === GhnCarrier.normalizeLoose(can)
     );
-    if (boTienTo.length === 1) return boTienTo[0];
+    if (withoutPrefix.length === 1) return withoutPrefix[0];
 
-    if (boTienTo.length > 1) {
+    if (withoutPrefix.length > 1) {
       throw new CarrierRejectedError(
         "ghn",
-        `${loai} "${can}" khớp nhiều mục: ${boTienTo.map(layTen).join(" / ")}. ` +
+        `${kind} "${can}" khớp nhiều mục: ${withoutPrefix.map(getName).join(" / ")}. ` +
           `Ghi đầy đủ tên để phân biệt.`
       );
     }
     throw new CarrierRejectedError(
       "ghn",
-      `Không tìm thấy ${loai} "${can}" trong danh mục của hãng.`
+      `Không tìm thấy ${kind} "${can}" trong danh mục của hãng.`
     );
   }
 
   /** Danh sách phường theo quận. Dữ liệu này gần như không đổi. */
-  private readonly cachePhuong = new Map<
+  private readonly wardCache = new Map<
     number,
     Array<{ WardCode: string; WardName: string }>
   >();
 
-  private async phuongCua(
+  private async wardsOf(
     districtId: number
   ): Promise<Array<{ WardCode: string; WardName: string }>> {
-    const san = this.cachePhuong.get(districtId);
-    if (san) return san;
-    const ds = await this.goiGet<Array<{ WardCode: string; WardName: string }>>(
+    const cached = this.wardCache.get(districtId);
+    if (cached) return cached;
+    const list = await this.callGet<Array<{ WardCode: string; WardName: string }>>(
       `/shiip/public-api/master-data/ward?district_id=${districtId}`
     );
-    this.cachePhuong.set(districtId, ds ?? []);
-    return ds ?? [];
+    this.wardCache.set(districtId, list ?? []);
+    return list ?? [];
   }
 
   /**
@@ -305,15 +305,15 @@ export class GhnCarrier implements ShippingCarrier {
    * (cho API tạo đơn). Hai API của GHN nhận hai kiểu khác nhau nên
    * tra một lần rồi dùng cho cả hai.
    */
-  private readonly cacheMa = new Map<string, MaDiaDanh>();
+  private readonly codeCache = new Map<string, PlaceCodes>();
 
   // ── Danh mục cho màn CHỌN địa chỉ ────────────────────────────────
 
   /** Các tỉnh GHN đang liệt kê, giữ nguyên tên của họ. */
-  private async tinhCuaHang(): Promise<
+  private async carrierProvinces(): Promise<
     Array<{ ProvinceID: number; ProvinceName: string }>
   > {
-    return this.goiGet<Array<{ ProvinceID: number; ProvinceName: string }>>(
+    return this.callGet<Array<{ ProvinceID: number; ProvinceName: string }>>(
       "/shiip/public-api/master-data/province"
     );
   }
@@ -325,38 +325,38 @@ export class GhnCarrier implements ShippingCarrier {
    * Thủ Dầu Một — vì bên GHN, Bình Dương vẫn là tỉnh riêng. Người ở
    * đó sẽ không chọn nổi địa chỉ của mình.
    */
-  async listDistricts(tinhMoi: TenTinh): Promise<string[]> {
-    const canTim = new Set(tinhCuCua(tinhMoi));
-    const tinhs = await this.tinhCuaHang();
-    const ten: string[] = [];
+  async listDistricts(newProvince: ProvinceName): Promise<string[]> {
+    const wanted = new Set(oldProvincesOf(newProvince));
+    const tinhs = await this.carrierProvinces();
+    const names: string[] = [];
 
     for (const t of tinhs) {
-      if (!canTim.has(GhnCarrier.chuanBo(t.ProvinceName))) continue;
-      const quans = await this.goi<
+      if (!wanted.has(GhnCarrier.normalizeLoose(t.ProvinceName))) continue;
+      const quans = await this.callApi<
         Array<{ DistrictID: number; DistrictName: string }>
       >("/shiip/public-api/master-data/district", { province_id: t.ProvinceID });
-      for (const q of quans ?? []) ten.push(q.DistrictName);
+      for (const q of quans ?? []) names.push(q.DistrictName);
     }
 
-    return [...new Set(ten)].sort((a, b) => a.localeCompare(b, "vi"));
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, "vi"));
   }
 
   /** Phường/xã của một quận, tìm trong phạm vi tỉnh hiện hành. */
-  async listWards(tinhMoi: TenTinh, districtName: string): Promise<string[]> {
-    const canTim = new Set(tinhCuCua(tinhMoi));
-    const tinhs = await this.tinhCuaHang();
-    const can = GhnCarrier.chuanBo(districtName);
+  async listWards(newProvince: ProvinceName, districtName: string): Promise<string[]> {
+    const wanted = new Set(oldProvincesOf(newProvince));
+    const tinhs = await this.carrierProvinces();
+    const can = GhnCarrier.normalizeLoose(districtName);
 
     for (const t of tinhs) {
-      if (!canTim.has(GhnCarrier.chuanBo(t.ProvinceName))) continue;
-      const quans = await this.goi<
+      if (!wanted.has(GhnCarrier.normalizeLoose(t.ProvinceName))) continue;
+      const quans = await this.callApi<
         Array<{ DistrictID: number; DistrictName: string }>
       >("/shiip/public-api/master-data/district", { province_id: t.ProvinceID });
-      const quan = (quans ?? []).find(
-        (q) => GhnCarrier.chuanBo(q.DistrictName) === can
+      const district = (quans ?? []).find(
+        (q) => GhnCarrier.normalizeLoose(q.DistrictName) === can
       );
-      if (quan) {
-        return (await this.phuongCua(quan.DistrictID))
+      if (district) {
+        return (await this.wardsOf(district.DistrictID))
           .map((x) => x.WardName)
           .sort((a, b) => a.localeCompare(b, "vi"));
       }
@@ -365,43 +365,43 @@ export class GhnCarrier implements ShippingCarrier {
     return [];
   }
 
-  private async traMa(
+  private async lookupCodes(
     provinceName: string,
     districtName: string | null,
     wardName: string | null
-  ): Promise<MaDiaDanh> {
-    const khoa = `${provinceName}|${districtName ?? ""}|${wardName ?? ""}`;
-    const san = this.cacheMa.get(khoa);
-    if (san) return san;
+  ): Promise<PlaceCodes> {
+    const key = `${provinceName}|${districtName ?? ""}|${wardName ?? ""}`;
+    const cached = this.codeCache.get(key);
+    if (cached) return cached;
 
-    const tinhs = await this.goiGet<Array<{ ProvinceID: number; ProvinceName: string }>>(
+    const tinhs = await this.callGet<Array<{ ProvinceID: number; ProvinceName: string }>>(
       "/shiip/public-api/master-data/province"
     );
-    const tinh = GhnCarrier.timTrongDanhMuc(
+    const province = GhnCarrier.findInCatalog(
       tinhs,
       (x) => x.ProvinceName,
       provinceName,
       "tỉnh/thành"
     );
 
-    const quans = await this.goi<Array<{ DistrictID: number; DistrictName: string }>>(
+    const quans = await this.callApi<Array<{ DistrictID: number; DistrictName: string }>>(
       "/shiip/public-api/master-data/district",
-      { province_id: tinh.ProvinceID }
+      { province_id: province.ProvinceID }
     );
 
-    let quan: { DistrictID: number; DistrictName: string } | null = null;
+    let district: { DistrictID: number; DistrictName: string } | null = null;
     let wardCode: string | null = null;
 
     if (districtName) {
-      quan = GhnCarrier.timTrongDanhMuc(
+      district = GhnCarrier.findInCatalog(
         quans,
         (x) => x.DistrictName,
         districtName,
         "quận/huyện"
       );
       if (wardName) {
-        wardCode = GhnCarrier.timTrongDanhMuc(
-          await this.phuongCua(quan.DistrictID),
+        wardCode = GhnCarrier.findInCatalog(
+          await this.wardsOf(district.DistrictID),
           (x) => x.WardName,
           wardName,
           "phường/xã"
@@ -417,34 +417,34 @@ export class GhnCarrier implements ShippingCarrier {
       // Tốn tối đa một lượt gọi mỗi quận cho LẦN ĐẦU của mỗi tỉnh,
       // sau đó cache giữ lại. Đắt, nhưng rẻ hơn hẳn việc từ chối
       // thẳng mọi địa chỉ viết theo chuẩn mới.
-      const ungVien: Array<{
-        quan: { DistrictID: number; DistrictName: string };
+      const candidates: Array<{
+        district: { DistrictID: number; DistrictName: string };
         wardCode: string;
       }> = [];
 
       for (const q of quans) {
-        const phuongs = await this.phuongCua(q.DistrictID);
-        const khop = phuongs.find(
-          (p) => GhnCarrier.chuanBo(p.WardName) === GhnCarrier.chuanBo(wardName)
+        const phuongs = await this.wardsOf(q.DistrictID);
+        const match = phuongs.find(
+          (p) => GhnCarrier.normalizeLoose(p.WardName) === GhnCarrier.normalizeLoose(wardName)
         );
-        if (khop) {
-          ungVien.push({ quan: q, wardCode: khop.WardCode });
+        if (match) {
+          candidates.push({ district: q, wardCode: match.WardCode });
         }
       }
 
       // Nhiều quận cùng có "Phường 1" là chuyện rất thường ở TP.HCM.
       // Chọn bừa một cái là hàng đi lạc nửa thành phố, nên dừng lại
       // và bắt người gõ thêm tên quận.
-      if (ungVien.length > 1) {
+      if (candidates.length > 1) {
         throw new CarrierRejectedError(
           "ghn",
           `Hãng vẫn dùng danh mục 3 cấp, mà "${wardName}" có ở nhiều ` +
-            `quận/huyện: ${ungVien.map((u) => u.quan.DistrictName).join(" / ")}. ` +
+            `quận/huyện: ${candidates.map((u) => u.district.DistrictName).join(" / ")}. ` +
             `Bổ sung tên quận/huyện vào địa chỉ.`
         );
       }
 
-      if (ungVien.length === 0) {
+      if (candidates.length === 0) {
         throw new CarrierRejectedError(
           "ghn",
           `Không tìm thấy phường/xã "${wardName}" ở ${provinceName} trong ` +
@@ -453,57 +453,57 @@ export class GhnCarrier implements ShippingCarrier {
         );
       }
 
-      quan = ungVien[0].quan;
-      wardCode = ungVien[0].wardCode;
+      district = candidates[0].district;
+      wardCode = candidates[0].wardCode;
     }
 
-    if (!quan) {
+    if (!district) {
       throw new CarrierRejectedError(
         "ghn",
         `Địa chỉ "${provinceName}" thiếu cả quận/huyện lẫn phường/xã.`
       );
     }
 
-    const kq = {
-      provinceId: tinh.ProvinceID,
-      districtId: quan.DistrictID,
+    const result = {
+      provinceId: province.ProvinceID,
+      districtId: district.DistrictID,
       wardCode,
-      provinceNameChuan: tinh.ProvinceName,
-      districtNameChuan: quan.DistrictName,
-      wardNameChuan: wardCode
-        ? ((await this.phuongCua(quan.DistrictID)).find(
+      provinceNameNormalized: province.ProvinceName,
+      districtNameNormalized: district.DistrictName,
+      wardNameNormalized: wardCode
+        ? ((await this.wardsOf(district.DistrictID)).find(
             (x) => x.WardCode === wardCode
           )?.WardName ?? wardName)
         : wardName,
     };
-    this.cacheMa.set(khoa, kq);
-    return kq;
+    this.codeCache.set(key, result);
+    return result;
   }
 
   // ── Các việc của một hãng ────────────────────────────────────────
 
   async quoteFee(request: QuoteRequest): Promise<QuoteResult> {
-    const serviceId = this.chonDichVu(request.weightGram, request.serviceCode);
+    const serviceId = this.pickService(request.weightGram, request.serviceCode);
 
-    const nhan = await this.traMa(
+    const receiver = await this.lookupCodes(
       request.to.provinceName,
       request.to.districtName,
       request.to.wardName
     );
-    const kho = await this.traMa(
+    const warehouse = await this.lookupCodes(
       this.cfg.fromProvinceName,
       this.cfg.fromDistrictName || null,
       this.cfg.fromWardName || null
     );
 
-    const data = await this.goi<{ total?: number; service_fee?: number }>(
+    const data = await this.callApi<{ total?: number; service_fee?: number }>(
       "/shiip/public-api/v2/shipping-order/fee",
       {
         service_type_id: serviceId,
-        from_district_id: kho.districtId,
-        from_ward_code: kho.wardCode ?? undefined,
-        to_district_id: nhan.districtId,
-        to_ward_code: nhan.wardCode ?? undefined,
+        from_district_id: warehouse.districtId,
+        from_ward_code: warehouse.wardCode ?? undefined,
+        to_district_id: receiver.districtId,
+        to_ward_code: receiver.wardCode ?? undefined,
         weight: request.weightGram,
         length: request.lengthCm ?? undefined,
         width: request.widthCm ?? undefined,
@@ -524,9 +524,9 @@ export class GhnCarrier implements ShippingCarrier {
   async createShipment(
     request: CreateShipmentRequest
   ): Promise<CreateShipmentResult> {
-    const serviceId = this.chonDichVu(request.weightGram, request.serviceCode);
+    const serviceId = this.pickService(request.weightGram, request.serviceCode);
 
-    const data = await this.goi<{
+    const data = await this.callApi<{
       order_code?: string;
       total_fee?: number;
       expected_delivery_time?: string;
@@ -535,7 +535,7 @@ export class GhnCarrier implements ShippingCarrier {
       // kịp lưu mã của hãng.
       client_order_code: request.clientOrderCode,
 
-      ...(await this.diaChiNhan(request)),
+      ...(await this.receiverAddress(request)),
 
       from_ward_name: this.cfg.fromWardName,
       from_district_name: this.cfg.fromDistrictName,
@@ -580,7 +580,7 @@ export class GhnCarrier implements ShippingCarrier {
 
   async findByClientCode(clientOrderCode: string): Promise<string | null> {
     try {
-      const data = await this.goi<{ order_code?: string }>(
+      const data = await this.callApi<{ order_code?: string }>(
         "/shiip/public-api/v2/shipping-order/detail-by-client-code",
         { client_order_code: clientOrderCode }
       );
@@ -598,13 +598,13 @@ export class GhnCarrier implements ShippingCarrier {
   }
 
   async cancelShipment(trackingCode: string): Promise<void> {
-    await this.goi("/shiip/public-api/v2/switch-status/cancel", {
+    await this.callApi("/shiip/public-api/v2/switch-status/cancel", {
       order_codes: [trackingCode],
     });
   }
 
   async getTracking(trackingCode: string): Promise<TrackingEvent[]> {
-    const data = await this.goi<{
+    const data = await this.callApi<{
       status?: string;
       log?: Array<{ status?: string; updated_date?: string }>;
     }>("/shiip/public-api/v2/shipping-order/detail", {
@@ -618,7 +618,7 @@ export class GhnCarrier implements ShippingCarrier {
       return [
         {
           eventCode: data.status,
-          mappedStatus: ANH_XA[data.status] ?? null,
+          mappedStatus: STATUS_MAP[data.status] ?? null,
           occurredAt: new Date(),
           description: data.status,
         },
@@ -627,7 +627,7 @@ export class GhnCarrier implements ShippingCarrier {
 
     return log.map((m) => ({
       eventCode: String(m.status ?? "unknown"),
-      mappedStatus: ANH_XA[String(m.status)] ?? null,
+      mappedStatus: STATUS_MAP[String(m.status)] ?? null,
       occurredAt: m.updated_date ? new Date(m.updated_date) : new Date(),
       description: String(m.status ?? ""),
     }));
@@ -650,24 +650,24 @@ export class GhnCarrier implements ShippingCarrier {
     }
 
     const b = (body ?? {}) as Record<string, unknown>;
-    const loai = String(b.Type ?? "");
-    const trangThai = String(b.Status ?? "");
+    const kind = String(b.Type ?? "");
+    const status = String(b.Status ?? "");
 
     // Sự kiện `cod` là lúc TIỀN ĐÃ VỀ TÀI KHOẢN SHOP, khác hẳn sự
     // kiện giao thành công. Khách nhận hàng hôm nay, tiền có khi cả
     // tuần sau mới về. Gộp hai mốc là báo cáo có doanh thu mà tài
     // khoản thì không có tiền.
-    const laTienVe = loai === "cod";
+    const isCodTransfer = kind === "cod";
 
     return {
-      eventCode: laTienVe ? "cod" : trangThai || loai || "unknown",
-      mappedStatus: laTienVe ? null : (ANH_XA[trangThai] ?? null),
+      eventCode: isCodTransfer ? "cod" : status || kind || "unknown",
+      mappedStatus: isCodTransfer ? null : (STATUS_MAP[status] ?? null),
       occurredAt: b.Time ? new Date(String(b.Time)) : new Date(),
-      description: String(b.Description ?? b.Reason ?? loai),
+      description: String(b.Description ?? b.Reason ?? kind),
       clientOrderCode: b.ClientOrderCode ? String(b.ClientOrderCode) : null,
       trackingCode: b.OrderCode ? String(b.OrderCode) : null,
       codTransferred:
-        laTienVe && b.CODAmount != null
+        isCodTransfer && b.CODAmount != null
           ? {
               amount: String(b.CODAmount),
               // Mã đối soát phải ỔN ĐỊNH giữa các lần gửi lại, nếu
@@ -679,11 +679,11 @@ export class GhnCarrier implements ShippingCarrier {
                 .join(":") || String(b.ClientOrderCode ?? "cod"),
             }
           : null,
-      weightGram: loai === "update_weight" && b.Weight != null
+      weightGram: kind === "update_weight" && b.Weight != null
         ? Number(b.Weight)
         : null,
       feeActual:
-        loai === "update_fee" && b.TotalFee != null
+        kind === "update_fee" && b.TotalFee != null
           ? String(b.TotalFee)
           : null,
     };

@@ -7,7 +7,7 @@ import { AddressBookDialog } from "@/features/orders/address-book-dialog";
 import { ProfileDialog } from "@/features/orders/profile-dialog";
 import styles from "./customer-shell.module.css";
 
-type HopThoai = "hoSo" | "diaChi" | null;
+type Dialog = "profile" | "address" | null;
 
 interface CustomerAccountMenuProps {
   /** Nội dung của nút mở menu: avatar + tên, mỗi header vẽ theo kiểu riêng. */
@@ -28,58 +28,58 @@ interface CustomerAccountMenuProps {
 export function CustomerAccountMenu({
   children,
   onSignOut,
-  khoiClassName = "",
-  nutClassName = "",
+  khoiClassName: blockClassName = "",
+  nutClassName: buttonClassName = "",
 }: CustomerAccountMenuProps) {
   const router = useRouter();
-  const [moMenu, setMoMenu] = useState(false);
-  const [hopThoai, setHopThoai] = useState<HopThoai>(null);
-  const khoiRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const blockRef = useRef<HTMLDivElement>(null);
 
   // Bấm ra ngoài hoặc Esc thì đóng menu — như mọi menu tài khoản.
   useEffect(() => {
-    if (!moMenu) return;
-    const ngoai = (e: MouseEvent) => {
-      if (!khoiRef.current?.contains(e.target as Node)) setMoMenu(false);
+    if (!menuOpen) return;
+    const onOutsideClick = (e: MouseEvent) => {
+      if (!blockRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
-    const phim = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMoMenu(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
     };
-    document.addEventListener("mousedown", ngoai);
-    document.addEventListener("keydown", phim);
+    document.addEventListener("mousedown", onOutsideClick);
+    document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", ngoai);
-      document.removeEventListener("keydown", phim);
+      document.removeEventListener("mousedown", onOutsideClick);
+      document.removeEventListener("keydown", onKeyDown);
     };
-  }, [moMenu]);
+  }, [menuOpen]);
 
-  function chon(muc: HopThoai) {
-    setMoMenu(false);
-    setHopThoai(muc);
+  function pick(item: Dialog) {
+    setMenuOpen(false);
+    setDialog(item);
   }
 
   return (
     <>
-      {hopThoai === "hoSo" && <ProfileDialog onClose={() => setHopThoai(null)} />}
-      {hopThoai === "diaChi" && <AddressBookDialog onClose={() => setHopThoai(null)} />}
-      <div className={`${styles.khoiTaiKhoan} ${khoiClassName}`} ref={khoiRef}>
+      {dialog === "profile" && <ProfileDialog onClose={() => setDialog(null)} />}
+      {dialog === "address" && <AddressBookDialog onClose={() => setDialog(null)} />}
+      <div className={`${styles.accountBlock} ${blockClassName}`} ref={blockRef}>
         {/* Là <button> chứ không phải <div onClick>: bàn phím và trình đọc
             màn hình mới tới được, và không phải tự gắn role/tabIndex. */}
         <button
           type="button"
-          className={`${styles.nutTaiKhoan} ${nutClassName}`}
+          className={`${styles.accountButton} ${buttonClassName}`}
           aria-label="Tài khoản của tôi"
           aria-haspopup="menu"
-          aria-expanded={moMenu}
-          onClick={() => setMoMenu((v) => !v)}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((v) => !v)}
         >
           {children}
-          <ChevronDown size={16} className={styles.muiTen} aria-hidden="true" />
+          <ChevronDown size={16} className={styles.arrow} aria-hidden="true" />
         </button>
-        {moMenu && (
+        {menuOpen && (
           <ul className={styles.menu} role="menu" aria-label="Tài khoản của tôi">
             <li role="none">
-              <button type="button" role="menuitem" className={styles.menuMuc} onClick={() => chon("hoSo")}>
+              <button type="button" role="menuitem" className={styles.menuItem} onClick={() => pick("profile")}>
                 <UserRound size={16} aria-hidden="true" /> Thông tin cá nhân
               </button>
             </li>
@@ -87,9 +87,9 @@ export function CustomerAccountMenu({
               <button
                 type="button"
                 role="menuitem"
-                className={styles.menuMuc}
+                className={styles.menuItem}
                 onClick={() => {
-                  setMoMenu(false);
+                  setMenuOpen(false);
                   router.push("/orders");
                 }}
               >
@@ -97,20 +97,20 @@ export function CustomerAccountMenu({
               </button>
             </li>
             <li role="none">
-              <button type="button" role="menuitem" className={styles.menuMuc} onClick={() => chon("diaChi")}>
+              <button type="button" role="menuitem" className={styles.menuItem} onClick={() => pick("address")}>
                 <MapPin size={16} aria-hidden="true" /> Địa chỉ nhận hàng
               </button>
             </li>
             {onSignOut && (
               <>
-                <li role="separator" className={styles.menuChia} />
+                <li role="separator" className={styles.menuDivider} />
                 <li role="none">
                   <button
                     type="button"
                     role="menuitem"
-                    className={`${styles.menuMuc} ${styles.menuDangXuat}`}
+                    className={`${styles.menuItem} ${styles.menuLogout}`}
                     onClick={() => {
-                      setMoMenu(false);
+                      setMenuOpen(false);
                       onSignOut();
                     }}
                   >

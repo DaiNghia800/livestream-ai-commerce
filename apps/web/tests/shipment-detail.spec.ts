@@ -15,7 +15,7 @@ import { SHIP_DETAIL, stubApi } from "./fixtures/api";
  * "chờ lấy hàng" vĩnh viễn.
  */
 
-const DUONG_DAN = `/shop/shipping/${SHIP_DETAIL.id}`;
+const PATH = `/shop/shipping/${SHIP_DETAIL.id}`;
 
 test.describe("Chi tiết vận đơn — thông tin bưu kiện", () => {
   test.beforeEach(async ({ page }) => {
@@ -25,32 +25,32 @@ test.describe("Chi tiết vận đơn — thông tin bưu kiện", () => {
   test("hiện cả nơi gửi lẫn nơi nhận, kèm số điện thoại", async ({ page }) => {
     // "Hàng đi từ đâu" là câu shop phải trả lời ngay khi bưu tá báo
     // không tìm thấy điểm lấy.
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
-    const khoi = page.getByText("Thông tin bưu kiện").locator("..");
-    await expect(khoi).toContainText("Kho LiveOrder");
-    await expect(khoi).toContainText("0900000000");
-    await expect(khoi).toContainText("Nguyễn Thuỳ Trang");
-    await expect(khoi).toContainText("18 Duy Tân");
+    const block = page.getByText("Thông tin bưu kiện").locator("..");
+    await expect(block).toContainText("Kho LiveOrder");
+    await expect(block).toContainText("0900000000");
+    await expect(block).toContainText("Nguyễn Thuỳ Trang");
+    await expect(block).toContainText("18 Duy Tân");
   });
 
   test("hiện thông số đóng gói và cước, không bắt mở portal hãng", async ({
     page,
   }) => {
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
-    const khoi = page.getByText("Thông tin bưu kiện").locator("..");
-    await expect(khoi).toContainText("28×20×5 cm");
-    await expect(khoi).toContainText("600 g");
-    await expect(khoi).toContainText("23/10 - 24/10");
+    const block = page.getByText("Thông tin bưu kiện").locator("..");
+    await expect(block).toContainText("28×20×5 cm");
+    await expect(block).toContainText("600 g");
+    await expect(block).toContainText("23/10 - 24/10");
     // Mã SKU và số lượng: đủ để đối chiếu khi hãng báo thiếu hàng.
-    await expect(khoi).toContainText("AO01-BE-L × 2");
+    await expect(block).toContainText("AO01-BE-L × 2");
   });
 
   test("lời dặn bưu tá hiện nguyên văn", async ({ page }) => {
     // Khi khách khiếu nại "bưu tá không cho xem hàng", đây đúng là
     // thứ cần tra.
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
     await expect(page.getByText("Cho xem hàng không cho thử")).toBeVisible();
   });
 });
@@ -60,29 +60,29 @@ test.describe("Chi tiết vận đơn — thanh tiến trình", () => {
     // Dòng thời gian kể đủ chuyện nhưng phải đọc. Thanh này trả lời
     // trong một cái liếc: hàng đang ở đoạn nào.
     await stubApi(page);
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
-    const thanh = page.getByRole("list", { name: "Tiến trình giao hàng" });
-    await expect(thanh).toBeVisible();
-    await expect(thanh.getByRole("listitem")).toHaveCount(5);
-    await expect(thanh.locator("svg")).toHaveCount(5);
+    const progress = page.getByRole("list", { name: "Tiến trình giao hàng" });
+    await expect(progress).toBeVisible();
+    await expect(progress.getByRole("listitem")).toHaveCount(5);
+    await expect(progress.locator("svg")).toHaveCount(5);
     // SHIP_DETAIL đang ở CREATED = chặng đầu.
-    await expect(thanh.locator('[aria-current="step"]')).toContainText(
+    await expect(progress.locator('[aria-current="step"]')).toContainText(
       "Tạo đơn",
     );
-    await expect(thanh.getByRole("listitem", { name: "Giao xong: chưa tới" })).toBeVisible();
+    await expect(progress.getByRole("listitem", { name: "Giao xong: chưa tới" })).toBeVisible();
   });
 
   test("giao thành công thì cả năm chặng đều hoàn tất", async ({ page }) => {
     await stubApi(page, {
       shipmentDetail: { ...SHIP_DETAIL, status: "DELIVERED" },
     });
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
-    const thanh = page.getByRole("list", { name: "Tiến trình giao hàng" });
-    await expect(thanh.getByRole("listitem", { name: /hoàn tất$/ })).toHaveCount(5);
-    await expect(thanh.locator('[aria-current="step"]')).toHaveCount(0);
-    await expect(thanh.locator("svg")).toHaveCount(5);
+    const progress = page.getByRole("list", { name: "Tiến trình giao hàng" });
+    await expect(progress.getByRole("listitem", { name: /hoàn tất$/ })).toHaveCount(5);
+    await expect(progress.locator('[aria-current="step"]')).toHaveCount(0);
+    await expect(progress.locator("svg")).toHaveCount(5);
   });
 
   test("đơn hoàn về thì GIẤU thanh, không ép vào đường thuận", async ({
@@ -93,7 +93,7 @@ test.describe("Chi tiết vận đơn — thanh tiến trình", () => {
     await stubApi(page, {
       shipmentDetail: { ...SHIP_DETAIL, status: "RETURNED" },
     });
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
     await expect(page.getByText("Thông tin bưu kiện")).toBeVisible();
     await expect(
@@ -105,7 +105,7 @@ test.describe("Chi tiết vận đơn — thanh tiến trình", () => {
 test.describe("Chi tiết vận đơn — giả lập hãng", () => {
   test("bảng giả lập hiện đúng các mốc hãng có", async ({ page }) => {
     await stubApi(page);
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
     await expect(page.getByText(/Giả lập hãng/)).toBeVisible();
     await expect(
@@ -123,16 +123,16 @@ test.describe("Chi tiết vận đơn — giả lập hãng", () => {
     // bảng ánh xạ trạng thái cũng được kiểm luôn — gửi trạng thái
     // nội bộ là bỏ qua đúng phần hay sai nhất.
     await stubApi(page);
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
-    const [yeuCau] = await Promise.all([
+    const [requests] = await Promise.all([
       page.waitForRequest(
         (r) => r.url().includes("/simulate") && r.method() === "POST",
       ),
       page.getByRole("button", { name: /Đã lấy hàng/ }).click(),
     ]);
 
-    expect(yeuCau.postDataJSON()).toEqual({ code: "picked" });
+    expect(requests.postDataJSON()).toEqual({ code: "picked" });
   });
 
   test("KHÔNG có mốc nào thì giấu hẳn bảng, không hiện bảng rỗng", async ({
@@ -142,9 +142,9 @@ test.describe("Chi tiết vận đơn — giả lập hãng", () => {
     // nhận webhook. Hiện một bảng không bấm được gì chỉ làm người
     // dùng tưởng hệ thống hỏng.
     await stubApi(page, {
-      shipmentDetail: { ...SHIP_DETAIL, moPhong: [] },
+      shipmentDetail: { ...SHIP_DETAIL, simulated: [] },
     });
-    await page.goto(DUONG_DAN);
+    await page.goto(PATH);
 
     // Chờ một thứ CÓ thật hiện ra trước, nếu không phép kiểm "không
     // hiện" sẽ đạt chỉ vì trang chưa kịp dựng.

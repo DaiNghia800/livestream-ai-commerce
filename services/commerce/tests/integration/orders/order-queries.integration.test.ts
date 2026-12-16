@@ -40,14 +40,14 @@ async function draft(opts: { merchantId?: string; quantity?: number } = {}) {
 describe("GET /api/orders", () => {
   it("lọc theo shop", async () => {
     const merchantId = crypto.randomUUID();
-    const cua = await draft({ merchantId });
+    const own = await draft({ merchantId });
     await draft();
 
     const res = await request(app).get(`/api/orders?merchantId=${merchantId}`);
 
     expect(res.status).toBe(200);
     expect(res.body.items).toHaveLength(1);
-    expect(res.body.items[0].orderCode).toBe(cua.orderCode);
+    expect(res.body.items[0].orderCode).toBe(own.orderCode);
   });
 
   it("kèm sẵn số dòng hàng và trạng thái thu tiền", async () => {
@@ -79,26 +79,26 @@ describe("GET /api/orders", () => {
       .send({ reason: "CUSTOMER_CANCEL" });
     await draft({ merchantId });
 
-    const huy = await request(app).get(
+    const cancelled = await request(app).get(
       `/api/orders?merchantId=${merchantId}&status=CANCELLED`
     );
-    expect(huy.body.items).toHaveLength(1);
+    expect(cancelled.body.items).toHaveLength(1);
 
-    const nguon = await request(app).get(
+    const source = await request(app).get(
       `/api/orders?merchantId=${merchantId}&source=BUTTON`
     );
-    expect(nguon.body.items).toHaveLength(0);
+    expect(source.body.items).toHaveLength(0);
   });
 
   it("mới nhất lên đầu", async () => {
     const merchantId = crypto.randomUUID();
-    const cu = await draft({ merchantId });
-    const moi = await draft({ merchantId });
+    const older = await draft({ merchantId });
+    const newer = await draft({ merchantId });
 
     const res = await request(app).get(`/api/orders?merchantId=${merchantId}`);
     expect(res.body.items.map((o: { orderCode: string }) => o.orderCode)).toEqual([
-      moi.orderCode,
-      cu.orderCode,
+      newer.orderCode,
+      older.orderCode,
     ]);
   });
 

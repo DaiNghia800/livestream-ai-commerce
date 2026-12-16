@@ -78,16 +78,16 @@ function createDraft(args: {
  * Dùng một bình luận lớn bằng cả trần sẽ vượt luôn ngưỡng BẪY-05 và
  * rơi vào hàng đợi, nên không dựng được tình huống "đã giữ đủ trần".
  */
-async function gomToiTran(
+async function capToLimit(
   skuId: string,
   args: { customerId: string; merchantId?: string; livestreamId: string },
 ) {
-  const buoc = config.reviewQtyThreshold;
-  let daGom = 0;
-  while (daGom < config.maxHeldPerCustomerPerSession) {
-    const them = Math.min(buoc, config.maxHeldPerCustomerPerSession - daGom);
-    await submit({ skuId, quantity: them, ...args });
-    daGom += them;
+  const step = config.reviewQtyThreshold;
+  let held = 0;
+  while (held < config.maxHeldPerCustomerPerSession) {
+    const extra = Math.min(step, config.maxHeldPerCustomerPerSession - held);
+    await submit({ skuId, quantity: extra, ...args });
+    held += extra;
   }
 }
 
@@ -134,7 +134,7 @@ async function readOrderRow(orderId: string) {
   return { codBlocked: row.cod_blocked, totalAmount: Number(row.total_amount) };
 }
 
-async function docTrangThai(orderId: string): Promise<string> {
+async function readStatus(orderId: string): Promise<string> {
   const r = await pool.query<{ status: string }>(
     `SELECT status FROM orders WHERE id = $1`,
     [orderId]
@@ -146,15 +146,15 @@ async function docTrangThai(orderId: string): Promise<string> {
  * Tổng số lượng trên dòng hàng của mọi đơn còn sống của khách trong
  * phiên — đúng con số mà guard BẪY-01 đếm, vì đơn nháp không giữ tồn.
  */
-async function daGomTrongPhien(customerId: string, livestreamId: string): Promise<number> {
-  const r = await pool.query<{ tong: string }>(
-    `SELECT COALESCE(SUM(oi.quantity), 0) AS tong
+async function heldInSession(customerId: string, livestreamId: string): Promise<number> {
+  const r = await pool.query<{ total: string }>(
+    `SELECT COALESCE(SUM(oi.quantity), 0) AS total
        FROM order_items oi JOIN orders o ON o.id = oi.order_id
       WHERE o.customer_id = $1 AND o.livestream_id = $2
         AND o.status IN ('DRAFT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'PROCESSING')`,
     [customerId, livestreamId]
   );
-  return Number(r.rows[0].tong);
+  return Number(r.rows[0].total);
 }
 
 describe("BẪY-05 — số lượng vô lý", () => {
@@ -211,7 +211,7 @@ describe("BẪY-05 — số lượng vô lý", () => {
     const sku = await createSkuWithStock(pool, 100);
 
     // Từng dòng đều dưới ngưỡng BẪY-05, nhưng cộng dồn thì vượt trần.
-    await gomToiTran(sku, { customerId, livestreamId: live });
+    await capToLimit(sku, { customerId, livestreamId: live });
     const res = await submit({ skuId: sku, quantity: 1, customerId, livestreamId: live });
 
     expect(res.body.purchaseRequest.guardReasons).toEqual(["SESSION_HOLD_CAP"]);
@@ -237,8 +237,8 @@ describe("BẪY-01 — một account khoá sạch kho", () => {
 
     // Gom dần tới sát trần bằng các bình luận hợp lệ. Chúng tự chốt
     // thành đơn nháp — không giữ tồn — nên trần phải đếm trên dòng hàng.
-    await gomToiTran(skuA, { customerId, livestreamId: live });
-    expect(await daGomTrongPhien(customerId, live)).toBe(
+    await capToLimit(skuA, { customerId, livestreamId: live });
+    expect(await heldInSession(customerId, live)).toBe(
       config.maxHeldPerCustomerPerSession
     );
     expect((await readStock(pool, skuA)).held).toBe(0);
@@ -267,7 +267,7 @@ describe("BẪY-01 — một account khoá sạch kho", () => {
     // Gom dần bằng các bình luận BÌNH THƯỜNG (dưới ngưỡng BẪY-05) để
     // chúng tự chốt đơn, không rơi vào hàng đợi. Chỉ cú vượt trần mới
     // được xuất hiện ở đó.
-    await gomToiTran(sku, { customerId, merchantId, livestreamId: live });
+    await capToLimit(sku, { customerId, merchantId, livestreamId: live });
     await submit({ skuId: sku, quantity: 1, customerId, merchantId, livestreamId: live });
 
     const queue = await request(app).get(
@@ -312,7 +312,7 @@ describe("BẪY-01 — một account khoá sạch kho", () => {
     const skuA = await createSkuWithStock(pool, 100);
     const skuB = await createSkuWithStock(pool, 100);
 
-    await gomToiTran(skuA, { customerId, livestreamId: liveA });
+    await capToLimit(skuA, { customerId, livestreamId: liveA });
     const res = await submit({
       skuId: skuB,
       quantity: 1,
@@ -328,7 +328,7 @@ describe("BẪY-01 — một account khoá sạch kho", () => {
     const live = await createLivestream(pool);
     const sku = await createSkuWithStock(pool, 100);
 
-    await gomToiTran(sku, { customerId: crypto.randomUUID(), livestreamId: live });
+    await capToLimit(sku, { customerId: crypto.randomUUID(), livestreamId: live });
     const res = await submit({
       skuId: sku,
       quantity: 2,
@@ -490,7 +490,7 @@ describe("BẪY-10 — khách bình luận huỷ", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.cancelledOrderIds).toEqual([draft.body.id]);
-    expect(await docTrangThai(draft.body.id)).toBe("CANCELLED");
+    expect(await readStatus(draft.body.id)).toBe("CANCELLED");
     expect(await readStock(pool, sku)).toEqual({ onHand: 10, held: 0, sellable: 10 });
   });
 
@@ -557,8 +557,8 @@ describe("BẪY-10 — khách bình luận huỷ", () => {
       .post("/api/orders/cancel-intent")
       .send({ customerId, livestreamId: liveA });
 
-    expect(await docTrangThai(a.body.id)).toBe("CANCELLED");
-    expect(await docTrangThai(b.body.id)).toBe("DRAFT");
+    expect(await readStatus(a.body.id)).toBe("CANCELLED");
+    expect(await readStatus(b.body.id)).toBe("DRAFT");
   });
 
   it("không có gì để huỷ vẫn trả 200", async () => {

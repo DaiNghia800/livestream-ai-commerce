@@ -210,23 +210,23 @@ export async function recalcPaidAmount(
 ): Promise<Payment> {
   await client.query(
     `UPDATE payments p
-        SET paid_amount = tong.da_thu,
+        SET paid_amount = totals.paid_sum,
             status = CASE
                 WHEN p.status IN ('FAILED', 'REFUNDED') THEN p.status
-                WHEN tong.da_thu >= p.amount THEN 'PAID'
+                WHEN totals.paid_sum >= p.amount THEN 'PAID'
                 ELSE 'PENDING'
             END,
             paid_at = CASE
                 WHEN p.status NOT IN ('FAILED', 'REFUNDED')
-                     AND tong.da_thu >= p.amount
+                     AND totals.paid_sum >= p.amount
                 THEN COALESCE(p.paid_at, NOW())
                 ELSE p.paid_at
             END,
             updated_at = NOW()
        FROM (
-            SELECT COALESCE(SUM(amount), 0) AS da_thu
+            SELECT COALESCE(SUM(amount), 0) AS paid_sum
               FROM payment_transactions WHERE payment_id = $1
-       ) AS tong
+       ) AS totals
       WHERE p.id = $1`,
     [paymentId]
   );

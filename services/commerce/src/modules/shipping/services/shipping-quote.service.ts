@@ -45,7 +45,7 @@ function defaultOptions(): ShippingQuoteOptions {
   };
 }
 
-function laTenHang(name: string): name is CarrierName {
+function isCarrierName(name: string): name is CarrierName {
   return (SUPPORTED_CARRIERS as readonly string[]).includes(name);
 }
 
@@ -61,25 +61,25 @@ export class ShippingQuoteService {
    * và không phải cổng giả khi chạy thật.
    */
   offeredCarriers(): CarrierName[] {
-    const chophep = this.options.carriers.filter(laTenHang);
-    const sanSang = new Set(
+    const chophep = this.options.carriers.filter(isCarrierName);
+    const ready = new Set(
       availableCarriers()
         .filter((c) => c.ready)
         .map((c) => c.name)
     );
-    const danhSach = chophep.length > 0 ? chophep : [...SUPPORTED_CARRIERS];
-    return danhSach.filter(
-      (name) => sanSang.has(name) && !(this.options.production && name === "mock")
+    const carriers = chophep.length > 0 ? chophep : [...SUPPORTED_CARRIERS];
+    return carriers.filter(
+      (name) => ready.has(name) && !(this.options.production && name === "mock")
     );
   }
 
   /** Bảng giá cho khách so sánh; hãng lỗi bị bỏ qua, không ném. */
   async quoteOptions(request: QuoteRequest): Promise<ShippingOption[]> {
-    const ketQua = await Promise.allSettled(
+    const result = await Promise.allSettled(
       this.offeredCarriers().map((name) => this.quoteOne(name, null, request))
     );
     const options: ShippingOption[] = [];
-    for (const r of ketQua) {
+    for (const r of result) {
       if (r.status === "fulfilled") {
         options.push(r.value);
       } else {
@@ -99,7 +99,7 @@ export class ShippingQuoteService {
     serviceCode: string | null,
     request: QuoteRequest
   ): Promise<ShippingOption> {
-    if (!laTenHang(carrier) || !this.offeredCarriers().includes(carrier)) {
+    if (!isCarrierName(carrier) || !this.offeredCarriers().includes(carrier)) {
       throw new ShippingOptionUnavailableError(carrier, "shop không mở dịch vụ này cho khách");
     }
 
@@ -113,7 +113,7 @@ export class ShippingQuoteService {
       };
     }
 
-    const quote = await this.voiHanGio(
+    const quote = await this.withTimeout(
       getCarrier(carrier).quoteFee({ ...request, serviceCode }),
       carrier
     );
@@ -127,13 +127,13 @@ export class ShippingQuoteService {
     };
   }
 
-  private voiHanGio<T>(viec: Promise<T>, carrier: string): Promise<T> {
+  private withTimeout<T>(task: Promise<T>, carrier: string): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(
         () => reject(new Error(`${carrier} không báo giá trong ${this.options.timeoutMs} ms`)),
         this.options.timeoutMs
       );
-      viec.then(
+      task.then(
         (v) => {
           clearTimeout(timer);
           resolve(v);

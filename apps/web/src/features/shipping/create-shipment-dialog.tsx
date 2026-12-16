@@ -21,15 +21,15 @@ import { Dialog } from "@/components/ui/dialog";
 import { shippingApi, type CarrierOption, type ShipmentDetail } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import { tenHang } from "./labels";
+import { carrierName } from "./labels";
 
 /** Cân nặng mặc định khi shop chưa cân: 500 g là một kiện áo thường. */
-const CAN_MAC_DINH = 500;
+const DEFAULT_WEIGHT = 500;
 
 export function CreateShipmentDialog({
   orderId,
   orderCode,
-  khachChon = null,
+  customerChoice = null,
   open,
   onClose,
   onCreated,
@@ -37,54 +37,54 @@ export function CreateShipmentDialog({
   orderId: string;
   orderCode: string;
   /** Dịch vụ khách đã chọn và trả phí lúc xác nhận; điền sẵn vào hộp thoại. */
-  khachChon?: { carrier: string; serviceCode: string | null; fee: string } | null;
+  customerChoice?: { carrier: string; serviceCode: string | null; fee: string } | null;
   open: boolean;
   onClose: () => void;
-  onCreated: (vanDon: ShipmentDetail) => void;
+  onCreated: (shipment: ShipmentDetail) => void;
 }) {
-  const { data: hangData } = useApi(() => shippingApi.carriers(), []);
-  const hangs: CarrierOption[] = hangData ?? [];
+  const { data: carriers } = useApi(() => shippingApi.carriers(), []);
+  const hangs: CarrierOption[] = carriers ?? [];
 
-  const [hang, setHang] = useState(khachChon?.carrier ?? "");
-  const [can, setCan] = useState(String(CAN_MAC_DINH));
-  const [dai, setDai] = useState("");
-  const [rong, setRong] = useState("");
-  const [cao, setCao] = useState("");
-  const [khaiGia, setKhaiGia] = useState("");
-  const [ghiChu, setGhiChu] = useState("");
+  const [carrier, setCarrier] = useState(customerChoice?.carrier ?? "");
+  const [weight, setWeight] = useState(String(DEFAULT_WEIGHT));
+  const [length, setLength] = useState("");
+  const [width, setWidth] = useState("");
+  const [height, setHeight] = useState("");
+  const [declaredValue, setDeclaredValue] = useState("");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [loi, setLoi] = useState("");
+  const [error, setError] = useState("");
 
-  const canSo = Number(can);
-  const canHopLe = Number.isInteger(canSo) && canSo > 0 && canSo <= 50000;
-  const ghnQuaNang = hang === "ghn" && canSo >= 20000;
-  const chan = !hang || !canHopLe || ghnQuaNang || busy;
+  const weightNumber = Number(weight);
+  const weightValid = Number.isInteger(weightNumber) && weightNumber > 0 && weightNumber <= 50000;
+  const ghnTooHeavy = carrier === "ghn" && weightNumber >= 20000;
+  const footer = !carrier || !weightValid || ghnTooHeavy || busy;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (chan) return;
+    if (footer) return;
 
     setBusy(true);
-    setLoi("");
+    setError("");
     try {
-      const vanDon = await shippingApi.create({
+      const shipment = await shippingApi.create({
         orderId,
-        carrier: hang,
+        carrier,
         // Giữ đúng dịch vụ khách đã trả tiền khi shop không đổi hãng.
-        serviceCode: khachChon && hang === khachChon.carrier ? khachChon.serviceCode : undefined,
-        weightGram: canSo,
-        lengthCm: dai ? Number(dai) : null,
-        widthCm: rong ? Number(rong) : null,
-        heightCm: cao ? Number(cao) : null,
-        insuranceValue: khaiGia || null,
-        note: ghiChu.trim() || null,
+        serviceCode: customerChoice && carrier === customerChoice.carrier ? customerChoice.serviceCode : undefined,
+        weightGram: weightNumber,
+        lengthCm: length ? Number(length) : null,
+        widthCm: width ? Number(width) : null,
+        heightCm: height ? Number(height) : null,
+        insuranceValue: declaredValue || null,
+        note: note.trim() || null,
       });
-      onCreated(vanDon);
+      onCreated(shipment);
       onClose();
     } catch (err) {
       // Nguyên văn lý do hãng từ chối. Đây là thứ shop mang đi hỏi
       // tổng đài, rút gọn lại là mất đúng phần cần.
-      setLoi(err instanceof Error ? err.message : "Không tạo được vận đơn");
+      setError(err instanceof Error ? err.message : "Không tạo được vận đơn");
     } finally {
       setBusy(false);
     }
@@ -100,7 +100,7 @@ export function CreateShipmentDialog({
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Thoát
           </Button>
-          <Button onClick={submit} disabled={chan}>
+          <Button onClick={submit} disabled={footer}>
             {busy ? "Đang gửi hãng…" : "Tạo vận đơn"}
           </Button>
         </div>
@@ -111,8 +111,8 @@ export function CreateShipmentDialog({
           <label htmlFor="ship-carrier">Đơn vị vận chuyển</label>
           <select
             id="ship-carrier"
-            value={hang}
-            onChange={(e) => setHang(e.target.value)}
+            value={carrier}
+            onChange={(e) => setCarrier(e.target.value)}
           >
             <option value="">— Chọn hãng —</option>
             {hangs.map((h) => (
@@ -127,11 +127,11 @@ export function CreateShipmentDialog({
             <strong>Shop tự giao</strong> nếu tự ship, trạng thái sẽ do shop bấm
             tay.
           </p>
-          {khachChon && (
-            <p className={hang === khachChon.carrier ? "muted" : "field-error"}>
-              Khách đã chọn <strong>{tenHang(khachChon.carrier, khachChon.serviceCode)}</strong> và
-              trả phí {formatMoney(Number(khachChon.fee))}.
-              {hang !== khachChon.carrier && " Đổi hãng thì phần chênh phí là của shop."}
+          {customerChoice && (
+            <p className={carrier === customerChoice.carrier ? "muted" : "field-error"}>
+              Khách đã chọn <strong>{carrierName(customerChoice.carrier, customerChoice.serviceCode)}</strong> và
+              trả phí {formatMoney(Number(customerChoice.fee))}.
+              {carrier !== customerChoice.carrier && " Đổi hãng thì phần chênh phí là của shop."}
             </p>
           )}
         </div>
@@ -142,16 +142,16 @@ export function CreateShipmentDialog({
             id="ship-weight"
             type="number"
             min={1}
-            max={hang === "ghn" ? 19999 : 50000}
-            value={can}
-            onChange={(e) => setCan(e.target.value)}
+            max={carrier === "ghn" ? 19999 : 50000}
+            value={weight}
+            onChange={(e) => setWeight(e.target.value)}
           />
-          {!canHopLe && can !== "" && (
+          {!weightValid && weight !== "" && (
             <span className="field-error">
               Cân nặng phải từ 1 đến 50.000 g. Nặng hơn thì phải tách kiện.
             </span>
           )}
-          {canHopLe && ghnQuaNang && (
+          {weightValid && ghnTooHeavy && (
             <span className="field-error">
               GHN từ 20.000 g cần cân nặng và kích thước từng kiện. Ứng dụng
               chưa hỗ trợ nhập thông tin này; vui lòng chọn hãng khác. Không
@@ -169,16 +169,16 @@ export function CreateShipmentDialog({
               min={1}
               max={200}
               placeholder="Dài"
-              value={dai}
-              onChange={(e) => setDai(e.target.value)}
+              value={length}
+              onChange={(e) => setLength(e.target.value)}
             />
             <input
               type="number"
               min={1}
               max={200}
               placeholder="Rộng"
-              value={rong}
-              onChange={(e) => setRong(e.target.value)}
+              value={width}
+              onChange={(e) => setWidth(e.target.value)}
               aria-label="Chiều rộng"
             />
             <input
@@ -186,8 +186,8 @@ export function CreateShipmentDialog({
               min={1}
               max={200}
               placeholder="Cao"
-              value={cao}
-              onChange={(e) => setCao(e.target.value)}
+              value={height}
+              onChange={(e) => setHeight(e.target.value)}
               aria-label="Chiều cao"
             />
           </div>
@@ -205,8 +205,8 @@ export function CreateShipmentDialog({
             min={0}
             max={5000000}
             placeholder="0"
-            value={khaiGia}
-            onChange={(e) => setKhaiGia(e.target.value)}
+            value={declaredValue}
+            onChange={(e) => setDeclaredValue(e.target.value)}
           />
           <p className="muted">
             Hãng bồi thường theo số này khi vỡ hoặc mất. Tối đa 5.000.000 đ.
@@ -219,8 +219,8 @@ export function CreateShipmentDialog({
             id="ship-note"
             maxLength={500}
             placeholder="Giao giờ hành chính, gọi trước khi giao…"
-            value={ghiChu}
-            onChange={(e) => setGhiChu(e.target.value)}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
           />
         </div>
 
@@ -232,7 +232,7 @@ export function CreateShipmentDialog({
           </p>
         </div>
 
-        {loi && <span className="field-error">{loi}</span>}
+        {error && <span className="field-error">{error}</span>}
       </form>
     </Dialog>
   );

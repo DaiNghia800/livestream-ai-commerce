@@ -30,7 +30,7 @@ export function PublicTracking({ token }: { token: string }) {
   if (error || !data) {
     return (
       <div className={styles.wrap}>
-        <div className={styles.loi}>
+        <div className={styles.error}>
           <h1>Không tìm thấy đơn hàng</h1>
           <p>
             Đường dẫn có thể đã hết hạn hoặc bị sao chép thiếu. Liên hệ shop để
@@ -41,18 +41,18 @@ export function PublicTracking({ token }: { token: string }) {
     );
   }
 
-  const nhan = shipmentStatuses[data.status] ?? {
+  const label = shipmentStatuses[data.status] ?? {
     label: data.status,
     tone: "neutral" as const,
   };
-  const chuaCoMa = !data.trackingCode;
+  const noTrackingCode = !data.trackingCode;
 
   return (
     <div className={styles.wrap}>
       <div className={styles.card}>
         <div className={styles.top}>
           <p className={styles.eyebrow}>Theo dõi đơn hàng</p>
-          <p className={styles.status}>{nhan.label}</p>
+          <p className={styles.status}>{label.label}</p>
           {data.trackingCode && (
             <p className={styles.code}>
               {carrierLabels[data.carrier] ?? data.carrier} ·{" "}
@@ -61,10 +61,10 @@ export function PublicTracking({ token }: { token: string }) {
           )}
         </div>
 
-        {chuaCoMa ? (
+        {noTrackingCode ? (
           /* Chưa có mã bưu gửi thì nói thẳng là đang chuẩn bị, chứ
              không để trang trống làm khách tưởng đơn bị mất. */
-          <p className={styles.chuaCo}>
+          <p className={styles.notYet}>
             Shop đang chuẩn bị hàng. Khi đơn được bàn giao cho đơn vị vận
             chuyển, mã bưu gửi sẽ hiện ở đây.
           </p>
@@ -86,26 +86,26 @@ export function PublicTracking({ token }: { token: string }) {
             </div>
 
             {data.events.length === 0 ? (
-              <p className={styles.mocMoTa}>Chưa có cập nhật nào.</p>
+              <p className={styles.checkpointDescription}>Chưa có cập nhật nào.</p>
             ) : (
               <ol className={styles.timeline}>
                 {data.events.map((e, i) => (
                   <li
                     key={`${e.occurredAt}-${i}`}
-                    className={`${styles.moc} ${i === 0 ? styles.mocMoi : ""}`}
+                    className={`${styles.checkpoint} ${i === 0 ? styles.checkpointLatest : ""}`}
                   >
-                    <span className={styles.cham} />
-                    <span className={styles.mocTen}>
+                    <span className={styles.dot} />
+                    <span className={styles.checkpointName}>
                       {e.mappedStatus
                         ? (shipmentStatuses[e.mappedStatus]?.label ??
                           e.mappedStatus)
                         : "Cập nhật"}
                     </span>
-                    <span className={styles.mocGio}>
+                    <span className={styles.checkpointTime}>
                       {formatDateTime(e.occurredAt)}
                     </span>
                     {e.description && (
-                      <p className={styles.mocMoTa}>{e.description}</p>
+                      <p className={styles.checkpointDescription}>{e.description}</p>
                     )}
                   </li>
                 ))}

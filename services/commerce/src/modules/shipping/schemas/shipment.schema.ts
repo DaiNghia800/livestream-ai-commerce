@@ -2,7 +2,7 @@ import { z } from "zod";
 import { SUPPORTED_CARRIERS } from "../carriers/index.js";
 
 /** Chuỗi số tiền, không ép sang number để khỏi mất chính xác. */
-const SoTien = z
+const MoneyAmount = z
   .string()
   .regex(/^\d+(\.\d{1,2})?$/, { message: "Số tiền không hợp lệ" });
 
@@ -26,7 +26,7 @@ export const CreateShipmentSchema = z.object({
   heightCm: z.number().int().min(1).max(200).nullish(),
 
   // Khai giá để hãng bồi thường khi vỡ hoặc mất. Trần 5 triệu.
-  insuranceValue: SoTien.nullish(),
+  insuranceValue: MoneyAmount.nullish(),
 
   note: z.string().max(500).nullish(),
 });

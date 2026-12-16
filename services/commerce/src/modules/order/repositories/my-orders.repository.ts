@@ -14,7 +14,7 @@ import type { PoolClient } from "pg";
 import type { OrderStatus } from "../types/order.types.js";
 import { toDeterministicUuid } from "../../../shared/utils/uuid.util.js";
 
-export interface DonMua {
+export interface PurchasedOrder {
   id: string;
   orderCode: string;
   status: OrderStatus;
@@ -37,21 +37,21 @@ export interface DonMua {
 }
 
 /** Nhóm trạng thái cho tab trên màn Đơn mua. */
-export const NHOM_TRANG_THAI: Record<string, OrderStatus[]> = {
-  CHO_XAC_NHAN: ["DRAFT", "PENDING_CONFIRMATION"],
-  CHO_THANH_TOAN: ["AWAITING_PAYMENT"],
-  DANG_XU_LY: ["CONFIRMED", "PROCESSING"],
-  DANG_GIAO: ["SHIPPING"],
-  HOAN_THANH: ["COMPLETED"],
-  DA_HUY: ["CANCELLED", "EXPIRED", "RETURNED"],
+export const STATUS_GROUPS: Record<string, OrderStatus[]> = {
+  AWAITING_CONFIRMATION: ["DRAFT", "PENDING_CONFIRMATION"],
+  AWAITING_PAYMENT: ["AWAITING_PAYMENT"],
+  PROCESSING: ["CONFIRMED", "PROCESSING"],
+  SHIPPING: ["SHIPPING"],
+  COMPLETED: ["COMPLETED"],
+  CANCELLED: ["CANCELLED", "EXPIRED", "RETURNED"],
 };
 
 export async function listMyOrders(
   client: PoolClient,
   userId: number,
   opts: { statuses?: OrderStatus[] | null; limit: number }
-): Promise<DonMua[]> {
-  const r = await client.query<DonMua>(
+): Promise<PurchasedOrder[]> {
+  const r = await client.query<PurchasedOrder>(
     `SELECT o.id,
             o.order_code     AS "orderCode",
             o.status,

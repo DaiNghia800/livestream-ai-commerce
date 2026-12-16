@@ -28,102 +28,102 @@ import {
 } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import { AddressFormDialog, ChonDiaChiDialog } from "./address-book-dialog";
-import { ChonCachTra, DiaChiNhanHang, laLoiDoiGia, loiXacNhan, type PhuongThuc } from "./checkout-parts";
-import { KhoiChonVanChuyen, chuPhiShip, useChonVanChuyen } from "./chon-van-chuyen";
+import { AddressFormDialog, AddressPickerDialog } from "./address-book-dialog";
+import { PaymentMethodPicker, DeliveryAddress, isPriceChangedError, confirmErrorMessage, type PaymentMethod } from "./checkout-parts";
+import { ShippingPickerBlock, shippingFeeText, useShippingPicker } from "./shipping-picker";
 import { CustomerBankTransfer } from "./customer-bank-transfer";
 import { CustomerOnlinePayment } from "./customer-online-payment";
 import styles from "./cart-drawer.module.css";
 
 /** Giỏ của tài khoản trong phiên; null khi chưa chốt gì hoặc chưa đăng nhập. */
-export function useGioHang(livestreamId: string | null, daDangNhap: boolean) {
+export function useCart(livestreamId: string | null, loggedIn: boolean) {
   const { data, loading, error, reload } = useApi(
-    () => (livestreamId && daDangNhap ? cartApi.get(livestreamId) : Promise.resolve(null)),
-    [livestreamId, daDangNhap],
+    () => (livestreamId && loggedIn ? cartApi.get(livestreamId) : Promise.resolve(null)),
+    [livestreamId, loggedIn],
   );
-  const gio: CartOrder | null = data ?? null;
-  const soMon = (gio?.items ?? []).reduce((t, i) => t + i.quantity, 0);
-  return { gio, dangTai: loading, loi: error, taiLai: reload, soMon };
+  const cart: CartOrder | null = data ?? null;
+  const itemCount = (cart?.items ?? []).reduce((t, i) => t + i.quantity, 0);
+  return { cart, loading, error, reload, itemCount };
 }
 
 /** Món vừa được thêm, so giỏ trước và sau — để toast nói đúng tên. */
-export function monVuaThem(truoc: CartOrder | null, sau: CartOrder | null): string[] {
-  if (!sau) return [];
-  const cu = new Map((truoc?.items ?? []).map((i) => [i.skuId, i.quantity]));
-  return sau.items
-    .filter((i) => i.quantity > (cu.get(i.skuId) ?? 0))
-    .map((i) => `${i.quantity - (cu.get(i.skuId) ?? 0)} × ${i.productName || i.skuCode || "sản phẩm"}`);
+export function justAddedItem(before: CartOrder | null, after: CartOrder | null): string[] {
+  if (!after) return [];
+  const previous = new Map((before?.items ?? []).map((i) => [i.skuId, i.quantity]));
+  return after.items
+    .filter((i) => i.quantity > (previous.get(i.skuId) ?? 0))
+    .map((i) => `${i.quantity - (previous.get(i.skuId) ?? 0)} × ${i.productName || i.skuCode || "sản phẩm"}`);
 }
 
-type Buoc = "gio" | "xacNhan" | "xong";
+type Step = "cart" | "confirm" | "done";
 
 export function CartDrawer({
   open,
   onClose,
-  gio,
-  dangTai,
-  taiLai,
+  cart,
+  loading,
+  reload,
 }: {
   open: boolean;
   onClose: () => void;
-  gio: CartOrder | null;
-  dangTai: boolean;
-  taiLai: () => void;
+  cart: CartOrder | null;
+  loading: boolean;
+  reload: () => void;
 }) {
-  const [buoc, setBuoc] = useState<Buoc>("gio");
-  const [ketQua, setKetQua] = useState<{ token: string; amount: string; phuongThuc: PhuongThuc } | null>(null);
+  const [step, setStep] = useState<Step>("cart");
+  const [result, setResult] = useState<{ token: string; amount: string; method: PaymentMethod } | null>(null);
 
   // Mọi đường đóng đều đi qua đây để lần mở sau bắt đầu lại từ giỏ.
-  function dong() {
-    setBuoc("gio");
-    setKetQua(null);
+  function close() {
+    setStep("cart");
+    setResult(null);
     onClose();
   }
 
   useEffect(() => {
     if (!open) return;
-    const phim = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dong();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
     };
-    document.addEventListener("keydown", phim);
-    return () => document.removeEventListener("keydown", phim);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   if (!open) return null;
 
   return (
-    <div className={styles.lop}>
-      <button type="button" className={styles.phu} aria-label="Đóng giỏ hàng" onClick={dong} />
-      <aside className={styles.ngan} role="dialog" aria-modal="true" aria-label="Giỏ hàng" data-testid="gio-hang">
-        <header className={styles.dau}>
-          {buoc === "xacNhan" ? (
-            <button type="button" className={styles.nutLui} onClick={() => setBuoc("gio")} aria-label="Quay lại giỏ">
+    <div className={styles.layer}>
+      <button type="button" className={styles.scrim} aria-label="Đóng giỏ hàng" onClick={close} />
+      <aside className={styles.drawer} role="dialog" aria-modal="true" aria-label="Giỏ hàng" data-testid="cart-drawer">
+        <header className={styles.header}>
+          {step === "confirm" ? (
+            <button type="button" className={styles.backButton} onClick={() => setStep("cart")} aria-label="Quay lại giỏ">
               <ChevronLeft size={18} aria-hidden="true" />
             </button>
           ) : (
-            <ShoppingCart size={18} aria-hidden="true" className={styles.iconDau} />
+            <ShoppingCart size={18} aria-hidden="true" className={styles.headerIcon} />
           )}
-          <h2>{buoc === "gio" ? "Giỏ hàng" : buoc === "xacNhan" ? "Xác nhận mua hàng" : "Đã chốt đơn"}</h2>
-          <button type="button" className={styles.nutDong} onClick={dong} aria-label="Đóng giỏ hàng" autoFocus>
+          <h2>{step === "cart" ? "Giỏ hàng" : step === "confirm" ? "Xác nhận mua hàng" : "Đã chốt đơn"}</h2>
+          <button type="button" className={styles.closeButton} onClick={close} aria-label="Đóng giỏ hàng" autoFocus>
             <X size={18} aria-hidden="true" />
           </button>
         </header>
 
-        {buoc === "gio" && (
-          <BuocGio gio={gio} dangTai={dangTai} taiLai={taiLai} onMua={() => setBuoc("xacNhan")} />
+        {step === "cart" && (
+          <CartStep cart={cart} loading={loading} reload={reload} onBuy={() => setStep("confirm")} />
         )}
-        {buoc === "xacNhan" && gio && (
-          <BuocXacNhan
-            gio={gio}
-            onXong={(kq) => {
-              setKetQua(kq);
-              setBuoc("xong");
-              taiLai();
+        {step === "confirm" && cart && (
+          <ConfirmStep
+            cart={cart}
+            onDone={(result) => {
+              setResult(result);
+              setStep("done");
+              reload();
             }}
           />
         )}
-        {buoc === "xong" && ketQua && <BuocXong ketQua={ketQua} onDong={dong} />}
+        {step === "done" && result && <DoneStep result={result} onClose={close} />}
       </aside>
     </div>
   );
@@ -133,39 +133,39 @@ export function CartDrawer({
 // Bước 1 — giỏ
 // ───────────────────────────────────────────────────────────────────
 
-function BuocGio({
-  gio,
-  dangTai,
-  taiLai,
-  onMua,
+function CartStep({
+  cart,
+  loading,
+  reload,
+  onBuy,
 }: {
-  gio: CartOrder | null;
-  dangTai: boolean;
-  taiLai: () => void;
-  onMua: () => void;
+  cart: CartOrder | null;
+  loading: boolean;
+  reload: () => void;
+  onBuy: () => void;
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [loi, setLoi] = useState("");
+  const [error, setError] = useState("");
 
-  async function doi(itemId: string, viec: () => Promise<unknown>) {
+  async function change(itemId: string, task: () => Promise<unknown>) {
     setBusyId(itemId);
-    setLoi("");
+    setError("");
     try {
-      await viec();
-      taiLai();
+      await task();
+      reload();
     } catch (err) {
-      setLoi(err instanceof Error ? err.message : "Không cập nhật được giỏ.");
+      setError(err instanceof Error ? err.message : "Không cập nhật được giỏ.");
     } finally {
       setBusyId(null);
     }
   }
 
-  if (dangTai && !gio) {
+  if (loading && !cart) {
     return <p className={`muted ${styles.than}`}>Đang tải giỏ…</p>;
   }
-  if (!gio || gio.items.length === 0) {
+  if (!cart || cart.items.length === 0) {
     return (
-      <div className={styles.trong}>
+      <div className={styles.empty}>
         <ShoppingCart size={40} strokeWidth={1.25} aria-hidden="true" />
         <p>Giỏ hàng trống.</p>
         <p className="muted">Bình luận mã sản phẩm trong phiên, AI sẽ bỏ vào giỏ cho bạn.</p>
@@ -173,31 +173,31 @@ function BuocGio({
     );
   }
 
-  const soMon = gio.items.reduce((t, i) => t + i.quantity, 0);
+  const itemCount = cart.items.reduce((t, i) => t + i.quantity, 0);
 
   return (
     <>
-      <ul className={styles.danhSach}>
-        {gio.items.map((item) => (
-          <li key={item.id} className={styles.mon} data-testid="mon-trong-gio">
+      <ul className={styles.list}>
+        {cart.items.map((item) => (
+          <li key={item.id} className={styles.lineItem} data-testid="cart-item">
             {item.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img className={styles.anh} src={item.imageUrl} alt="" loading="lazy" />
+              <img className={styles.image} src={item.imageUrl} alt="" loading="lazy" />
             ) : (
-              <span className={styles.anhTrong} aria-hidden="true" />
+              <span className={styles.imagePlaceholder} aria-hidden="true" />
             )}
-            <div className={styles.monThan}>
+            <div className={styles.lineItemBody}>
               <strong>{item.productName || item.skuCode || `Mã ${item.skuId}`}</strong>
               <span className="muted">
                 {item.variantName ? `${item.variantName} · ` : ""}{item.skuCode}
               </span>
-              <span className={styles.gia}>{formatMoney(Number(item.unitPrice))}</span>
-              <div className={styles.soLuong} role="group" aria-label={`Số lượng ${item.productName ?? item.skuCode ?? ""}`}>
+              <span className={styles.price}>{formatMoney(Number(item.unitPrice))}</span>
+              <div className={styles.quantity} role="group" aria-label={`Số lượng ${item.productName ?? item.skuCode ?? ""}`}>
                 <button
                   type="button"
                   aria-label="Giảm số lượng"
                   disabled={busyId !== null || item.quantity <= 1}
-                  onClick={() => doi(item.id, () => cartApi.setQuantity(item.id, item.quantity - 1))}
+                  onClick={() => change(item.id, () => cartApi.setQuantity(item.id, item.quantity - 1))}
                 >
                   <Minus size={14} aria-hidden="true" />
                 </button>
@@ -206,33 +206,33 @@ function BuocGio({
                   type="button"
                   aria-label="Tăng số lượng"
                   disabled={busyId !== null || item.quantity >= 100}
-                  onClick={() => doi(item.id, () => cartApi.setQuantity(item.id, item.quantity + 1))}
+                  onClick={() => change(item.id, () => cartApi.setQuantity(item.id, item.quantity + 1))}
                 >
                   <Plus size={14} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  className={styles.nutXoa}
+                  className={styles.removeButton}
                   aria-label={`Bỏ ${item.productName ?? item.skuCode ?? "món"} khỏi giỏ`}
                   disabled={busyId !== null}
-                  onClick={() => doi(item.id, () => cartApi.remove(item.id))}
+                  onClick={() => change(item.id, () => cartApi.remove(item.id))}
                 >
                   <Trash2 size={14} aria-hidden="true" /> Xoá
                 </button>
               </div>
             </div>
-            <strong className={styles.thanhTien}>{formatMoney(item.quantity * Number(item.unitPrice))}</strong>
+            <strong className={styles.lineTotal}>{formatMoney(item.quantity * Number(item.unitPrice))}</strong>
           </li>
         ))}
       </ul>
-      {loi && <p className="notice notice-danger" role="alert">{loi}</p>}
-      <footer className={styles.chan}>
-        <div className={styles.tong}>
-          <span>Tạm tính ({soMon} sản phẩm)</span>
-          <strong>{formatMoney(Number(gio.totalAmount))}</strong>
+      {error && <p className="notice notice-danger" role="alert">{error}</p>}
+      <footer className={styles.footer}>
+        <div className={styles.total}>
+          <span>Tạm tính ({itemCount} sản phẩm)</span>
+          <strong>{formatMoney(Number(cart.totalAmount))}</strong>
         </div>
         <p className="muted">Hàng chỉ được trừ kho khi bạn xác nhận; phí ship shop báo sau khi chốt địa chỉ.</p>
-        <Button onClick={onMua} disabled={busyId !== null} className={styles.nutChinh}>
+        <Button onClick={onBuy} disabled={busyId !== null} className={styles.primaryButton}>
           Xác nhận mua hàng
         </Button>
       </footer>
@@ -244,103 +244,103 @@ function BuocGio({
 // Bước 2 — địa chỉ + cách trả + xác nhận (giữ tồn ở đây)
 // ───────────────────────────────────────────────────────────────────
 
-function BuocXacNhan({
-  gio,
-  onXong,
+function ConfirmStep({
+  cart,
+  onDone,
 }: {
-  gio: CartOrder;
-  onXong: (kq: { token: string; amount: string; phuongThuc: PhuongThuc }) => void;
+  cart: CartOrder;
+  onDone: (result: { token: string; amount: string; method: PaymentMethod }) => void;
 }) {
-  const soDiaChi = useApi(() => addressBookApi.list(), []);
-  const [chonDiaChiId, setChonDiaChiId] = useState<string | null>(null);
-  const [hopThoai, setHopThoai] = useState<"chon" | "them" | null>(null);
+  const addressBook = useApi(() => addressBookApi.list(), []);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"pick" | "add" | null>(null);
   const [note, setNote] = useState("");
-  const [payment, setPayment] = useState<PhuongThuc>("COD");
+  const [payment, setPayment] = useState<PaymentMethod>("COD");
   const [busy, setBusy] = useState(false);
-  const [loi, setLoi] = useState("");
+  const [error, setError] = useState("");
 
-  const dsDiaChi = soDiaChi.data ?? null;
-  const diaChiChon: UserAddress | null = dsDiaChi
-    ? dsDiaChi.find((d) => d.id === chonDiaChiId) ?? dsDiaChi.find((d) => d.isDefault) ?? dsDiaChi[0] ?? null
+  const addresses = addressBook.data ?? null;
+  const selectedAddress: UserAddress | null = addresses
+    ? addresses.find((d) => d.id === selectedAddressId) ?? addresses.find((d) => d.isDefault) ?? addresses[0] ?? null
     : null;
 
   // Giỏ đã là đơn nháp trên server nên hỏi bảng giá theo token.
-  const token = gio.confirmToken;
-  const ship = useChonVanChuyen(
-    token && diaChiChon
+  const token = cart.confirmToken;
+  const ship = useShippingPicker(
+    token && selectedAddress
       ? () =>
           ordersApi.shippingOptions(token, {
-            provinceName: diaChiChon.provinceName,
-            wardCode: diaChiChon.wardCode,
-            streetLine: diaChiChon.streetLine,
+            provinceName: selectedAddress.provinceName,
+            wardCode: selectedAddress.wardCode,
+            streetLine: selectedAddress.streetLine,
             paymentMethod: payment,
           })
       : null,
-    [token, diaChiChon?.provinceName, diaChiChon?.wardCode, diaChiChon?.streetLine, payment],
+    [token, selectedAddress?.provinceName, selectedAddress?.wardCode, selectedAddress?.streetLine, payment],
   );
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || !diaChiChon || !token) return;
+    if (busy || !selectedAddress || !token) return;
     setBusy(true);
-    setLoi("");
+    setError("");
     try {
-      const don = await ordersApi.confirm(token, {
-        recipientName: diaChiChon.recipientName,
-        recipientPhone: diaChiChon.recipientPhone,
-        provinceName: diaChiChon.provinceName,
-        wardCode: diaChiChon.wardCode,
-        streetLine: diaChiChon.streetLine,
+      const order = await ordersApi.confirm(token, {
+        recipientName: selectedAddress.recipientName,
+        recipientPhone: selectedAddress.recipientPhone,
+        provinceName: selectedAddress.provinceName,
+        wardCode: selectedAddress.wardCode,
+        streetLine: selectedAddress.streetLine,
         note: note.trim(),
         paymentMethod: payment,
-        shippingOption: ship.luaChon,
+        shippingOption: ship.choice,
       });
       // Số tiền phải trả đọc từ server: đã gồm phí ship khách chọn.
-      onXong({ token, amount: don.totalAmount, phuongThuc: payment });
+      onDone({ token, amount: order.totalAmount, method: payment });
     } catch (err) {
-      setLoi(loiXacNhan(err, gio.items));
-      if (laLoiDoiGia(err)) ship.reload();
+      setError(confirmErrorMessage(err, cart.items));
+      if (isPriceChangedError(err)) ship.reload();
     } finally {
       setBusy(false);
     }
   }
 
-  const soMon = gio.items.reduce((t, i) => t + i.quantity, 0);
+  const itemCount = cart.items.reduce((t, i) => t + i.quantity, 0);
 
   return (
     <>
-      <form id="form-gio-xac-nhan" className={styles.formXacNhan} onSubmit={submit}>
-        <section className={styles.khoi}>
-          <DiaChiNhanHang
-            dangTai={!dsDiaChi && !soDiaChi.error}
-            diaChi={diaChiChon}
-            onDoi={() => setHopThoai("chon")}
-            onThem={() => setHopThoai("them")}
+      <form id="cart-confirm-form" className={styles.confirmForm} onSubmit={submit}>
+        <section className={styles.block}>
+          <DeliveryAddress
+            loading={!addresses && !addressBook.error}
+            address={selectedAddress}
+            onChange={() => setDialog("pick")}
+            onAdd={() => setDialog("add")}
           />
         </section>
 
-        <section className={styles.khoi}>
+        <section className={styles.block}>
           <h3>Phương thức vận chuyển</h3>
-          <KhoiChonVanChuyen ship={ship} />
+          <ShippingPickerBlock ship={ship} />
         </section>
 
-        <section className={styles.khoi}>
+        <section className={styles.block}>
           <h3>Phương thức thanh toán</h3>
-          <div className={styles.cachTraDanhSach}>
-            <ChonCachTra value="COD" chon={payment} onChon={setPayment} ten="COD – Thanh toán khi nhận hàng" mo="Kiểm tra hàng rồi trả tiền mặt." />
-            <ChonCachTra value="ONLINE" chon={payment} onChon={setPayment} ten="Chuyển khoản / ví điện tử" mo="Quét QR hoặc chọn cổng ngay sau khi xác nhận." />
+          <div className={styles.paymentMethodList}>
+            <PaymentMethodPicker value="COD" selected={payment} onSelect={setPayment} name="COD – Thanh toán khi nhận hàng" open="Kiểm tra hàng rồi trả tiền mặt." />
+            <PaymentMethodPicker value="ONLINE" selected={payment} onSelect={setPayment} name="Chuyển khoản / ví điện tử" open="Quét QR hoặc chọn cổng ngay sau khi xác nhận." />
           </div>
         </section>
 
-        <section className={styles.khoi}>
-          <label htmlFor="gio-note">Ghi chú cho shipper (không bắt buộc)</label>
-          <textarea id="gio-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Giao giờ hành chính, gọi trước khi giao." />
+        <section className={styles.block}>
+          <label htmlFor="cart-note">Ghi chú cho shipper (không bắt buộc)</label>
+          <textarea id="cart-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Giao giờ hành chính, gọi trước khi giao." />
         </section>
 
-        <section className={styles.khoi}>
-          <h3>Đơn hàng ({soMon} sản phẩm)</h3>
-          <ul className={styles.tomTat}>
-            {gio.items.map((i) => (
+        <section className={styles.block}>
+          <h3>Đơn hàng ({itemCount} sản phẩm)</h3>
+          <ul className={styles.summary}>
+            {cart.items.map((i) => (
               <li key={i.id}>
                 <span>{i.quantity} × {i.productName || i.skuCode}</span>
                 <span>{formatMoney(i.quantity * Number(i.unitPrice))}</span>
@@ -349,43 +349,43 @@ function BuocXacNhan({
           </ul>
         </section>
 
-        {loi && <p className="notice notice-danger" role="alert">{loi}</p>}
+        {error && <p className="notice notice-danger" role="alert">{error}</p>}
       </form>
 
-      <footer className={styles.chan}>
-        <div className={styles.tong}>
+      <footer className={styles.footer}>
+        <div className={styles.total}>
           <span>Tổng thanh toán</span>
-          <strong data-testid="tong-thanh-toan">{formatMoney(Number(gio.totalAmount) + ship.phiShip)}</strong>
-          <span className="muted" data-testid="phi-van-chuyen">Phí ship: {chuPhiShip(ship, formatMoney)}</span>
+          <strong data-testid="grand-total">{formatMoney(Number(cart.totalAmount) + ship.shippingFee)}</strong>
+          <span className="muted" data-testid="shipping-fee">Phí ship: {shippingFeeText(ship, formatMoney)}</span>
         </div>
         <Button
           type="submit"
-          form="form-gio-xac-nhan"
-          disabled={busy || !diaChiChon || ship.dangLayPhi}
-          className={styles.nutChinh}
+          form="cart-confirm-form"
+          disabled={busy || !selectedAddress || ship.loadingFee}
+          className={styles.primaryButton}
         >
-          {busy ? "Đang xác nhận…" : ship.dangLayPhi ? "Đang lấy phí vận chuyển…" : "Xác nhận đơn hàng"}
+          {busy ? "Đang xác nhận…" : ship.loadingFee ? "Đang lấy phí vận chuyển…" : "Xác nhận đơn hàng"}
         </Button>
       </footer>
 
-      {hopThoai === "chon" && dsDiaChi && (
-        <ChonDiaChiDialog
-          items={dsDiaChi}
-          chonId={diaChiChon?.id ?? null}
-          onChon={setChonDiaChiId}
-          onClose={() => setHopThoai(null)}
-          onDoi={() => soDiaChi.reload()}
+      {dialog === "pick" && addresses && (
+        <AddressPickerDialog
+          items={addresses}
+          selectedId={selectedAddress?.id ?? null}
+          onSelect={setSelectedAddressId}
+          onClose={() => setDialog(null)}
+          onChange={() => addressBook.reload()}
         />
       )}
-      {hopThoai === "them" && (
+      {dialog === "add" && (
         <AddressFormDialog
-          banDau={null}
-          laDauTien={(dsDiaChi?.length ?? 0) === 0}
-          onClose={() => setHopThoai(null)}
+          initial={null}
+          isFirst={(addresses?.length ?? 0) === 0}
+          onClose={() => setDialog(null)}
           onSaved={(d) => {
-            setChonDiaChiId(d.id);
-            setHopThoai(null);
-            soDiaChi.reload();
+            setSelectedAddressId(d.id);
+            setDialog(null);
+            addressBook.reload();
           }}
         />
       )}
@@ -397,17 +397,17 @@ function BuocXacNhan({
 // Bước 3 — đã chốt
 // ───────────────────────────────────────────────────────────────────
 
-function BuocXong({
-  ketQua,
-  onDong,
+function DoneStep({
+  result,
+  onClose,
 }: {
-  ketQua: { token: string; amount: string; phuongThuc: PhuongThuc };
-  onDong: () => void;
+  result: { token: string; amount: string; method: PaymentMethod };
+  onClose: () => void;
 }) {
   return (
     <>
       <div className={styles.than}>
-        {ketQua.phuongThuc === "COD" ? (
+        {result.method === "COD" ? (
           <div className="notice notice-info" role="status">
             <strong>Đã chốt đơn.</strong> Bạn thanh toán bằng tiền mặt khi nhận hàng. Shop sẽ đóng gói và bàn giao cho đơn vị vận chuyển.
           </div>
@@ -416,14 +416,14 @@ function BuocXong({
             <div className="notice notice-info" role="status">
               <strong>Đã chốt đơn.</strong> Chọn cổng hoặc quét QR để thanh toán ngay.
             </div>
-            <CustomerOnlinePayment token={ketQua.token} amount={ketQua.amount} />
-            <CustomerBankTransfer token={ketQua.token} />
+            <CustomerOnlinePayment token={result.token} amount={result.amount} />
+            <CustomerBankTransfer token={result.token} />
           </>
         )}
       </div>
-      <footer className={styles.chan}>
-        <Link className="button button-secondary" href="/orders" onClick={onDong}>Xem đơn mua</Link>
-        <Button onClick={onDong}>Tiếp tục xem live</Button>
+      <footer className={styles.footer}>
+        <Link className="button button-secondary" href="/orders" onClick={onClose}>Xem đơn mua</Link>
+        <Button onClick={onClose}>Tiếp tục xem live</Button>
       </footer>
     </>
   );

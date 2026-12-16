@@ -180,8 +180,8 @@ test("ô Đã thu cộng cả khoản khách mới trả một phần", async ({
 
   // Lọc theo status === "PAID" sẽ bỏ sót khoản chuyển một nửa — tiền
   // đó đã nằm trong tài khoản shop rồi.
-  const tong =
+  const sum =
     Number(PAYMENT_PAID.paidAmount) + Number(PAYMENT_UNDERPAID.paidAmount);
   const o = page.locator(".metric-grid > *", { hasText: "Đã thu" });
-  await expect(o).toContainText(tong.toLocaleString("vi-VN"));
+  await expect(o).toContainText(sum.toLocaleString("vi-VN"));
 });

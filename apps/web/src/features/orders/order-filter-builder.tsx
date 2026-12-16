@@ -69,7 +69,7 @@ interface FieldDef {
   pick?: (o: OrderListItem, now: number) => string | number | null;
 }
 
-const LA = [
+const IS_OPERATORS = [
   { value: "is", label: "là" },
   { value: "isNot", label: "không phải" },
 ];
@@ -85,7 +85,7 @@ export const FIELDS: FieldDef[] = [
     label: "Trạng thái đơn",
     icon: ListFilter,
     kind: "multi",
-    ops: LA,
+    ops: IS_OPERATORS,
     options: statusOptions,
     pick: (o) => o.status,
   },
@@ -94,7 +94,7 @@ export const FIELDS: FieldDef[] = [
     label: "Thanh toán",
     icon: Wallet,
     kind: "multi",
-    ops: LA,
+    ops: IS_OPERATORS,
     options: [
       { value: "PAID", label: "Đã thu đủ" },
       { value: "PENDING", label: "Chưa thu đủ" },
@@ -108,7 +108,7 @@ export const FIELDS: FieldDef[] = [
     label: "Nguồn đơn",
     icon: Tag,
     kind: "multi",
-    ops: LA,
+    ops: IS_OPERATORS,
     options: Object.entries(orderSources).map(([value, label]) => ({
       value,
       label,
@@ -120,7 +120,7 @@ export const FIELDS: FieldDef[] = [
     label: "Giữ hàng",
     icon: Clock,
     kind: "multi",
-    ops: LA,
+    ops: IS_OPERATORS,
     options: [
       { value: "HOLDING", label: "Đang giữ tồn" },
       { value: "EXPIRING", label: "Còn dưới 1 phút" },
@@ -128,8 +128,8 @@ export const FIELDS: FieldDef[] = [
     ],
     pick: (o, now) => {
       if (!o.heldUntil) return "NONE";
-      const con = (new Date(o.heldUntil).getTime() - now) / 1000;
-      return con < 60 ? "EXPIRING" : "HOLDING";
+      const secondsLeft = (new Date(o.heldUntil).getTime() - now) / 1000;
+      return secondsLeft < 60 ? "EXPIRING" : "HOLDING";
     },
   },
   {
@@ -145,7 +145,7 @@ export const FIELDS: FieldDef[] = [
     label: "Thu hộ COD",
     icon: Truck,
     kind: "multi",
-    ops: LA,
+    ops: IS_OPERATORS,
     options: [
       { value: "BLOCKED", label: "Bị chặn" },
       { value: "ALLOWED", label: "Được phép" },
@@ -161,10 +161,10 @@ export const FIELDS: FieldDef[] = [
  * mới bấm thêm từng cái. Bốn trường hay dùng nhất bày sẵn, chưa chọn
  * giá trị nên chưa lọc gì — thừa thì bấm dấu trừ để bỏ.
  */
-export const MAC_DINH: FieldKey[] = ["status", "payment", "source", "hold"];
+export const DEFAULT_FIELDS: FieldKey[] = ["status", "payment", "source", "hold"];
 
-export function rowsMacDinh(): FilterRow[] {
-  return MAC_DINH.map(newRow);
+export function defaultRows(): FilterRow[] {
+  return DEFAULT_FIELDS.map(newRow);
 }
 
 export function fieldDef(key: FieldKey): FieldDef {
@@ -190,84 +190,84 @@ export function newRow(field: FieldKey): FilterRow {
  * rỗng — nếu không, mỗi lần bấm thêm điều kiện là bảng trắng xoá và
  * người dùng tưởng mình làm hỏng.
  */
-function coHieuLuc(row: FilterRow): boolean {
+function isActive(row: FilterRow): boolean {
   const def = fieldDef(row.field);
   if (def.kind === "multi") return row.values.length > 0;
   return row.from !== "" || row.to !== "";
 }
 
-function khop(row: FilterRow, order: OrderListItem, now: number): boolean {
+function match(row: FilterRow, order: OrderListItem, now: number): boolean {
   const def = fieldDef(row.field);
-  const giaTri = def.pick!(order, now);
+  const value = def.pick!(order, now);
 
   if (def.kind === "range") {
-    const so = Number(giaTri);
-    if (row.from !== "" && so < Number(row.from)) return false;
-    if (row.to !== "" && so > Number(row.to)) return false;
+    const num = Number(value);
+    if (row.from !== "" && num < Number(row.from)) return false;
+    if (row.to !== "" && num > Number(row.to)) return false;
     return true;
   }
 
-  const co = row.values.includes(String(giaTri));
-  return row.op === "isNot" ? !co : co;
+  const matches = row.values.includes(String(value));
+  return row.op === "isNot" ? !matches : matches;
 }
 
 /** Áp toàn bộ điều kiện lên một đơn. */
-export function apDung(
+export function applyFilters(
   rows: FilterRow[],
   mode: MatchMode,
   order: OrderListItem,
   now: number,
 ): boolean {
-  const dung = rows.filter(coHieuLuc);
-  if (dung.length === 0) return true;
+  const valid = rows.filter(isActive);
+  if (valid.length === 0) return true;
   return mode === "ALL"
-    ? dung.every((r) => khop(r, order, now))
-    : dung.some((r) => khop(r, order, now));
+    ? valid.every((r) => match(r, order, now))
+    : valid.some((r) => match(r, order, now));
 }
 
-export function demDieuKien(rows: FilterRow[]): number {
-  return rows.filter(coHieuLuc).length;
+export function countConditions(rows: FilterRow[]): number {
+  return rows.filter(isActive).length;
 }
 
 // ── Giao diện ───────────────────────────────────────────────────────
 
 /** Đóng popover khi bấm ra ngoài hoặc bấm Esc. */
-export function useDongKhiBamNgoai(mo: boolean, dong: () => void) {
+export function useCloseOnOutsideClick(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!mo) return;
+    if (!open) return;
 
-    const ngoai = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) dong();
+    const onOutsideClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) close();
     };
-    const phim = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dong();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
     };
 
-    document.addEventListener("mousedown", ngoai);
-    document.addEventListener("keydown", phim);
+    document.addEventListener("mousedown", onOutsideClick);
+    document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", ngoai);
-      document.removeEventListener("keydown", phim);
+      document.removeEventListener("mousedown", onOutsideClick);
+      document.removeEventListener("keydown", onKeyDown);
     };
-  }, [mo, dong]);
+  }, [open, close]);
 
   return ref;
 }
 
-function ChonNhieu({
+function MultiSelect({
   row,
   onChange,
 }: {
   row: FilterRow;
   onChange: (values: string[]) => void;
 }) {
-  const [mo, setMo] = useState(false);
-  const ref = useDongKhiBamNgoai(mo, () => setMo(false));
+  const [open, setOpen] = useState(false);
+  const ref = useCloseOnOutsideClick(open, () => setOpen(false));
   const def = fieldDef(row.field);
 
-  const nhan =
+  const label =
     row.values.length === 0
       ? "Chọn giá trị…"
       : row.values
@@ -279,34 +279,34 @@ function ChonNhieu({
       <button
         type="button"
         className={styles.multiTrigger}
-        aria-expanded={mo}
+        aria-expanded={open}
         aria-label={`Giá trị cho ${def.label}`}
-        onClick={() => setMo((v) => !v)}
+        onClick={() => setOpen((v) => !v)}
       >
         <span
           className={`${styles.multiValue} ${
             row.values.length === 0 ? styles.multiPlaceholder : ""
           }`}
         >
-          {nhan}
+          {label}
         </span>
         <span aria-hidden="true">▾</span>
       </button>
 
-      {mo && (
+      {open && (
         <div className={styles.popover} role="listbox" aria-multiselectable="true">
           {def.options!.map((o) => {
-            const chon = row.values.includes(o.value);
+            const selected = row.values.includes(o.value);
             return (
               <button
                 key={o.value}
                 type="button"
                 role="option"
-                aria-selected={chon}
-                className={`${styles.option} ${chon ? styles.optionOn : ""}`}
+                aria-selected={selected}
+                className={`${styles.option} ${selected ? styles.optionOn : ""}`}
                 onClick={() =>
                   onChange(
-                    chon
+                    selected
                       ? row.values.filter((v) => v !== o.value)
                       : [...row.values, o.value],
                   )
@@ -315,7 +315,7 @@ function ChonNhieu({
                 <Check
                   size={14}
                   aria-hidden="true"
-                  style={{ opacity: chon ? 1 : 0.15 }}
+                  style={{ opacity: selected ? 1 : 0.15 }}
                 />
                 {o.label}
               </button>
@@ -334,7 +334,7 @@ export interface FilterBuilderProps {
   onModeChange: (mode: MatchMode) => void;
   onReset: () => void;
   /** Số đơn còn lại sau khi lọc, hiện ở chân bảng. */
-  ketQua: number;
+  result: number;
 }
 
 export function OrderFilterBuilder({
@@ -343,15 +343,15 @@ export function OrderFilterBuilder({
   onRowsChange,
   onModeChange,
   onReset,
-  ketQua,
+  result,
 }: FilterBuilderProps) {
-  const [moThem, setMoThem] = useState(false);
-  const refThem = useDongKhiBamNgoai(moThem, () => setMoThem(false));
+  const [addOpen, setAddOpen] = useState(false);
+  const addRef = useCloseOnOutsideClick(addOpen, () => setAddOpen(false));
 
-  const daDung = new Set(rows.map((r) => r.field));
-  const conLai = FIELDS.filter((f) => !daDung.has(f.key));
+  const usedFields = new Set(rows.map((r) => r.field));
+  const remaining = FIELDS.filter((f) => !usedFields.has(f.key));
 
-  function sua(id: string, patch: Partial<FilterRow>) {
+  function edit(id: string, patch: Partial<FilterRow>) {
     onRowsChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
@@ -394,7 +394,7 @@ export function OrderFilterBuilder({
                   aria-label={`Phép so cho ${def.label}`}
                   value={row.op}
                   disabled={def.ops.length === 1}
-                  onChange={(e) => sua(row.id, { op: e.target.value })}
+                  onChange={(e) => edit(row.id, { op: e.target.value })}
                 >
                   {def.ops.map((o) => (
                     <option key={o.value} value={o.value}>
@@ -404,9 +404,9 @@ export function OrderFilterBuilder({
                 </select>
 
                 {def.kind === "multi" && (
-                  <ChonNhieu
+                  <MultiSelect
                     row={row}
-                    onChange={(values) => sua(row.id, { values })}
+                    onChange={(values) => edit(row.id, { values })}
                   />
                 )}
 
@@ -420,7 +420,7 @@ export function OrderFilterBuilder({
                       placeholder="Từ"
                       aria-label={`${def.label} từ`}
                       value={row.from}
-                      onChange={(e) => sua(row.id, { from: e.target.value })}
+                      onChange={(e) => edit(row.id, { from: e.target.value })}
                     />
                     <span className={styles.rangeDash} aria-hidden="true">
                       –
@@ -433,7 +433,7 @@ export function OrderFilterBuilder({
                       placeholder="Đến"
                       aria-label={`${def.label} đến`}
                       value={row.to}
-                      onChange={(e) => sua(row.id, { to: e.target.value })}
+                      onChange={(e) => edit(row.id, { to: e.target.value })}
                     />
                   </div>
                 )}
@@ -452,23 +452,23 @@ export function OrderFilterBuilder({
         </div>
       )}
 
-      <div className={styles.addWrap} ref={refThem}>
+      <div className={styles.addWrap} ref={addRef}>
         <button
           type="button"
           className={styles.add}
-          disabled={conLai.length === 0}
-          aria-expanded={moThem}
+          disabled={remaining.length === 0}
+          aria-expanded={addOpen}
           title={
-            conLai.length === 0 ? "Đã dùng hết các trường lọc" : undefined
+            remaining.length === 0 ? "Đã dùng hết các trường lọc" : undefined
           }
-          onClick={() => setMoThem((v) => !v)}
+          onClick={() => setAddOpen((v) => !v)}
         >
           <Plus size={16} aria-hidden="true" /> Thêm điều kiện
         </button>
 
-        {moThem && conLai.length > 0 && (
+        {addOpen && remaining.length > 0 && (
           <div className={styles.addMenu} role="menu">
-            {conLai.map((f) => {
+            {remaining.map((f) => {
               const Icon = f.icon;
               return (
                 <button
@@ -478,7 +478,7 @@ export function OrderFilterBuilder({
                   className={styles.option}
                   onClick={() => {
                     onRowsChange([...rows, newRow(f.key)]);
-                    setMoThem(false);
+                    setAddOpen(false);
                   }}
                 >
                   <Icon size={15} aria-hidden="true" />
@@ -492,7 +492,7 @@ export function OrderFilterBuilder({
 
       <div className={styles.foot}>
         <span className={styles.footNote}>
-          {demDieuKien(rows)} điều kiện đang áp dụng · {ketQua} đơn khớp
+          {countConditions(rows)} điều kiện đang áp dụng · {result} đơn khớp
         </span>
         <button
           type="button"

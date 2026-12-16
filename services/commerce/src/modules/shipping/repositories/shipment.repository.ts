@@ -14,7 +14,7 @@ import type { ShipmentStatus } from "../carriers/shipping-carrier.js";
 
 // ── Địa chỉ ────────────────────────────────────────────────────────
 
-export interface LuuDiaChiParams {
+export interface SaveAddressParams {
   recipientName: string;
   recipientPhone: string;
   provinceName: string;
@@ -44,17 +44,17 @@ export interface LuuDiaChiParams {
  *
  * Mọi câu truy vấn dùng các hằng này phải LEFT JOIN addresses a.
  */
-export const SQL_TEN_NGUOI_NHAN = `COALESCE(a.recipient_name, o.recipient_name)`;
-export const SQL_SDT_NGUOI_NHAN = `COALESCE(a.recipient_phone, o.recipient_phone)`;
+export const SQL_RECIPIENT_NAME = `COALESCE(a.recipient_name, o.recipient_name)`;
+export const SQL_RECIPIENT_PHONE = `COALESCE(a.recipient_phone, o.recipient_phone)`;
 /** concat_ws bỏ qua NULL, nên địa chỉ hai cấp (thiếu huyện) vẫn gọn. */
-export const SQL_DIA_CHI_GIAO = `COALESCE(
+export const SQL_DELIVERY_ADDRESS = `COALESCE(
               NULLIF(concat_ws(', ', a.street_line, a.ward_name,
                                a.district_name, a.province_name), ''),
               o.shipping_address)`;
 
 export async function insertAddress(
   client: PoolClient,
-  p: LuuDiaChiParams
+  p: SaveAddressParams
 ): Promise<string> {
   const r = await client.query<{ id: string }>(
     `INSERT INTO addresses (
@@ -86,7 +86,7 @@ export async function insertAddress(
 export async function updateAddress(
   client: PoolClient,
   addressId: string,
-  p: LuuDiaChiParams
+  p: SaveAddressParams
 ): Promise<void> {
   await client.query(
     `UPDATE addresses
@@ -159,7 +159,7 @@ export async function attachAddressToOrder(
 
 // ── Đơn hàng, phần vận chuyển cần biết ─────────────────────────────
 
-export interface DonChoVanDon {
+export interface OrderForShipment {
   id: string;
   orderCode: string;
   status: string;
@@ -195,8 +195,8 @@ export interface DonChoVanDon {
 export async function findOrderForShipment(
   client: PoolClient,
   orderId: string
-): Promise<DonChoVanDon | null> {
-  const r = await client.query<DonChoVanDon>(
+): Promise<OrderForShipment | null> {
+  const r = await client.query<OrderForShipment>(
     `SELECT o.id,
             o.order_code    AS "orderCode",
             o.status,
@@ -239,7 +239,7 @@ export async function findOrderForShipment(
 
 // ── Vận đơn ────────────────────────────────────────────────────────
 
-export interface TaoVanDonParams {
+export interface CreateShipmentParams {
   orderId: string;
   carrier: string;
   serviceCode: string | null;
@@ -263,7 +263,7 @@ export interface TaoVanDonParams {
  */
 export async function insertShipmentRequested(
   client: PoolClient,
-  p: TaoVanDonParams
+  p: CreateShipmentParams
 ): Promise<string | null> {
   const r = await client.query<{ id: string }>(
     `INSERT INTO shipments (
@@ -363,7 +363,7 @@ export async function markShipmentCancelled(
   return (r.rowCount ?? 0) > 0;
 }
 
-export interface VanDon {
+export interface Shipment {
   id: string;
   orderId: string;
   orderCode: string;
@@ -384,7 +384,7 @@ export interface VanDon {
   trackingToken: string | null;
 }
 
-const CHON_VAN_DON = `
+const SELECT_SHIPMENT = `
     s.id,
     s.order_id          AS "orderId",
     o.order_code        AS "orderCode",
@@ -414,9 +414,9 @@ const CHON_VAN_DON = `
 export async function findShipmentById(
   client: PoolClient,
   id: string
-): Promise<VanDon | null> {
-  const r = await client.query<VanDon>(
-    `SELECT ${CHON_VAN_DON} FROM shipments s
+): Promise<Shipment | null> {
+  const r = await client.query<Shipment>(
+    `SELECT ${SELECT_SHIPMENT} FROM shipments s
        JOIN orders o ON o.id = s.order_id
       WHERE s.id = $1`,
     [id]
@@ -443,7 +443,7 @@ export async function findShipmentParties(
   client: PoolClient,
   shipmentId: string
 ): Promise<{
-  nguoiNhan: {
+  recipient: {
     name: string | null;
     phone: string | null;
     streetLine: string | null;
@@ -454,8 +454,8 @@ export async function findShipmentParties(
   items: Array<{ skuCode: string; productName: string; quantity: number }>;
 }> {
   const r = await client.query(
-    `SELECT ${SQL_TEN_NGUOI_NHAN} AS name,
-            ${SQL_SDT_NGUOI_NHAN} AS phone,
+    `SELECT ${SQL_RECIPIENT_NAME} AS name,
+            ${SQL_RECIPIENT_PHONE} AS phone,
             a.street_line   AS "streetLine",
             a.ward_name     AS "wardName",
             a.district_name AS "districtName",
@@ -467,7 +467,7 @@ export async function findShipmentParties(
     [shipmentId]
   );
 
-  const hang = await client.query<{
+  const items = await client.query<{
     skuCode: string;
     productName: string;
     quantity: number;
@@ -482,15 +482,15 @@ export async function findShipmentParties(
     [shipmentId]
   );
 
-  return { nguoiNhan: r.rows[0] ?? null, items: hang.rows };
+  return { recipient: r.rows[0] ?? null, items: items.rows };
 }
 
 export async function findShipmentForEvent(
   client: PoolClient,
   keys: { trackingCode?: string | null; clientOrderCode?: string | null }
-): Promise<VanDon | null> {
-  const r = await client.query<VanDon>(
-    `SELECT ${CHON_VAN_DON} FROM shipments s
+): Promise<Shipment | null> {
+  const r = await client.query<Shipment>(
+    `SELECT ${SELECT_SHIPMENT} FROM shipments s
        JOIN orders o ON o.id = s.order_id
       WHERE ($1::varchar IS NOT NULL AND s.tracking_code     = $1)
          OR ($2::varchar IS NOT NULL AND s.client_order_code = $2)
@@ -502,7 +502,7 @@ export async function findShipmentForEvent(
   return r.rows[0] ?? null;
 }
 
-export interface LocVanDon {
+export interface ShipmentFilter {
   merchantId?: string;
   carrier?: string;
   status?: string;
@@ -511,13 +511,13 @@ export interface LocVanDon {
 
 export async function listShipments(
   client: PoolClient,
-  f: LocVanDon
+  f: ShipmentFilter
 ): Promise<unknown[]> {
   // Mỗi bộ lọc dùng kiểu `$n IS NULL OR cột = $n`: một câu SQL cố
   // định cho mọi tổ hợp, thay vì nối chuỗi động.
   const r = await client.query(
-    `SELECT ${CHON_VAN_DON},
-            ${SQL_TEN_NGUOI_NHAN} AS "recipientName",
+    `SELECT ${SELECT_SHIPMENT},
+            ${SQL_RECIPIENT_NAME} AS "recipientName",
             o.status              AS "orderStatus"
        FROM shipments s
        JOIN orders o ON o.id = s.order_id
@@ -534,7 +534,7 @@ export async function listShipments(
 
 // ── Nhật ký lộ trình ───────────────────────────────────────────────
 
-export interface GhiSuKienParams {
+export interface InsertEventParams {
   shipmentId: string;
   eventCode: string;
   mappedStatus: ShipmentStatus | null;
@@ -553,7 +553,7 @@ export interface GhiSuKienParams {
  */
 export async function insertEvent(
   client: PoolClient,
-  p: GhiSuKienParams
+  p: InsertEventParams
 ): Promise<boolean> {
   const r = await client.query(
     `INSERT INTO shipment_events (
@@ -605,7 +605,7 @@ export async function advanceStatus(
     from: ShipmentStatus;
     to: ShipmentStatus;
     occurredAt: Date;
-    tangLanGiao: boolean;
+    incrementAttempt: boolean;
   }
 ): Promise<boolean> {
   const r = await client.query(
@@ -621,7 +621,7 @@ export async function advanceStatus(
             last_synced_at   = NOW(),
             updated_at       = NOW()
       WHERE id = $1 AND status = $2`,
-    [p.shipmentId, p.from, p.to, p.occurredAt, p.tangLanGiao]
+    [p.shipmentId, p.from, p.to, p.occurredAt, p.incrementAttempt]
   );
   return (r.rowCount ?? 0) > 0;
 }
@@ -751,7 +751,7 @@ export async function markOrderStatus(
 export async function restockFromReturn(
   client: PoolClient,
   orderId: string,
-  ghiChu: string
+  note: string
 ): Promise<number> {
   const rs = await client.query<{ sku_id: string; quantity: number }>(
     `SELECT sku_id, quantity FROM reservations
@@ -760,7 +760,7 @@ export async function restockFromReturn(
   );
 
   for (const r of rs.rows) {
-    const sau = await client.query<{
+    const after = await client.query<{
       on_hand_quantity: number;
       held_quantity: number;
     }>(
@@ -772,7 +772,7 @@ export async function restockFromReturn(
       [r.sku_id, r.quantity]
     );
 
-    if (sau.rowCount === 0) continue;
+    if (after.rowCount === 0) continue;
 
     await client.query(
       `INSERT INTO inventory_adjustments (
@@ -782,9 +782,9 @@ export async function restockFromReturn(
       [
         r.sku_id,
         r.quantity,
-        sau.rows[0].on_hand_quantity,
-        sau.rows[0].held_quantity,
-        ghiChu,
+        after.rows[0].on_hand_quantity,
+        after.rows[0].held_quantity,
+        note,
       ]
     );
   }
@@ -798,18 +798,18 @@ export async function setTrackingToken(
   client: PoolClient,
   shipmentId: string,
   token: string,
-  songThem: number
+  extendDays: number
 ): Promise<void> {
   await client.query(
     `UPDATE shipments
         SET tracking_token = $2,
             tracking_expires_at = NOW() + make_interval(days => $3::int)
       WHERE id = $1 AND tracking_token IS NULL`,
-    [shipmentId, token, songThem]
+    [shipmentId, token, extendDays]
   );
 }
 
-export interface TheoDoiCongKhai {
+export interface PublicTracking {
   trackingCode: string | null;
   carrier: string;
   status: ShipmentStatus;
@@ -845,8 +845,8 @@ export interface TheoDoiCongKhai {
 export async function findByTrackingToken(
   client: PoolClient,
   token: string
-): Promise<TheoDoiCongKhai | null> {
-  const r = await client.query<TheoDoiCongKhai>(
+): Promise<PublicTracking | null> {
+  const r = await client.query<PublicTracking>(
     `SELECT s.tracking_code  AS "trackingCode",
             s.carrier,
             s.status,
@@ -917,24 +917,24 @@ export async function findByTrackingToken(
  */
 export async function findStuckRequested(
   client: PoolClient,
-  phut: number,
-  gioiHan: number
-): Promise<VanDon[]> {
+  minutes: number,
+  limit: number
+): Promise<Shipment[]> {
   const r = await client.query<{ id: string }>(
     `SELECT id FROM shipments
       WHERE status = 'REQUESTED'
         AND created_at < NOW() - make_interval(mins => $1::int)
       ORDER BY created_at
       LIMIT $2`,
-    [phut, gioiHan]
+    [minutes, limit]
   );
 
-  const ds: VanDon[] = [];
+  const list: Shipment[] = [];
   for (const row of r.rows) {
     const v = await findShipmentById(client, row.id);
-    if (v) ds.push(v);
+    if (v) list.push(v);
   }
-  return ds;
+  return list;
 }
 
 /**

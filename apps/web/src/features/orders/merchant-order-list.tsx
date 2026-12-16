@@ -30,12 +30,12 @@ import { useApi } from "@/lib/use-api";
 import { useNow } from "@/lib/use-now";
 import { orderSources, orderStatuses } from "./labels";
 import {
-  apDung,
-  demDieuKien,
+  applyFilters,
+  countConditions,
   newRow,
-  useDongKhiBamNgoai,
+  useCloseOnOutsideClick,
   OrderFilterBuilder,
-  rowsMacDinh,
+  defaultRows,
   type FilterRow,
   type MatchMode,
 } from "./order-filter-builder";
@@ -43,10 +43,10 @@ import styles from "./merchant-order-list.module.css";
 import zebra from "@/styles/zebra-table.module.css";
 import { downloadXlsx } from "@/lib/export-xlsx";
 import {
-  GIOI_HAN_IN,
+  PRINT_LIMIT,
   moHopThoaiIn,
   PrintableOrders,
-  taiChiTiet,
+  loadDetails,
 } from "./print-orders";
 
 /**
@@ -55,28 +55,28 @@ import {
  * Một phiên live vài trăm đơn chia 20 dòng là hơn chục trang — bày
  * hết ra thì thanh phân trang dài hơn cả bảng.
  */
-function danhSachTrang(
-  hienTai: number,
-  tong: number,
+function pageList(
+  current: number,
+  sum: number,
 ): Array<number | "gap"> {
-  if (tong <= 7) {
-    return Array.from({ length: tong }, (_, i) => i + 1);
+  if (sum <= 7) {
+    return Array.from({ length: sum }, (_, i) => i + 1);
   }
 
-  const ds = new Set<number>([1, tong, hienTai]);
+  const list = new Set<number>([1, sum, current]);
   // Kèm một trang hai bên trang đang đứng để bấm qua lại cho nhanh.
-  if (hienTai - 1 > 1) ds.add(hienTai - 1);
-  if (hienTai + 1 < tong) ds.add(hienTai + 1);
+  if (current - 1 > 1) list.add(current - 1);
+  if (current + 1 < sum) list.add(current + 1);
 
-  const sapXep = [...ds].sort((a, b) => a - b);
-  const ketQua: Array<number | "gap"> = [];
-  let truoc = 0;
-  for (const t of sapXep) {
-    if (truoc && t - truoc > 1) ketQua.push("gap");
-    ketQua.push(t);
-    truoc = t;
+  const sorted = [...list].sort((a, b) => a - b);
+  const result: Array<number | "gap"> = [];
+  let before = 0;
+  for (const t of sorted) {
+    if (before && t - before > 1) result.push("gap");
+    result.push(t);
+    before = t;
   }
-  return ketQua;
+  return result;
 }
 
 /**
@@ -85,7 +85,7 @@ function danhSachTrang(
  * Khai chung với trang chi tiết để hai nơi không lệch nhau — danh
  * sách cho bấm mà chi tiết lại chặn thì người dùng bấm vào ngõ cụt.
  */
-export const KHONG_HUY_DUOC = ["SHIPPING", "COMPLETED", "RETURNED", "CANCELLED", "EXPIRED"];
+export const NOT_CANCELLABLE = ["SHIPPING", "COMPLETED", "RETURNED", "CANCELLED", "EXPIRED"];
 
 /** Giây còn lại của lượt giữ hàng, tính từ mốc backend trả về. */
 function secondsLeft(heldUntil: string | null, now: number): number | null {
@@ -94,7 +94,7 @@ function secondsLeft(heldUntil: string | null, now: number): number | null {
 }
 
 /** Các kiểu sắp xếp bảng. */
-const SAP_XEP = [
+const SORT_OPTIONS = [
   { key: "newest", label: "Mới nhất trước" },
   { key: "oldest", label: "Cũ nhất trước" },
   { key: "expiring", label: "Sắp hết hạn giữ" },
@@ -102,21 +102,21 @@ const SAP_XEP = [
   { key: "amountAsc", label: "Tiền thấp → cao" },
 ] as const;
 
-type SortKey = (typeof SAP_XEP)[number]["key"];
+type SortKey = (typeof SORT_OPTIONS)[number]["key"];
 
 export function MerchantOrderList() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("newest");
   // Mở sẵn bốn điều kiện hay dùng; chưa chọn giá trị nên chưa lọc gì.
-  const [rows, setRows] = useState<FilterRow[]>(rowsMacDinh);
+  const [rows, setRows] = useState<FilterRow[]>(defaultRows);
   const [mode, setMode] = useState<MatchMode>("ALL");
-  const [trang, setTrang] = useState(1);
-  const [soDong, setSoDong] = useState(20);
-  const [moLoc, setMoLoc] = useState(false);
-  const [moSort, setMoSort] = useState(false);
-  const [phieuIn, setPhieuIn] = useState<OrderDetail[]>([]);
-  const [dangIn, setDangIn] = useState<string | null>(null);
-  const [loiThaoTac, setLoiThaoTac] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(20);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [printSlips, setPrintSlips] = useState<OrderDetail[]>([]);
+  const [printing, setPrinting] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Tải MỘT lô rồi lọc tại chỗ. Bộ dựng điều kiện vượt xa những gì API
   // lọc được (chỉ trạng thái và nguồn), mà đẩy từng tổ hợp xuống server
@@ -134,25 +134,25 @@ export function MerchantOrderList() {
   const filtered = useMemo(() => {
     const key = query.toLocaleLowerCase("vi").trim();
 
-    const ds = orders.filter((o) => {
+    const list = orders.filter((o) => {
       if (key) {
         const text = `${o.orderCode} ${o.recipientName ?? ""} ${o.recipientPhone ?? ""}`;
         if (!text.toLocaleLowerCase("vi").includes(key)) return false;
       }
-      return apDung(rows, mode, o, now);
+      return applyFilters(rows, mode, o, now);
     });
 
-    const mocGiu = (o: OrderListItem) =>
+    const holdDeadline = (o: OrderListItem) =>
       o.heldUntil ? new Date(o.heldUntil).getTime() : Number.POSITIVE_INFINITY;
 
     // Sao chép trước khi sắp: sort() đổi tại chỗ, mà `orders` là dữ
     // liệu dùng chung cho mấy ô số liệu phía trên.
-    return [...ds].sort((a, b) => {
+    return [...list].sort((a, b) => {
       switch (sort) {
         case "oldest":
           return a.createdAt.localeCompare(b.createdAt);
         case "expiring":
-          return mocGiu(a) - mocGiu(b);
+          return holdDeadline(a) - holdDeadline(b);
         case "amountDesc":
           return Number(b.totalAmount) - Number(a.totalAmount);
         case "amountAsc":
@@ -163,16 +163,16 @@ export function MerchantOrderList() {
     });
   }, [orders, rows, mode, now, query, sort]);
 
-  const tongTrang = Math.max(1, Math.ceil(filtered.length / soDong));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
 
   // Kẹp trang về khoảng hợp lệ ngay khi render thay vì sửa bằng effect:
   // lọc xong còn 3 đơn mà đang đứng ở trang 5 thì bảng trắng trơn, và
   // một effect sửa lại sẽ gây thêm một vòng render.
-  const trangHienTai = Math.min(trang, tongTrang);
-  const batDau = (trangHienTai - 1) * soDong;
-  const hienThi = filtered.slice(batDau, batDau + soDong);
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * rowsPerPage;
+  const visible = filtered.slice(start, start + rowsPerPage);
 
-  const dem = (pred: (o: OrderListItem) => boolean) => orders.filter(pred).length;
+  const count = (pred: (o: OrderListItem) => boolean) => orders.filter(pred).length;
 
   const stats = [
     {
@@ -185,7 +185,7 @@ export function MerchantOrderList() {
     },
     {
       label: "Đơn nháp",
-      value: dem((o) => o.status === "DRAFT"),
+      value: count((o) => o.status === "DRAFT"),
       note: "Đang giữ tồn, chờ khách",
       tone: styles.toneDraft,
       icon: FileText,
@@ -193,7 +193,7 @@ export function MerchantOrderList() {
     },
     {
       label: "Chờ xác nhận",
-      value: dem((o) => o.status === "PENDING_CONFIRMATION"),
+      value: count((o) => o.status === "PENDING_CONFIRMATION"),
       note: "Khách đã mở link",
       tone: styles.toneWaiting,
       icon: Clock,
@@ -201,7 +201,7 @@ export function MerchantOrderList() {
     },
     {
       label: "Đã xác nhận",
-      value: dem((o) => o.status === "CONFIRMED"),
+      value: count((o) => o.status === "CONFIRMED"),
       note: "Đủ địa chỉ giao hàng",
       tone: styles.toneConfirmed,
       icon: CheckCircle2,
@@ -209,7 +209,7 @@ export function MerchantOrderList() {
     },
     {
       label: "Đã thanh toán",
-      value: dem((o) => o.paymentStatus === "PAID"),
+      value: count((o) => o.paymentStatus === "PAID"),
       note: "Chuyển khoản và COD",
       tone: styles.tonePaid,
       icon: Wallet,
@@ -217,7 +217,7 @@ export function MerchantOrderList() {
     },
     {
       label: "Đang đóng gói",
-      value: dem((o) => o.status === "PROCESSING"),
+      value: count((o) => o.status === "PROCESSING"),
       note: "Chờ bàn giao vận chuyển",
       tone: styles.tonePacking,
       icon: Package,
@@ -225,7 +225,7 @@ export function MerchantOrderList() {
     },
     {
       label: "Hoàn thành",
-      value: dem((o) => o.status === "COMPLETED"),
+      value: count((o) => o.status === "COMPLETED"),
       note: "Hàng đã rời kho",
       tone: styles.toneDone,
       icon: PackageCheck,
@@ -233,35 +233,35 @@ export function MerchantOrderList() {
     },
   ];
 
-  const soDieuKien = demDieuKien(rows);
+  const conditionCount = countConditions(rows);
 
   // Đóng popup khi bấm ra ngoài hoặc bấm Esc — nếu không, bảng lọc che
   // mất danh sách và người dùng phải bấm đúng lại cái nút mới đóng được.
-  const refLoc = useDongKhiBamNgoai(moLoc, () => setMoLoc(false));
-  const refSort = useDongKhiBamNgoai(moSort, () => setMoSort(false));
+  const filterRef = useCloseOnOutsideClick(filterOpen, () => setFilterOpen(false));
+  const refSort = useCloseOnOutsideClick(sortOpen, () => setSortOpen(false));
 
   /** Bấm một thẻ số liệu là đặt luôn điều kiện trạng thái tương ứng. */
-  function locTheoTrangThai(status: string) {
-    const cu = rows.find((r) => r.field === "status");
-    const dangChon = cu?.values.length === 1 && cu.values[0] === status;
+  function filterByStatus(status: string) {
+    const previous = rows.find((r) => r.field === "status");
+    const chosen = previous?.values.length === 1 && previous.values[0] === status;
 
-    setTrang(1);
-    if (dangChon) {
+    setPage(1);
+    if (chosen) {
       setRows(rows.filter((r) => r.field !== "status"));
       return;
     }
-    const moi = { ...newRow("status"), values: [status] };
-    setRows(cu ? rows.map((r) => (r.field === "status" ? moi : r)) : [...rows, moi]);
+    const freshId = { ...newRow("status"), values: [status] };
+    setRows(previous ? rows.map((r) => (r.field === "status" ? freshId : r)) : [...rows, freshId]);
   }
 
-  function dangChonTrangThai(status: string) {
+  function isStatusSelected(status: string) {
     const r = rows.find((x) => x.field === "status");
     return r?.op === "is" && r.values.length === 1 && r.values[0] === status;
   }
 
   /** Export the filtered, sorted set, including rows on other pages. */
-  async function xuatExcel() {
-    setLoiThaoTac(null);
+  async function exportExcel() {
+    setActionError(null);
     try {
       await downloadXlsx("don-hang", "Đơn hàng", filtered, [
         { header: "Mã đơn", value: (o) => o.orderCode },
@@ -292,7 +292,7 @@ export function MerchantOrderList() {
         { header: "Tạo lúc", value: (o) => formatDateTime(o.createdAt), minWidth: 20 },
       ]);
     } catch {
-      setLoiThaoTac("Không tạo được tệp Excel. Vui lòng thử lại.");
+      setActionError("Không tạo được tệp Excel. Vui lòng thử lại.");
     }
   }
 
@@ -302,28 +302,28 @@ export function MerchantOrderList() {
    * Phải tải chi tiết từng đơn vì danh sách không có địa chỉ và dòng
    * hàng — hai thứ người đóng gói cần nhất.
    */
-  async function inHangLoat() {
-    setLoiThaoTac(null);
-    const canIn = filtered.slice(0, GIOI_HAN_IN);
+  async function printBatch() {
+    setActionError(null);
+    const canIn = filtered.slice(0, PRINT_LIMIT);
     if (canIn.length === 0) return;
 
-    setDangIn(`0/${canIn.length}`);
+    setPrinting(`0/${canIn.length}`);
     try {
-      const chiTiet = await taiChiTiet(
+      const detail = await loadDetails(
         canIn.map((o) => o.orderCode),
-        (xong, tong) => setDangIn(`${xong}/${tong}`),
+        (done, sum) => setPrinting(`${done}/${sum}`),
       );
-      if (chiTiet.length === 0) {
+      if (detail.length === 0) {
         throw new Error("Không tải được phiếu nào");
       }
-      setPhieuIn(chiTiet);
+      setPrintSlips(detail);
       // Đợi React vẽ xong khu vực phiếu rồi mới gọi hộp thoại in,
       // nếu không trình duyệt chụp một trang còn trống.
       setTimeout(moHopThoaiIn, 60);
     } catch (err) {
-      setLoiThaoTac(err instanceof Error ? err.message : String(err));
+      setActionError(err instanceof Error ? err.message : String(err));
     } finally {
-      setDangIn(null);
+      setPrinting(null);
     }
   }
 
@@ -351,7 +351,7 @@ export function MerchantOrderList() {
         <div className={styles.headActions}>
           <Button
             variant="secondary"
-            onClick={xuatExcel}
+            onClick={exportExcel}
             disabled={filtered.length === 0}
             title={
               filtered.length === 0
@@ -364,18 +364,18 @@ export function MerchantOrderList() {
           </Button>
           <Button
             variant="secondary"
-            onClick={inHangLoat}
-            disabled={filtered.length === 0 || dangIn !== null}
+            onClick={printBatch}
+            disabled={filtered.length === 0 || printing !== null}
             title={
-              filtered.length > GIOI_HAN_IN
-                ? `Chỉ in ${GIOI_HAN_IN} đơn đầu tiên`
+              filtered.length > PRINT_LIMIT
+                ? `Chỉ in ${PRINT_LIMIT} đơn đầu tiên`
                 : undefined
             }
           >
             <Printer size={17} aria-hidden="true" />{" "}
-            {dangIn
-              ? `Đang chuẩn bị ${dangIn}…`
-              : `In hàng loạt (${Math.min(filtered.length, GIOI_HAN_IN)})`}
+            {printing
+              ? `Đang chuẩn bị ${printing}…`
+              : `In hàng loạt (${Math.min(filtered.length, PRINT_LIMIT)})`}
           </Button>
           <Button onClick={reload} disabled={refreshing}>
             <RefreshCw size={17} aria-hidden="true" />{" "}
@@ -384,19 +384,19 @@ export function MerchantOrderList() {
         </div>
       </div>
 
-      {loiThaoTac && (
+      {actionError && (
         <div className="notice notice-danger" role="alert">
           <h3>Không thực hiện được</h3>
-          <p>{loiThaoTac}</p>
+          <p>{actionError}</p>
         </div>
       )}
 
       <div className={styles.stats}>
         {stats.map((s) => {
           const Icon = s.icon;
-          const bamDuoc = s.status !== null;
-          const dangChon = bamDuoc && dangChonTrangThai(s.status);
-          const noiDung = (
+          const clickable = s.status !== null;
+          const chosen = clickable && isStatusSelected(s.status);
+          const content = (
             <>
               <div className={styles.statHead}>
                 <p className={styles.statLabel}>{s.label}</p>
@@ -410,19 +410,19 @@ export function MerchantOrderList() {
             </>
           );
 
-          return bamDuoc ? (
+          return clickable ? (
             <button
               key={s.label}
               type="button"
-              className={`${styles.stat} ${dangChon ? styles.statActive : ""}`}
-              aria-pressed={dangChon}
-              onClick={() => locTheoTrangThai(s.status)}
+              className={`${styles.stat} ${chosen ? styles.statActive : ""}`}
+              aria-pressed={chosen}
+              onClick={() => filterByStatus(s.status)}
             >
-              {noiDung}
+              {content}
             </button>
           ) : (
             <div key={s.label} className={styles.stat}>
-              {noiDung}
+              {content}
             </div>
           );
         })}
@@ -439,7 +439,7 @@ export function MerchantOrderList() {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              setTrang(1);
+              setPage(1);
             }}
           />
         </div>
@@ -448,15 +448,15 @@ export function MerchantOrderList() {
           <button
             type="button"
             className={styles.iconBtn}
-            aria-expanded={moSort}
+            aria-expanded={sortOpen}
             aria-label="Sắp xếp danh sách"
-            onClick={() => setMoSort((v) => !v)}
+            onClick={() => setSortOpen((v) => !v)}
           >
             <ArrowUpDown size={16} aria-hidden="true" />
           </button>
-          {moSort && (
+          {sortOpen && (
             <div className={styles.sortMenu} role="menu">
-              {SAP_XEP.map((s) => (
+              {SORT_OPTIONS.map((s) => (
                 <button
                   key={s.key}
                   type="button"
@@ -466,8 +466,8 @@ export function MerchantOrderList() {
                   }`}
                   onClick={() => {
                     setSort(s.key);
-                    setMoSort(false);
-                    setTrang(1);
+                    setSortOpen(false);
+                    setPage(1);
                   }}
                 >
                   <Check
@@ -482,38 +482,38 @@ export function MerchantOrderList() {
           )}
         </div>
 
-        <div className={styles.anchor} ref={refLoc}>
+        <div className={styles.anchor} ref={filterRef}>
           <button
             type="button"
-            className={`${styles.iconBtn} ${soDieuKien > 0 ? styles.iconBtnOn : ""}`}
-            aria-expanded={moLoc}
-            onClick={() => setMoLoc((v) => !v)}
+            className={`${styles.iconBtn} ${conditionCount > 0 ? styles.iconBtnOn : ""}`}
+            aria-expanded={filterOpen}
+            onClick={() => setFilterOpen((v) => !v)}
           >
             <Filter size={16} aria-hidden="true" />
             Bộ lọc
-            {soDieuKien > 0 && (
-              <span className={styles.count}>{soDieuKien}</span>
+            {conditionCount > 0 && (
+              <span className={styles.count}>{conditionCount}</span>
             )}
           </button>
 
-          {moLoc && (
+          {filterOpen && (
             <div className={styles.pop}>
               <OrderFilterBuilder
                 rows={rows}
                 mode={mode}
                 onRowsChange={(r) => {
                   setRows(r);
-                  setTrang(1);
+                  setPage(1);
                 }}
                 onModeChange={(m) => {
                   setMode(m);
-                  setTrang(1);
+                  setPage(1);
                 }}
                 onReset={() => {
-                  setRows(rowsMacDinh());
-                  setTrang(1);
+                  setRows(defaultRows());
+                  setPage(1);
                 }}
-                ketQua={filtered.length}
+                result={filtered.length}
               />
             </div>
           )}
@@ -550,7 +550,7 @@ export function MerchantOrderList() {
                 </tr>
               </thead>
               <tbody>
-                {hienThi.map((order) => (
+                {visible.map((order) => (
                   <OrderRow key={order.id} order={order} now={now} />
                 ))}
               </tbody>
@@ -560,7 +560,7 @@ export function MerchantOrderList() {
           <EmptyState
             title="Chưa có đơn nào"
             description={
-              demDieuKien(rows) > 0
+              countConditions(rows) > 0
                 ? "Không đơn nào khớp bộ lọc. Thử bỏ bớt điều kiện."
                 : "Chờ khách chốt đơn trong phiên."
             }
@@ -570,7 +570,7 @@ export function MerchantOrderList() {
         {!loading && !error && filtered.length > 0 && (
           <div className={styles.pager}>
             <span className={styles.pagerInfo}>
-              Hiện {batDau + 1}–{batDau + hienThi.length} trong{" "}
+              Hiện {start + 1}–{start + visible.length} trong{" "}
               <strong>{filtered.length}</strong> đơn
             </span>
 
@@ -579,10 +579,10 @@ export function MerchantOrderList() {
               <select
                 className={styles.perPageSelect}
                 aria-label="Số dòng mỗi trang"
-                value={soDong}
+                value={rowsPerPage}
                 onChange={(e) => {
-                  setSoDong(Number(e.target.value));
-                  setTrang(1);
+                  setRowsPerPage(Number(e.target.value));
+                  setPage(1);
                 }}
               >
                 {[10, 20, 50, 100].map((n) => (
@@ -598,13 +598,13 @@ export function MerchantOrderList() {
                 type="button"
                 className={styles.page}
                 aria-label="Trang trước"
-                disabled={trangHienTai === 1}
-                onClick={() => setTrang(trangHienTai - 1)}
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
               >
                 <ChevronLeft size={16} aria-hidden="true" />
               </button>
 
-              {danhSachTrang(trangHienTai, tongTrang).map((t, i) =>
+              {pageList(currentPage, totalPages).map((t, i) =>
                 t === "gap" ? (
                   <span key={`gap-${i}`} className={styles.gap} aria-hidden="true">
                     …
@@ -614,11 +614,11 @@ export function MerchantOrderList() {
                     key={t}
                     type="button"
                     className={`${styles.page} ${
-                      t === trangHienTai ? styles.pageOn : ""
+                      t === currentPage ? styles.pageOn : ""
                     }`}
                     aria-label={`Trang ${t}`}
-                    aria-current={t === trangHienTai ? "page" : undefined}
-                    onClick={() => setTrang(t)}
+                    aria-current={t === currentPage ? "page" : undefined}
+                    onClick={() => setPage(t)}
                   >
                     {t}
                   </button>
@@ -629,8 +629,8 @@ export function MerchantOrderList() {
                 type="button"
                 className={styles.page}
                 aria-label="Trang sau"
-                disabled={trangHienTai === tongTrang}
-                onClick={() => setTrang(trangHienTai + 1)}
+                disabled={currentPage === totalPages}
+                onClick={() => setPage(currentPage + 1)}
               >
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
@@ -639,7 +639,7 @@ export function MerchantOrderList() {
         )}
       </div>
 
-      <PrintableOrders orders={phieuIn} />
+      <PrintableOrders orders={printSlips} />
     </>
   );
 }
@@ -650,7 +650,7 @@ function OrderRow({ order, now }: { order: OrderListItem; now: number }) {
     label: order.status,
     tone: "neutral",
   };
-  const huyDuoc = !KHONG_HUY_DUOC.includes(order.status);
+  const cancelled = !NOT_CANCELLABLE.includes(order.status);
 
   return (
     <tr>
@@ -708,7 +708,7 @@ function OrderRow({ order, now }: { order: OrderListItem; now: number }) {
           {/* Đơn đã giao, đã huỷ hoặc đã hết hạn thì không còn gì để
               huỷ. Bày nút ra là mời người dùng bấm vào một việc chắc
               chắn thất bại. */}
-          {huyDuoc && (
+          {cancelled && (
             <Link
               className="row-action"
               href={`/shop/orders/${order.orderCode}#huy-don`}

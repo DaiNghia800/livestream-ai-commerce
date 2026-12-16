@@ -18,7 +18,7 @@ export type OrderSource =
   | "PURCHASE_REQUEST";
 
 /** Lý do huỷ đặc biệt: tiền online về nhưng hết hàng, shop phải hoàn tiền. */
-export const HUY_VI_HET_HANG_LUC_THANH_TOAN = "OUT_OF_STOCK_AT_PAYMENT";
+export const CANCEL_OUT_OF_STOCK_AT_PAYMENT = "OUT_OF_STOCK_AT_PAYMENT";
 
 export interface OrderItem {
   id: string;

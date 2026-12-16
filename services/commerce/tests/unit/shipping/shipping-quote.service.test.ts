@@ -13,7 +13,7 @@ import type { QuoteRequest } from "../../../src/modules/shipping/carriers/index.
 import { ShippingQuoteService } from "../../../src/modules/shipping/services/shipping-quote.service.js";
 import { ShippingOptionUnavailableError } from "../../../src/shared/errors/domain.errors.js";
 
-const DIA_CHI: QuoteRequest = {
+const ADDRESS: QuoteRequest = {
   to: {
     recipientName: "Lê Trần Tiến",
     recipientPhone: "0989541246",
@@ -53,13 +53,13 @@ describe("ShippingQuoteService — hãng nào được đưa cho khách", () => 
 describe("ShippingQuoteService — bảng giá", () => {
   it("trả mọi hãng mở, rẻ trước, phí là số nguyên đồng", async () => {
     const svc = new ShippingQuoteService({ carriers: ["mock", "self"], selfDeliveryFee: "15000" });
-    const bang = await svc.quoteOptions(DIA_CHI);
+    const rates = await svc.quoteOptions(ADDRESS);
 
-    expect(bang.map((o) => o.carrier)).toEqual(["self", "mock"]);
-    expect(bang[0]).toMatchObject({ carrierLabel: "Shop tự giao", serviceCode: "self", fee: "15000" });
-    expect(bang[1].fee).toMatch(/^\d+$/);
-    expect(Number(bang[1].fee)).toBeGreaterThan(15000);
-    expect(bang[1].etaText).toBeTruthy();
+    expect(rates.map((o) => o.carrier)).toEqual(["self", "mock"]);
+    expect(rates[0]).toMatchObject({ carrierLabel: "Shop tự giao", serviceCode: "self", fee: "15000" });
+    expect(rates[1].fee).toMatch(/^\d+$/);
+    expect(Number(rates[1].fee)).toBeGreaterThan(15000);
+    expect(rates[1].etaText).toBeTruthy();
   });
 
   it("một hãng ném lỗi thì bỏ qua dòng đó, các hãng khác vẫn có", async () => {
@@ -67,8 +67,8 @@ describe("ShippingQuoteService — bảng giá", () => {
     vi.spyOn(MockCarrier.prototype, "quoteFee").mockRejectedValue(new Error("hãng sập"));
     const svc = new ShippingQuoteService({ carriers: ["mock", "self"] });
 
-    const bang = await svc.quoteOptions(DIA_CHI);
-    expect(bang.map((o) => o.carrier)).toEqual(["self"]);
+    const rates = await svc.quoteOptions(ADDRESS);
+    expect(rates.map((o) => o.carrier)).toEqual(["self"]);
     expect(console.warn).toHaveBeenCalledOnce();
   });
 
@@ -77,27 +77,27 @@ describe("ShippingQuoteService — bảng giá", () => {
     vi.spyOn(MockCarrier.prototype, "quoteFee").mockReturnValue(new Promise(() => undefined));
     const svc = new ShippingQuoteService({ carriers: ["mock", "self"], timeoutMs: 20 });
 
-    const bang = await svc.quoteOptions(DIA_CHI);
-    expect(bang.map((o) => o.carrier)).toEqual(["self"]);
+    const rates = await svc.quoteOptions(ADDRESS);
+    expect(rates.map((o) => o.carrier)).toEqual(["self"]);
   });
 });
 
 describe("ShippingQuoteService — báo giá lại một dịch vụ", () => {
   it("hãng shop không mở thì từ chối, kể cả hãng có thật", async () => {
     const svc = new ShippingQuoteService({ carriers: ["self"] });
-    await expect(svc.quoteOne("mock", "standard", DIA_CHI)).rejects.toBeInstanceOf(
+    await expect(svc.quoteOne("mock", "standard", ADDRESS)).rejects.toBeInstanceOf(
       ShippingOptionUnavailableError
     );
-    await expect(svc.quoteOne("stripe-ship", null, DIA_CHI)).rejects.toBeInstanceOf(
+    await expect(svc.quoteOne("stripe-ship", null, ADDRESS)).rejects.toBeInstanceOf(
       ShippingOptionUnavailableError
     );
   });
 
   it("cùng đầu vào thì giá lại khớp giá bảng — nền của việc đối chiếu lúc xác nhận", async () => {
     const svc = new ShippingQuoteService({ carriers: ["mock", "self"] });
-    const bang = await svc.quoteOptions(DIA_CHI);
-    const mock = bang.find((o) => o.carrier === "mock")!;
-    const lai = await svc.quoteOne("mock", mock.serviceCode, DIA_CHI);
-    expect(lai.fee).toBe(mock.fee);
+    const rates = await svc.quoteOptions(ADDRESS);
+    const mock = rates.find((o) => o.carrier === "mock")!;
+    const again = await svc.quoteOne("mock", mock.serviceCode, ADDRESS);
+    expect(again.fee).toBe(mock.fee);
   });
 });

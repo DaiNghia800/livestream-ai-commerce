@@ -38,9 +38,9 @@ export class AddressNotNormalizedError extends DomainError {
   readonly code = "ADDRESS_NOT_NORMALIZED";
   constructor(
     readonly orderCode: string,
-    readonly lyDo: string
+    readonly reason: string
   ) {
-    super(`Địa chỉ đơn ${orderCode} chưa dùng được: ${lyDo}`);
+    super(`Địa chỉ đơn ${orderCode} chưa dùng được: ${reason}`);
   }
 }
 

@@ -41,7 +41,7 @@ export interface AhamoveConfig {
   fromPhone: string;
 }
 
-const ANH_XA: Record<string, ShipmentStatus> = {
+const STATUS_MAP: Record<string, ShipmentStatus> = {
   IDLE: "CREATED",
   ASSIGNING: "CREATED",
   ACCEPTED: "PICKED_UP",
@@ -58,16 +58,16 @@ export class AhamoveCarrier implements ShippingCarrier {
 
   private token = "";
   /** Thời điểm token hết hạn, tính theo mili giây. */
-  private tokenHetHan = 0;
+  private tokenExpiresAt = 0;
 
   constructor(private readonly cfg: AhamoveConfig) {
-    const thieu = missingKeys({
+    const missing = missingKeys({
       AHAMOVE_API_KEY: cfg.apiKey,
       AHAMOVE_MOBILE: cfg.mobile,
       AHAMOVE_WEBHOOK_SECRET: cfg.webhookSecret,
     });
-    if (thieu.length > 0) {
-      throw new CarrierNotConfiguredError("ahamove", thieu);
+    if (missing.length > 0) {
+      throw new CarrierNotConfiguredError("ahamove", missing);
     }
     assertSandbox(cfg.baseUrl, "ahamove");
   }
@@ -79,8 +79,8 @@ export class AhamoveCarrier implements ShippingCarrier {
    * trên đường thì vẫn hỏng, mà đó là loại lỗi chỉ xuất hiện lúc tải
    * cao và rất khó dựng lại để sửa.
    */
-  private async layToken(): Promise<string> {
-    if (this.token && Date.now() < this.tokenHetHan - 60_000) {
+  private async getToken(): Promise<string> {
+    if (this.token && Date.now() < this.tokenExpiresAt - 60_000) {
       return this.token;
     }
 
@@ -109,23 +109,23 @@ export class AhamoveCarrier implements ShippingCarrier {
     }
 
     this.token = json.token;
-    this.tokenHetHan = Date.now() + (json.expires_in ?? 3600) * 1000;
+    this.tokenExpiresAt = Date.now() + (json.expires_in ?? 3600) * 1000;
     return this.token;
   }
 
-  private async goi<T>(
-    duongDan: string,
-    phuongThuc: "GET" | "POST",
-    than?: unknown
+  private async callApi<T>(
+    path: string,
+    method: "GET" | "POST",
+    body?: unknown
   ): Promise<T> {
-    const token = await this.layToken();
-    const res = await fetch(`${this.cfg.baseUrl}${duongDan}`, {
-      method: phuongThuc,
+    const token = await this.getToken();
+    const res = await fetch(`${this.cfg.baseUrl}${path}`, {
+      method,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: than ? JSON.stringify(than) : undefined,
+      body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15_000),
     });
 
@@ -143,7 +143,7 @@ export class AhamoveCarrier implements ShippingCarrier {
   }
 
   /** Hai điểm: lấy ở kho shop, giao tới khách. */
-  private diemDuong(request: QuoteRequest) {
+  private routePoints(request: QuoteRequest) {
     return [
       { address: this.cfg.fromAddress, name: this.cfg.fromName, mobile: this.cfg.fromPhone },
       {
@@ -157,10 +157,10 @@ export class AhamoveCarrier implements ShippingCarrier {
 
   async quoteFee(request: QuoteRequest): Promise<QuoteResult> {
     const service = request.serviceCode || "SGN-BIKE";
-    const data = await this.goi<{ total_price?: number; duration?: number }>(
+    const data = await this.callApi<{ total_price?: number; duration?: number }>(
       "/v3/orders/estimate",
       "POST",
-      { service_id: service, path: this.diemDuong(request) }
+      { service_id: service, path: this.routePoints(request) }
     );
 
     return {
@@ -177,14 +177,14 @@ export class AhamoveCarrier implements ShippingCarrier {
     request: CreateShipmentRequest
   ): Promise<CreateShipmentResult> {
     const service = request.serviceCode || "SGN-BIKE";
-    const data = await this.goi<{ order_id?: string; total_price?: number }>(
+    const data = await this.callApi<{ order_id?: string; total_price?: number }>(
       "/v3/orders",
       "POST",
       {
         service_id: service,
         // AhaMove gọi mã của đối tác là `order_reference`.
         order_reference: request.clientOrderCode,
-        path: this.diemDuong(request),
+        path: this.routePoints(request),
         remarks: request.note ?? `Đơn ${request.orderCode}`,
         payment_method: "BALANCE",
       }
@@ -207,7 +207,7 @@ export class AhamoveCarrier implements ShippingCarrier {
   }
 
   async cancelShipment(trackingCode: string): Promise<void> {
-    await this.goi(
+    await this.callApi(
       `/v3/orders/${encodeURIComponent(trackingCode)}/cancel`,
       "POST",
       { comment: "Shop huỷ đơn" }
@@ -215,7 +215,7 @@ export class AhamoveCarrier implements ShippingCarrier {
   }
 
   async getTracking(trackingCode: string): Promise<TrackingEvent[]> {
-    const data = await this.goi<{ status?: string; status_name?: string }>(
+    const data = await this.callApi<{ status?: string; status_name?: string }>(
       `/v3/orders/${encodeURIComponent(trackingCode)}`,
       "GET"
     );
@@ -225,7 +225,7 @@ export class AhamoveCarrier implements ShippingCarrier {
     return [
       {
         eventCode: data.status,
-        mappedStatus: ANH_XA[data.status] ?? null,
+        mappedStatus: STATUS_MAP[data.status] ?? null,
         occurredAt: new Date(),
         description: data.status_name ?? data.status,
       },
@@ -245,7 +245,7 @@ export class AhamoveCarrier implements ShippingCarrier {
 
     return {
       eventCode: st || "unknown",
-      mappedStatus: ANH_XA[st] ?? null,
+      mappedStatus: STATUS_MAP[st] ?? null,
       occurredAt: b.time ? new Date(Number(b.time) * 1000) : new Date(),
       description: String(b.status_name ?? st),
       clientOrderCode: b.order_reference ? String(b.order_reference) : null,

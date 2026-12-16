@@ -22,7 +22,7 @@
 import { config } from "../src/config.js";
 import { VnpayGateway } from "../src/modules/payment/gateways/vnpay.gateway.js";
 
-const Y_NGHIA: Record<string, string> = {
+const CODE_MEANINGS: Record<string, string> = {
   "70": "Sai chữ ký — HashSecret không khớp với TmnCode này.",
   "71": "Terminal (website) chưa được VNPay duyệt / không hoạt động. Lỗi ở tài khoản, không phải code.",
   "72": "TmnCode không tồn tại trên sandbox — gõ sai, hoặc đây là mã của môi trường thật.",
@@ -31,13 +31,13 @@ const Y_NGHIA: Record<string, string> = {
   "99": "Lỗi không xác định phía VNPay.",
 };
 
-function che(gia: string): string {
-  return gia.length <= 5 ? "***" : `${gia.slice(0, 3)}***${gia.slice(-2)}`;
+function mask(value: string): string {
+  return value.length <= 5 ? "***" : `${value.slice(0, 3)}***${value.slice(-2)}`;
 }
 
 async function main(): Promise<void> {
-  console.log(`VNPAY_TMN_CODE    = ${che(config.vnpay.tmnCode)} (${config.vnpay.tmnCode.length} ký tự)`);
-  console.log(`VNPAY_HASH_SECRET = ${che(config.vnpay.hashSecret)} (${config.vnpay.hashSecret.length} ký tự)`);
+  console.log(`VNPAY_TMN_CODE    = ${mask(config.vnpay.tmnCode)} (${config.vnpay.tmnCode.length} ký tự)`);
+  console.log(`VNPAY_HASH_SECRET = ${mask(config.vnpay.hashSecret)} (${config.vnpay.hashSecret.length} ký tự)`);
   console.log(`VNPAY_PAY_URL     = ${config.vnpay.payUrl}`);
 
   const gateway = new VnpayGateway(config.vnpay);
@@ -54,21 +54,21 @@ async function main(): Promise<void> {
     headers: { "user-agent": "Mozilla/5.0 (vnpay-check)" },
   });
   const location = res.headers.get("location") ?? "";
-  const ma = location.match(/code=(\d+)/)?.[1];
+  const code = location.match(/code=(\d+)/)?.[1];
 
   if (res.status === 200) {
     const html = await res.text();
-    const okTrang = /vnp_|Ngân hàng|Chọn phương thức|bank/i.test(html);
-    console.log(okTrang
+    const pageOk = /vnp_|Ngân hàng|Chọn phương thức|bank/i.test(html);
+    console.log(pageOk
       ? "\nKẾT QUẢ: khoá dùng được — VNPay mở trang chọn phương thức thanh toán."
       : "\nKẾT QUẢ: VNPay trả 200 nhưng không nhận ra trang thanh toán; xem lại bằng trình duyệt.");
     return;
   }
 
-  if (ma) {
-    console.log(`\nKẾT QUẢ: VNPay chuyển hướng tới trang lỗi, mã ${ma}.`);
-    console.log(`  → ${Y_NGHIA[ma] ?? "Mã lỗi chưa có trong bảng; mở URL dưới bằng trình duyệt để đọc."}`);
-    if (ma === "71" || ma === "72") {
+  if (code) {
+    console.log(`\nKẾT QUẢ: VNPay chuyển hướng tới trang lỗi, mã ${code}.`);
+    console.log(`  → ${CODE_MEANINGS[code] ?? "Mã lỗi chưa có trong bảng; mở URL dưới bằng trình duyệt để đọc."}`);
+    if (code === "71" || code === "72") {
       console.log("\nCách sửa (phía tài khoản VNPay):");
       console.log("  1. Đăng ký merchant sandbox mới: https://sandbox.vnpayment.vn/devreg/");
       console.log("     (TmnCode + HashSecret gửi về email trong vài phút)");

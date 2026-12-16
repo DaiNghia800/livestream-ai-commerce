@@ -40,7 +40,7 @@ export interface VtpConfig {
   fromAddress: string;
 }
 
-const ANH_XA: Record<string, ShipmentStatus> = {
+const STATUS_MAP: Record<string, ShipmentStatus> = {
   "-100": "CREATED",
   "-108": "CREATED",
   "100": "CREATED",
@@ -64,18 +64,18 @@ export class VtpCarrier implements ShippingCarrier {
   private token = "";
 
   constructor(private readonly cfg: VtpConfig) {
-    const thieu = missingKeys({
+    const missing = missingKeys({
       VTP_USERNAME: cfg.username,
       VTP_PASSWORD: cfg.password,
       VTP_WEBHOOK_SECRET: cfg.webhookSecret,
     });
-    if (thieu.length > 0) {
-      throw new CarrierNotConfiguredError("vtp", thieu);
+    if (missing.length > 0) {
+      throw new CarrierNotConfiguredError("vtp", missing);
     }
     assertSandbox(cfg.baseUrl, "vtp");
   }
 
-  private async dangNhap(): Promise<void> {
+  private async login(): Promise<void> {
     const res = await fetch(`${this.cfg.baseUrl}/v2/user/Login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -107,25 +107,25 @@ export class VtpCarrier implements ShippingCarrier {
    * Không lặp vô hạn: sai mật khẩu mà cứ thử lại là bị hãng khoá tài
    * khoản vì nghi dò mật khẩu.
    */
-  private async goi<T>(
-    duongDan: string,
-    than: unknown,
-    daThuLai = false
+  private async callApi<T>(
+    path: string,
+    body: unknown,
+    retried = false
   ): Promise<T> {
     if (!this.token) {
-      await this.dangNhap();
+      await this.login();
     }
 
-    const res = await fetch(`${this.cfg.baseUrl}${duongDan}`, {
+    const res = await fetch(`${this.cfg.baseUrl}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Token: this.token },
-      body: JSON.stringify(than),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
     });
 
-    if (res.status === 401 && !daThuLai) {
+    if (res.status === 401 && !retried) {
       this.token = "";
-      return this.goi<T>(duongDan, than, true);
+      return this.callApi<T>(path, body, true);
     }
 
     const json = (await res.json().catch(() => ({}))) as {
@@ -148,7 +148,7 @@ export class VtpCarrier implements ShippingCarrier {
 
   async quoteFee(request: QuoteRequest): Promise<QuoteResult> {
     const to = request.to;
-    const data = await this.goi<Array<{ MONEY_TOTAL?: number }>>(
+    const data = await this.callApi<Array<{ MONEY_TOTAL?: number }>>(
       "/v2/order/getPriceAllNlp",
       {
         SENDER_ADDRESS: this.cfg.fromAddress,
@@ -173,7 +173,7 @@ export class VtpCarrier implements ShippingCarrier {
     request: CreateShipmentRequest
   ): Promise<CreateShipmentResult> {
     const to = request.to;
-    const data = await this.goi<{
+    const data = await this.callApi<{
       ORDER_NUMBER?: string;
       MONEY_TOTAL?: number;
     }>("/v2/order/createOrderNlp", {
@@ -212,7 +212,7 @@ export class VtpCarrier implements ShippingCarrier {
   }
 
   async cancelShipment(trackingCode: string): Promise<void> {
-    await this.goi("/v2/order/UpdateOrder", {
+    await this.callApi("/v2/order/UpdateOrder", {
       TYPE: 4, // 4 = yêu cầu huỷ
       ORDER_NUMBER: trackingCode,
       NOTE: "Shop huỷ đơn",
@@ -220,7 +220,7 @@ export class VtpCarrier implements ShippingCarrier {
   }
 
   async getTracking(trackingCode: string): Promise<TrackingEvent[]> {
-    const data = await this.goi<{
+    const data = await this.callApi<{
       ORDER_STATUS?: number;
       STATUS_NAME?: string;
     }>("/v2/order/getOrderDetail", { ORDER_NUMBER: trackingCode });
@@ -231,7 +231,7 @@ export class VtpCarrier implements ShippingCarrier {
     return [
       {
         eventCode: st,
-        mappedStatus: ANH_XA[st] ?? null,
+        mappedStatus: STATUS_MAP[st] ?? null,
         occurredAt: new Date(),
         description: data.STATUS_NAME ?? st,
       },
@@ -251,7 +251,7 @@ export class VtpCarrier implements ShippingCarrier {
 
     return {
       eventCode: st || "unknown",
-      mappedStatus: ANH_XA[st] ?? null,
+      mappedStatus: STATUS_MAP[st] ?? null,
       occurredAt: b.ORDER_STATUSDATE
         ? new Date(String(b.ORDER_STATUSDATE))
         : new Date(),

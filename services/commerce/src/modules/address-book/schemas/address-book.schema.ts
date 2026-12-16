@@ -12,7 +12,7 @@
 
 import { z } from "zod";
 import { findCurrentWard } from "../../shipping/address/current-wards.js";
-import { TINH_THANH } from "../../shipping/address/vietnam-provinces.js";
+import { PROVINCES } from "../../shipping/address/vietnam-provinces.js";
 
 /**
  * Cùng biểu thức với luồng xác nhận đơn (order.schema.ts). Chép sang
@@ -20,7 +20,7 @@ import { TINH_THANH } from "../../shipping/address/vietnam-provinces.js";
  * một regex, và nếu bên kia đổi thì sổ địa chỉ phải tự quyết có đổi
  * theo không.
  */
-const SO_DIEN_THOAI = /^(\+?84|0)[\s.]?\d{2}[\s.]?\d{3}[\s.]?\d{3,4}$/;
+const PHONE_PATTERN = /^(\+?84|0)[\s.]?\d{2}[\s.]?\d{3}[\s.]?\d{3,4}$/;
 
 export const AddressInputSchema = z
   .object({
@@ -32,8 +32,8 @@ export const AddressInputSchema = z
     recipientPhone: z
       .string()
       .trim()
-      .regex(SO_DIEN_THOAI, { message: "Số điện thoại không hợp lệ" }),
-    provinceName: z.enum(TINH_THANH, {
+      .regex(PHONE_PATTERN, { message: "Số điện thoại không hợp lệ" }),
+    provinceName: z.enum(PROVINCES, {
       errorMap: () => ({ message: "Tỉnh/thành không nằm trong danh mục hiện hành" }),
     }),
     wardCode: z

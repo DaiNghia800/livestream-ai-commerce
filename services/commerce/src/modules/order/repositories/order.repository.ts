@@ -5,9 +5,9 @@
  */
 
 import {
-  SQL_DIA_CHI_GIAO,
-  SQL_SDT_NGUOI_NHAN,
-  SQL_TEN_NGUOI_NHAN,
+  SQL_DELIVERY_ADDRESS,
+  SQL_RECIPIENT_PHONE,
+  SQL_RECIPIENT_NAME,
 } from "../../shipping/repositories/shipment.repository.js";
 import crypto from "crypto";
 import type { PoolClient } from "pg";
@@ -393,6 +393,30 @@ export async function applyBestPrice(
 }
 
 /**
+ * Số món và tiền hàng của đơn NẾU áp giá tốt nhất ngay bây giờ.
+ *
+ * Chỉ đọc, cùng công thức LEAST với applyBestPrice. Dùng để báo giá
+ * vận chuyển TRƯỚC khi mở transaction xác nhận: gọi hãng mất tới vài
+ * giây, không được ôm kết nối và khoá dòng đơn trong lúc chờ. Trong
+ * transaction, applyBestPrice chạy thật rồi đối chiếu lại với số này.
+ */
+export async function previewGoodsAtBestPrice(
+  client: PoolClient,
+  orderId: string
+): Promise<{ itemCount: number; goodsAmount: string }> {
+  const result = await client.query<{ itemCount: number; goodsAmount: string }>(
+    `SELECT COALESCE(SUM(oi.quantity), 0)::int AS "itemCount",
+            COALESCE(SUM(oi.quantity * LEAST(oi.unit_price, COALESCE(s.price, oi.unit_price))), 0)::text
+              AS "goodsAmount"
+       FROM order_items oi
+       LEFT JOIN product_skus s ON s.id = oi.sku_id
+      WHERE oi.order_id = $1`,
+    [orderId]
+  );
+  return result.rows[0];
+}
+
+/**
  * BẪY-10: tìm thứ khách đang chốt dở trong phiên để huỷ theo ý họ.
  *
  * Khách gõ "thôi k lấy nữa" thì đóng đơn nháp của họ ngay, và trả tồn
@@ -448,9 +472,9 @@ export async function loadOrder(
             o.shipping_fee::text    AS "shippingFee",
             o.held_until    AS "heldUntil",
             o.confirm_token AS "confirmToken",
-            ${SQL_TEN_NGUOI_NHAN}  AS "recipientName",
-            ${SQL_SDT_NGUOI_NHAN}  AS "recipientPhone",
-            ${SQL_DIA_CHI_GIAO}    AS "shippingAddress",
+            ${SQL_RECIPIENT_NAME}  AS "recipientName",
+            ${SQL_RECIPIENT_PHONE}  AS "recipientPhone",
+            ${SQL_DELIVERY_ADDRESS}    AS "shippingAddress",
             (a.normalized_at IS NOT NULL) AS "addressNormalized",
             l.title         AS "livestreamTitle",
             o.created_at    AS "createdAt"

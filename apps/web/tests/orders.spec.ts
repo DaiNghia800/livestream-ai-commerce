@@ -5,7 +5,7 @@ import {
   ORDER_DETAIL,
   ORDER_DRAFT,
   ORDER_EXPIRED,
-  ORDER_SAP_HET,
+  ORDER_EXPIRING,
   stubApi,
 } from "./fixtures/api";
 
@@ -19,17 +19,17 @@ import {
  *
  * Cú bấm có ăn hay không thì các assert ngay sau đó chứng minh.
  */
-async function bam(page: Page, locator: Locator) {
+async function clickWhenReady(page: Page, locator: Locator) {
   await locator.scrollIntoViewIfNeeded();
   await locator.click({ force: true });
   void page;
 }
 
 /** Mở popup bộ lọc. Bảng lọc không hiện sẵn, phải bấm nút mới ra. */
-async function moBoLoc(page: Page) {
-  const nut = page.getByRole("button", { name: /^Bộ lọc/ });
-  if ((await nut.getAttribute("aria-expanded")) !== "true") {
-    await bam(page, nut);
+async function openFilters(page: Page) {
+  const button = page.getByRole("button", { name: /^Bộ lọc/ });
+  if ((await button.getAttribute("aria-expanded")) !== "true") {
+    await clickWhenReady(page, button);
   }
 }
 
@@ -39,10 +39,10 @@ async function moBoLoc(page: Page) {
  * Bốn điều kiện hay dùng được mở sẵn khi vào, nên không phải bấm
  * "Thêm điều kiện" cho chúng.
  */
-async function chonGiaTri(page: Page, truong: string, giaTri: string) {
-  await moBoLoc(page);
-  await bam(page, page.getByRole("button", { name: `Giá trị cho ${truong}` }));
-  await bam(page, page.getByRole("option", { name: giaTri }));
+async function pickValue(page: Page, field: string, value: string) {
+  await openFilters(page);
+  await clickWhenReady(page, page.getByRole("button", { name: `Giá trị cho ${field}` }));
+  await clickWhenReady(page, page.getByRole("option", { name: value }));
   await page.keyboard.press("Escape");
 }
 
@@ -75,7 +75,7 @@ test("order list filters by status and keeps the layout inside the viewport", as
     page.getByText(ORDER_DRAFT.orderCode, { exact: true }),
   ).toBeVisible();
 
-  await chonGiaTri(page, "Trạng thái đơn", "Đã hủy");
+  await pickValue(page, "Trạng thái đơn", "Đã hủy");
   await expect(page.getByRole("button", { name: "Lưu bộ lọc" })).toHaveCount(0);
   await expect(
     page.getByText(ORDER_CANCELLED.orderCode, { exact: true }),
@@ -86,8 +86,8 @@ test("order list filters by status and keeps the layout inside the viewport", as
   ).toHaveCount(0);
 
   // Đặt lại rồi tìm một chuỗi không có thật để ra bảng rỗng.
-  await moBoLoc(page);
-  await bam(page, page.getByRole("button", { name: /Đặt lại/ }));
+  await openFilters(page);
+  await clickWhenReady(page, page.getByRole("button", { name: /Đặt lại/ }));
   await page.keyboard.press("Escape");
   await page.getByLabel("Tìm đơn hàng").fill("không tồn tại");
   await expect(
@@ -174,11 +174,11 @@ test("long payment link and recipient values stay inside their cards", async ({ 
   expect(a && c && a.x + a.width <= c.x + c.width + 1).toBe(true);
 
   // Khoanh vào #main-content: phiếu in ẩn (#print-root) cũng ghi tên này.
-  const nguoiNhan = page
+  const recipient = page
     .locator("#main-content dd")
     .filter({ hasText: "Nguyễn Thị Phương Thảo Nguyễn Thị Phương Thảo" });
-  const theNguoiNhan = nguoiNhan.locator("xpath=ancestor::*[contains(@class,'card')][1]");
-  const [n, t] = await Promise.all([nguoiNhan.boundingBox(), theNguoiNhan.boundingBox()]);
+  const recipientCard = recipient.locator("xpath=ancestor::*[contains(@class,'card')][1]");
+  const [n, t] = await Promise.all([recipient.boundingBox(), recipientCard.boundingBox()]);
   expect(n && t && n.x + n.width <= t.x + t.width + 1).toBe(true);
 });
 
@@ -246,7 +246,7 @@ test("đồng hồ đổi màu khi còn dưới một phút", async ({ page }) =
   // Dưới một phút là lúc shop phải quyết: gọi khách, hay để hàng về
   // kho. Cùng một màu từ đầu tới cuối thì không ai nhận ra khoảnh khắc đó.
   const gap = page
-    .locator("tr", { hasText: ORDER_SAP_HET.orderCode })
+    .locator("tr", { hasText: ORDER_EXPIRING.orderCode })
     .locator(".countdown");
   await expect(gap).toHaveAttribute("data-urgent", "true");
 
@@ -256,9 +256,9 @@ test("đồng hồ đổi màu khi còn dưới một phút", async ({ page }) =
   await expect(con5phut).toHaveAttribute("data-urgent", "false");
 
   // Và màu phải khác nhau thật, không chỉ khác thuộc tính.
-  const mau = await gap.evaluate((e) => getComputedStyle(e).color);
-  const mauThuong = await con5phut.evaluate((e) => getComputedStyle(e).color);
-  expect(mau).not.toBe(mauThuong);
+  const color = await gap.evaluate((e) => getComputedStyle(e).color);
+  const normalColor = await con5phut.evaluate((e) => getComputedStyle(e).color);
+  expect(color).not.toBe(normalColor);
 });
 
 test("đơn hết hạn hiện cảnh báo đỏ ở màn chi tiết", async ({ page }) => {
@@ -290,13 +290,13 @@ test("bảng lọc chỉ hiện khi bấm nút, và mở ra đã có sẵn đi�
   // Mặc định bảng lọc không chiếm chỗ trên màn hình.
   await expect(page.getByText("các điều kiện sau:")).toHaveCount(0);
 
-  await bam(page, page.getByRole("button", { name: /^Bộ lọc/ }));
+  await clickWhenReady(page, page.getByRole("button", { name: /^Bộ lọc/ }));
   await expect(page.getByText("các điều kiện sau:")).toBeVisible();
 
   // Mở ra trống trơn thì người dùng phải đoán có những gì lọc được.
-  for (const truong of ["Trạng thái đơn", "Thanh toán", "Nguồn đơn", "Giữ hàng"]) {
+  for (const field of ["Trạng thái đơn", "Thanh toán", "Nguồn đơn", "Giữ hàng"]) {
     await expect(
-      page.getByRole("button", { name: `Giá trị cho ${truong}` }),
+      page.getByRole("button", { name: `Giá trị cho ${field}` }),
     ).toBeVisible();
   }
 });
@@ -305,27 +305,27 @@ test("nút Bộ lọc đếm số điều kiện đang áp dụng", async ({ pag
   await stubApi(page);
   await page.goto("/shop/orders");
 
-  const nut = page.getByRole("button", { name: /^Bộ lọc/ });
+  const button = page.getByRole("button", { name: /^Bộ lọc/ });
   // Điều kiện chưa chọn giá trị thì không tính — nếu không, vừa mở ra
   // đã báo "4" trong khi bảng chưa bị lọc gì.
-  await expect(nut).not.toContainText("1");
+  await expect(button).not.toContainText("1");
 
-  await chonGiaTri(page, "Trạng thái đơn", "Đã hủy");
-  await expect(nut).toContainText("1");
+  await pickValue(page, "Trạng thái đơn", "Đã hủy");
+  await expect(button).toContainText("1");
 });
 
 test("bỏ một điều kiện bằng dấu trừ", async ({ page }) => {
   await stubApi(page);
   await page.goto("/shop/orders");
-  await moBoLoc(page);
+  await openFilters(page);
 
-  await bam(page, page.getByRole("button", { name: "Bỏ điều kiện Giữ hàng" }));
+  await clickWhenReady(page, page.getByRole("button", { name: "Bỏ điều kiện Giữ hàng" }));
   await expect(
     page.getByRole("button", { name: "Giá trị cho Giữ hàng" }),
   ).toHaveCount(0);
 
   // Bỏ rồi thì thêm lại được qua menu.
-  await bam(page, page.getByRole("button", { name: /Thêm điều kiện/ }));
+  await clickWhenReady(page, page.getByRole("button", { name: /Thêm điều kiện/ }));
   await expect(page.getByRole("menuitem", { name: "Giữ hàng" })).toBeVisible();
 });
 
@@ -333,14 +333,14 @@ test("sắp xếp theo tiền cao nhất trước", async ({ page }) => {
   await stubApi(page);
   await page.goto("/shop/orders");
 
-  await bam(page, page.getByRole("button", { name: "Sắp xếp danh sách" }));
-  await bam(page, page.getByRole("menuitem", { name: "Tiền cao → thấp" }));
+  await clickWhenReady(page, page.getByRole("button", { name: "Sắp xếp danh sách" }));
+  await clickWhenReady(page, page.getByRole("menuitem", { name: "Tiền cao → thấp" }));
 
-  const tien = await page
+  const money = await page
     .locator("tbody tr td:nth-child(4)")
     .allTextContents();
-  const so = tien.map((t) => Number(t.replace(/\D/g, "")));
-  expect([...so].sort((a, b) => b - a)).toEqual(so);
+  const num = money.map((t) => Number(t.replace(/\D/g, "")));
+  expect([...num].sort((a, b) => b - a)).toEqual(num);
 });
 
 test("xuất Excel có cột đủ rộng, điện thoại là chữ và đúng tập đã lọc", async ({ page }) => {
@@ -349,11 +349,11 @@ test("xuất Excel có cột đủ rộng, điện thoại là chữ và đúng 
 
   // Lọc còn một đơn rồi mới xuất — tệp phải theo bộ lọc, không phải
   // toàn bộ dữ liệu đã tải.
-  await chonGiaTri(page, "Trạng thái đơn", "Đã hủy");
+  await pickValue(page, "Trạng thái đơn", "Đã hủy");
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    bam(page, page.getByRole("button", { name: /Xuất Excel/ })),
+    clickWhenReady(page, page.getByRole("button", { name: /Xuất Excel/ })),
   ]);
 
   expect(download.suggestedFilename()).toMatch(/^don-hang-\d{8}-\d{4}\.xlsx$/);
@@ -374,7 +374,7 @@ test("tên tiếng Việt và tiền xuất đúng kiểu trong workbook", async
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    bam(page, page.getByRole("button", { name: /Xuất Excel/ })),
+    clickWhenReady(page, page.getByRole("button", { name: /Xuất Excel/ })),
   ]);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile((await download.path())!);
@@ -406,15 +406,15 @@ test("in hàng loạt dựng phiếu giao cho các đơn đang hiển thị", as
   });
   await page.reload();
 
-  await bam(page, page.getByRole("button", { name: /In hàng loạt/ }));
+  await clickWhenReady(page, page.getByRole("button", { name: /In hàng loạt/ }));
 
   // Phiếu phải có địa chỉ và dòng hàng — hai thứ danh sách không có,
   // nên chúng chứng minh chi tiết từng đơn đã được tải.
-  const phieu = page.locator("#print-root");
-  await expect(phieu).toHaveCount(1);
-  await expect(phieu).toContainText("PHIẾU GIAO HÀNG");
-  await expect(phieu).toContainText("Áo sơ mi lụa");
-  await expect(phieu).toContainText("Duy Tân");
+  const slip = page.locator("#print-root");
+  await expect(slip).toHaveCount(1);
+  await expect(slip).toContainText("PHIẾU GIAO HÀNG");
+  await expect(slip).toContainText("Áo sơ mi lụa");
+  await expect(slip).toContainText("Duy Tân");
 
   await expect
     .poll(() => page.evaluate(() => (window as never)["__printed"]))
@@ -428,7 +428,7 @@ test("phiếu in không hiện trên màn hình", async ({ page }) => {
     window.print = () => {};
   });
   await page.reload();
-  await bam(page, page.getByRole("button", { name: /In hàng loạt/ }));
+  await clickWhenReady(page, page.getByRole("button", { name: /In hàng loạt/ }));
 
   // Khu vực phiếu nằm trong DOM nhưng phải ẩn, nếu không nó đổ dài
   // phía dưới bảng và trông như lỗi.
@@ -442,7 +442,7 @@ test("phân trang: mặc định 20 dòng, chuyển trang được", async ({ pa
   await expect(page.locator("tbody tr")).toHaveCount(20);
   await expect(page.getByText(/Hiện 1–20 trong/)).toBeVisible();
 
-  await bam(page, page.getByRole("button", { name: "Trang sau" }));
+  await clickWhenReady(page, page.getByRole("button", { name: "Trang sau" }));
   await expect(page.getByText(/Hiện 21–/)).toBeVisible();
   // Tổng 25 đơn nên trang hai còn 5 dòng.
   await expect(page.locator("tbody tr")).toHaveCount(5);
@@ -454,7 +454,7 @@ test("đổi số dòng mỗi trang và quay về trang đầu", async ({ page }
   await stubApi(page);
   await page.goto("/shop/orders");
 
-  await bam(page, page.getByRole("button", { name: "Trang sau" }));
+  await clickWhenReady(page, page.getByRole("button", { name: "Trang sau" }));
   await expect(page.getByText(/Hiện 21–/)).toBeVisible();
 
   await page.getByLabel("Số dòng mỗi trang").selectOption("10");
@@ -471,8 +471,8 @@ test("lọc xong thì phân trang tính lại, không kẹt ở trang cũ", asyn
   await stubApi(page);
   await page.goto("/shop/orders");
 
-  await bam(page, page.getByRole("button", { name: "Trang sau" }));
-  await chonGiaTri(page, "Trạng thái đơn", "Đã hủy");
+  await clickWhenReady(page, page.getByRole("button", { name: "Trang sau" }));
+  await pickValue(page, "Trạng thái đơn", "Đã hủy");
 
   // Còn đúng một đơn huỷ — bảng phải hiện nó chứ không trắng trơn.
   await expect(page.locator("tbody tr")).toHaveCount(1);
@@ -488,7 +488,7 @@ test("xuất Excel lấy TOÀN BỘ đơn đã lọc, không chỉ trang đang x
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    bam(page, page.getByRole("button", { name: /Xuất Excel/ })),
+    clickWhenReady(page, page.getByRole("button", { name: /Xuất Excel/ })),
   ]);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile((await download.path())!);
@@ -505,7 +505,7 @@ test("khi IN THẬT, chỉ phiếu giao hiện ra còn giao diện bị giấu",
   });
   await page.goto(`/shop/orders/${ORDER_DRAFT.orderCode}`);
 
-  await bam(page, page.getByRole("button", { name: "In phiếu giao" }));
+  await clickWhenReady(page, page.getByRole("button", { name: "In phiếu giao" }));
 
   // Đổi sang ngữ cảnh in rồi mới đo. Chỉ kiểm DOM như trước thì không
   // thấy được lỗi: phiếu nằm lồng trong <main>, mà CSS in giấu <main>
@@ -533,10 +533,10 @@ test("phiếu giao nằm ngay dưới body để CSS in với tới được", a
   // Cổng chỉ dựng sau khi hydrate xong, nên phải chờ phần tử có mặt.
   await page.locator("#print-root").waitFor({ state: "attached" });
 
-  const laConBody = await page.evaluate(
+  const isBodyChild = await page.evaluate(
     () => document.getElementById("print-root")?.parentElement === document.body,
   );
-  expect(laConBody).toBe(true);
+  expect(isBodyChild).toBe(true);
 });
 
 test("in hàng loạt cũng hiện đúng khi in thật", async ({ page }) => {
@@ -545,7 +545,7 @@ test("in hàng loạt cũng hiện đúng khi in thật", async ({ page }) => {
     window.print = () => {};
   });
   await page.goto("/admin/orders");
-  await bam(page, page.getByRole("button", { name: /In hàng loạt/ }));
+  await clickWhenReady(page, page.getByRole("button", { name: /In hàng loạt/ }));
   await expect(page.locator("#print-root")).toContainText("PHIẾU GIAO HÀNG");
 
   // Đảm bảo lớp printing trên html không bị timer 1s của moHopThoaiIn tự gỡ khi test chạy song song
@@ -578,7 +578,7 @@ test("bấm nút huỷ ở danh sách thì mở thẳng hộp thoại huỷ", as
   await stubApi(page);
   await page.goto("/admin/orders");
 
-  await bam(
+  await clickWhenReady(
     page,
     page.getByRole("link", { name: `Hủy đơn ${ORDER_DRAFT.orderCode}` }),
   );
@@ -589,8 +589,8 @@ test("bấm nút huỷ ở danh sách thì mở thẳng hộp thoại huỷ", as
   const dialog = page.getByRole("dialog");
   if (!page.url().includes("#huy-don")) {
     // Nếu chuyển hướng làm mất mỏ neo #huy-don, bấm nút Hủy đơn hàng trên trang chi tiết
-    const nutHuy = page.getByRole("button", { name: "Hủy đơn hàng" });
-    await nutHuy.click();
+    const cancelButton = page.getByRole("button", { name: "Hủy đơn hàng" });
+    await cancelButton.click();
   }
   await expect(dialog).toBeVisible({ timeout: 15_000 });
   await expect(dialog).toContainText(ORDER_DRAFT.orderCode);
@@ -601,7 +601,7 @@ test("đóng hộp thoại thì xoá mỏ neo, F5 không mở lại", async ({ p
   await page.goto(`/shop/orders/${ORDER_DRAFT.orderCode}#huy-don`);
   await expect(page.getByRole("dialog")).toBeVisible();
 
-  await bam(page, page.getByRole("button", { name: "Giữ lại đơn" }));
+  await clickWhenReady(page, page.getByRole("button", { name: "Giữ lại đơn" }));
   await expect(page.getByRole("dialog")).toBeHidden();
   expect(page.url()).not.toContain("#huy-don");
 
@@ -647,19 +647,19 @@ test("đơn còn sống KHÔNG có nút Tạo lại đơn", async ({ page }) => 
 test("tạo lại đơn xin đúng SỐ KHÁCH MUỐN rồi chuyển sang đơn mới", async ({
   page,
 }) => {
-  const choThieu = {
+  const awaitingShortfall = {
     ...ORDER_DETAIL,
     status: "CANCELLED",
     items: [{ ...ORDER_DETAIL.items[0], quantity: 3, requestedQty: 5, isPartial: true }],
   };
-  await stubApi(page, { orderDetail: choThieu });
+  await stubApi(page, { orderDetail: awaitingShortfall });
   await page.goto(`/shop/orders/${ORDER_CANCELLED.orderCode}`);
 
   const [req] = await Promise.all([
     page.waitForRequest(
       (r) => r.url().includes("/orders/draft") && r.method() === "POST",
     ),
-    bam(page, page.getByRole("button", { name: /Tạo lại đơn/ })),
+    clickWhenReady(page, page.getByRole("button", { name: /Tạo lại đơn/ })),
   ]);
 
   // Đơn cũ chỉ giữ được 3 trên 5. Lần này phải thử lại đủ 5, nếu

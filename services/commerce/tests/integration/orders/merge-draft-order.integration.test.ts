@@ -299,10 +299,10 @@ describe("Gộp đơn nháp trong phiên live", () => {
     const live = await createLivestream(pool);
     const customerId = crypto.randomUUID();
     const skuA = await createSkuWithStock(pool, 10);
-    const skuHetHang = await createSkuWithStock(pool, 0);
+    const soldOutSku = await createSkuWithStock(pool, 0);
 
     const first = await postDraft({ skuId: skuA, quantity: 2, customerId, livestreamId: live });
-    const second = await postDraft({ skuId: skuHetHang, quantity: 1, customerId, livestreamId: live });
+    const second = await postDraft({ skuId: soldOutSku, quantity: 1, customerId, livestreamId: live });
 
     expect(second.status).toBe(409);
 

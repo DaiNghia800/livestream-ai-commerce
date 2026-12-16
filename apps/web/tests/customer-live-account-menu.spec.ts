@@ -16,11 +16,11 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-const nutTaiKhoan = (page: import("@playwright/test").Page) =>
+const accountButton = (page: import("@playwright/test").Page) =>
   page.getByRole("button", { name: "Tài khoản của tôi" });
 
 test("bấm avatar mở menu đủ bốn mục; Esc đóng lại", async ({ page }) => {
-  await nutTaiKhoan(page).click();
+  await accountButton(page).click();
   const menu = page.getByRole("menu", { name: "Tài khoản của tôi" });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem")).toHaveText([
@@ -35,15 +35,15 @@ test("bấm avatar mở menu đủ bốn mục; Esc đóng lại", async ({ page
 });
 
 test("Đơn mua đưa sang trang đơn của tôi", async ({ page }) => {
-  await nutTaiKhoan(page).click();
+  await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Đơn mua" }).click();
   await expect(page).toHaveURL(/\/orders$/);
 });
 
 test("Đăng xuất: header đổi sang nút Đăng nhập, vẫn ở trang live", async ({ page }) => {
-  await nutTaiKhoan(page).click();
+  await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
-  await expect(nutTaiKhoan(page)).toHaveCount(0);
+  await expect(accountButton(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Đăng nhập/ }).first()).toBeVisible();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
 });

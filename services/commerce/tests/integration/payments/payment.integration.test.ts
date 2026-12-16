@@ -257,7 +257,7 @@ describe("Tiền về qua ngân hàng", () => {
   it("chuyển bù lần hai thì cộng đủ và chuyển PAID", async () => {
     const { orderId } = await confirmedOrder(2);
     const payment = await createPayment(orderId);
-    const phaiThu = Number(payment.body.amount);
+    const due = Number(payment.body.amount);
 
     await bankSays({
       txnRef: payment.body.txnRef,
@@ -269,12 +269,12 @@ describe("Tiền về qua ngân hàng", () => {
       txnRef: payment.body.txnRef,
       provider: "vcb",
       providerTxnId: `FT-2-${crypto.randomUUID()}`,
-      amount: String(phaiThu - 100000) + ".00",
+      amount: String(due - 100000) + ".00",
     });
 
     // Mô hình một-dòng-một-lần-chuyển là lý do ca này chạy được.
     expect(res.body.status).toBe("PAID");
-    expect(Number(res.body.paidAmount)).toBe(phaiThu);
+    expect(Number(res.body.paidAmount)).toBe(due);
     expect(res.body.transactions).toHaveLength(2);
   });
 
@@ -296,34 +296,34 @@ describe("Tiền về qua ngân hàng", () => {
   it("NGÂN HÀNG BẮN LẠI cùng giao dịch KHÔNG cộng tiền hai lần", async () => {
     const { orderId } = await confirmedOrder(2);
     const payment = await createPayment(orderId);
-    const goiTin = {
+    const payload = {
       txnRef: payment.body.txnRef,
       provider: "vcb",
       providerTxnId: `FT${crypto.randomUUID()}`,
       amount: payment.body.amount,
     };
 
-    await bankSays(goiTin);
-    const lai = await bankSays(goiTin);
+    await bankSays(payload);
+    const again = await bankSays(payload);
 
     // Thiếu chốt chặn này thì mỗi lần webhook được thử lại là một lần
     // cộng tiền, và đơn 200k bỗng thành đã thu 600k.
-    expect(lai.status).toBe(200);
-    expect(Number(lai.body.paidAmount)).toBe(Number(payment.body.amount));
-    expect(lai.body.transactions).toHaveLength(1);
+    expect(again.status).toBe(200);
+    expect(Number(again.body.paidAmount)).toBe(Number(payment.body.amount));
+    expect(again.body.transactions).toHaveLength(1);
   });
 
   it("hai webhook SONG SONG cùng giao dịch cũng chỉ cộng một lần", async () => {
     const { orderId } = await confirmedOrder(2);
     const payment = await createPayment(orderId);
-    const goiTin = {
+    const payload = {
       txnRef: payment.body.txnRef,
       provider: "vcb",
       providerTxnId: `FT${crypto.randomUUID()}`,
       amount: payment.body.amount,
     };
 
-    await Promise.all([bankSays(goiTin), bankSays(goiTin)]);
+    await Promise.all([bankSays(payload), bankSays(payload)]);
 
     expect(Number((await readPaymentRow(orderId)).paid_amount)).toBe(
       Number(payment.body.amount)
@@ -333,10 +333,10 @@ describe("Tiền về qua ngân hàng", () => {
   it("cùng mã giao dịch nhưng KHÁC ngân hàng là hai lần tiền khác nhau", async () => {
     const { orderId } = await confirmedOrder(2);
     const payment = await createPayment(orderId);
-    const chung = { txnRef: payment.body.txnRef, providerTxnId: "FT-TRUNG-SO", amount: "50000.00" };
+    const common = { txnRef: payment.body.txnRef, providerTxnId: "FT-TRUNG-SO", amount: "50000.00" };
 
-    await bankSays({ ...chung, provider: "vcb" });
-    const res = await bankSays({ ...chung, provider: "tcb" });
+    await bankSays({ ...common, provider: "vcb" });
+    const res = await bankSays({ ...common, provider: "tcb" });
 
     // Mỗi ngân hàng đánh số giao dịch riêng, trùng số giữa hai nơi là
     // chuyện bình thường. Khoá chống trùng vì thế phải gồm cả provider.
@@ -425,12 +425,12 @@ describe("COD — thu tiền lúc giao hàng", () => {
       providerTxnId: `FT${crypto.randomUUID()}`,
       amount: payment.body.amount,
     });
-    const truoc = await readPaymentRow(orderId);
+    const before = await readPaymentRow(orderId);
 
     await request(app).post(`/api/orders/${orderId}/processing`).send({});
     await request(app).post(`/api/orders/${orderId}/complete`).send({});
 
-    expect(await readPaymentRow(orderId)).toEqual(truoc);
+    expect(await readPaymentRow(orderId)).toEqual(before);
   });
 
   it("đơn không có khoản thu nào vẫn hoàn tất được", async () => {
@@ -462,8 +462,8 @@ describe("Đánh hỏng và hoàn tiền", () => {
     await createPayment(orderId);
 
     await request(app).post(`/api/payments/orders/${orderId}/fail`).send({});
-    const lai = await request(app).post(`/api/payments/orders/${orderId}/fail`).send({});
-    expect(lai.status).toBe(409);
+    const again = await request(app).post(`/api/payments/orders/${orderId}/fail`).send({});
+    expect(again.status).toBe(409);
   });
 
   it("tiền về SAU khi đã đánh hỏng vẫn ghi nhận nhưng KHÔNG tự chuyển PAID", async () => {
@@ -542,10 +542,10 @@ describe("Đánh hỏng và hoàn tiền", () => {
 
     const body = { amount: payment.body.amount };
     await request(app).post(`/api/payments/orders/${orderId}/refund`).send(body);
-    const lai = await request(app)
+    const again = await request(app)
       .post(`/api/payments/orders/${orderId}/refund`)
       .send(body);
-    expect(lai.status).toBe(409);
+    expect(again.status).toBe(409);
   });
 
   it("thao tác trên đơn chưa có khoản thu trả 404", async () => {
@@ -631,13 +631,13 @@ describe("Đọc dữ liệu cho màn hình shop", () => {
 describe("Bất biến sổ sách", () => {
   it("paid_amount luôn bằng tổng các lần tiền về", async () => {
     const lech = await pool.query(
-      `SELECT p.id, p.paid_amount, COALESCE(t.tong, 0) AS tong
+      `SELECT p.id, p.paid_amount, COALESCE(t.total, 0) AS total
          FROM payments p
          LEFT JOIN (
-              SELECT payment_id, SUM(amount) AS tong
+              SELECT payment_id, SUM(amount) AS total
                 FROM payment_transactions GROUP BY payment_id
          ) t ON t.payment_id = p.id
-        WHERE p.paid_amount <> COALESCE(t.tong, 0)
+        WHERE p.paid_amount <> COALESCE(t.total, 0)
           AND p.method = 'ONLINE'`
     );
 
@@ -647,9 +647,9 @@ describe("Bất biến sổ sách", () => {
   });
 
   it("không có khoản PAID nào mà chưa ghi mốc thời gian", async () => {
-    const thieu = await pool.query(
+    const missing = await pool.query(
       `SELECT id FROM payments WHERE status = 'PAID' AND paid_at IS NULL`
     );
-    expect(thieu.rows).toEqual([]);
+    expect(missing.rows).toEqual([]);
   });
 });
