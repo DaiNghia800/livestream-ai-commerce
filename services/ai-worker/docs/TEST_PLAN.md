@@ -108,7 +108,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-M4.2 Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1037 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+M4.3 Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1052 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -152,17 +152,17 @@ Cách xếp mức:
 | `test_test_plan_doc.py` | doc | 4 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
-| `test_white_box_branches.py` | unit | 3 | 0 |
+| `test_white_box_branches.py` | unit | 18 | 0 |
 
 Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 877 | 0 |
+| unit | 892 | 0 |
 | integration | 142 | 0 |
 | package | 8 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **1037** | **0** |
+| **Tổng** | **1052** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -372,4 +372,45 @@ Nhánh còn thiếu trong 2 module đích, không thể phủ trong cùng proces
 - `parse_intent.py:382->384` (`raw_size` không có trong `size_map`): pattern dựng từ chính `known_sizes` và so khớp không phân biệt hoa thường, nên chuỗi khớp viết hoa luôn có trong `size_map`.
 
 Các module ngoài đích có số thấp (`sqs_worker.py`, `prompt_text.py`, `gemini_rest.py`): ghi nhận, chưa thuộc phạm vi M4.2.
+
+### F. Mutation testing (M4.3)
+Công cụ: `mutmut` 3.10.0 (`requirements-dev.txt`), đích `parse_intent.py`, `intent_policy.py`. Chạy ngày 2026-12-16 → 17, trên Windows (`process_isolation=spawn`), trong bản sao repo ở thư mục tạm, không chạy trong repo (mutmut tạo `mutants/` ở thư mục chạy).
+
+Cách chạy lại:
+1. `git archive HEAD services/ai-worker contracts`, giải nén ra thư mục tạm; chép `contracts/` thành `services/contracts/` và `services/ai-worker/` thành `services/services/ai-worker/`. Test đọc file qua `Path(__file__).parents[3]`, mà trong `mutants/tests/` mốc này lệch một cấp.
+2. Chỉ giữ trong `tests/` 20 file test liên quan tới 2 module đích: `test_accent_free`, `test_ai_first`, `test_boundaries`, `test_catalog`, `test_decision_table`, `test_equivalence_classes`, `test_intent_decision`, `test_parse_intent`, `test_product_code_rule`, `test_product_identifiers`, `test_quantity_validation`, `test_regex_confidence`, `test_variant_choice`, `test_white_box_branches`, `test_process_comment`, `test_ai_unavailable`, `test_ai_evidence`, `test_variant_identifiers`, `test_processing_integration`, `test_log_privacy`. Lý do: lượt chạy đầu của mutmut dùng cả thư mục `tests/`, mà các test tài liệu cần `docs/`, không có trong `mutants/`.
+3. `setup.cfg` của bản sao: `[mutmut]` `source_paths` là 2 module đích; `also_copy` gồm các module `.py` còn lại và `examples`; `tests_dir=tests/`; `process_isolation=spawn`; `pytest_add_cli_args` gồm `-p no:cacheprovider` và `--basetemp=<tmp>`.
+4. `mutmut run --max-children 4`, rồi `mutmut results`. Phải gọi lệnh `mutmut`: `python -m mutmut` hỏng khi dùng spawn.
+
+| Lượt | Tổng | Bị giết | Timeout | Còn sống | Điểm (giết + timeout) / tổng |
+|---|---|---|---|---|---|
+| Ban đầu (trước M4.3) | 923 | 767 | 84 | 72 | 92.2% |
+| Sau test M4.3 | 923 | 812 | 84 | 27 | 97.1% |
+
+Nếu chỉ tính mutant bị giết: 812/923 = 88.0%. Bỏ 27 mutant tương đương khỏi mẫu số thì đạt 100%. Timeout được tính là phát hiện (mutant làm test treo).
+
+45 mutant sống bị giết bằng `test_white_box_branches.py`:
+- `_has_several_sizes`:
+  - `previous_end` khởi tạo sai làm crash khi gặp chữ "m" đứng một mình.
+  - Size chữ thường 2 ký tự không có nhãn.
+  - Nhãn `SIZE` viết hoa.
+- `guard_comment`:
+  - Một reason đã có bị ghi đè thành `ambiguous_color`.
+  - Nhiều size chỉ kèm "cho".
+  - Trường `confidence`/`source` trong kết quả guard.
+- `parse_intent`:
+  - `ai_provider` mặc định trả `gemini`.
+  - `_try_ai` chuyển đúng `content` và `catalogue` cho từng provider.
+  - AI trả `quantity` 0.
+  - `source`/`raw` của kết quả "không có ý định mua".
+
+27 mutant còn sống, đều tương đương hoặc không đổi hành vi:
+- **Chỉ đổi nội dung log (13):** `parse_purchase_intent` 45–48 và 67–71 (`logger.info`/`logger.warning`). Log chỉ cần không chứa comment, và điều đó đã được `test_log_privacy.py` kiểm.
+- **Nhánh chết (3):** `parse_purchase_intent` 34, 35, 42 (`confidence == "high"` đổi chuỗi; `apply_decision(None)` ở dòng 106). `_regex_parse` chỉ trả `high` hoặc `low`, nên khi lệch `high` vẫn rơi vào nhánh `!= "low"` và cho cùng kết quả; dòng 106 không bao giờ tới được (phụ lục E).
+- **Thứ tự sort không ảnh hưởng (10):** `_extract_size` 4, 5, 7, 8, 9 và `_has_several_sizes` 6, 7, 9, 10, 11. Pattern có lookaround nguyên token (`(?<![\w-])…(?![\w-])`, `(?!\w)`), nên thứ tự các lựa chọn không đổi kết quả khớp.
+- **Tương đương theo ngữ nghĩa (5):**
+  - `_has_several_sizes` 41: `SIZE|SZ` khi đã bật `IGNORECASE`.
+  - `_has_several_sizes` 49: `upper` đổi thành `lower` khi chỉ đếm số giá trị khác nhau.
+  - `_regex_parse` 46: `.upper()` trước `find_colors`, mà hàm này đã casefold.
+  - `_regex_parse` 34, 81: bỏ đối số `source="regex"`, trùng giá trị mặc định.
 

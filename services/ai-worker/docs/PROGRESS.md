@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-16, nhánh `feat/ai-worker-m4-whitebox`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- **M4.3**: mutation testing (`mutmut`) cho `parse_intent.py`, `intent_policy.py`.
+- **M5.1**: contract test với `contracts/examples/*.v1.json` (mốc M5). M4 xong, chờ PR vào `dev`.
 - Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18.
 
 ## Checklist
@@ -46,7 +46,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M4.0 (leader 2026-12-16, task đầu M4) Sửa D-14 (nhiều size/màu → hỏi lại, dùng reason có sẵn `missing_size`/`ambiguous_color`, không tách đơn) và D-15 (màu không dấu; dạng dễ nhầm chỉ nhận sau `màu`/`mau`); Docker `--allow-ai`: unit test logic, không sửa workflow. Xong khi: gỡ hết `xfail` D-14/D-15, `test_variant_choice.py` và `test_docker_offline.py` pass.
 - [x] M4.1 Đo branch coverage (`pytest --cov --cov-branch`). Xong khi: số liệu thật cho từng module ghi vào Nhật ký. Thêm dependency dev phải qua npm/pip đúng quy trình, không sửa lockfile tay.
 - [x] M4.2 Bổ sung test cho nhánh chưa phủ trong `parse_intent.py`, `intent_policy.py`. Xong khi: branch coverage 2 module này ≥ 90% (hoặc ghi lý do nhánh không thể phủ).
-- [ ] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương).
+- [x] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương).
 
 ### M5. Contract test + test ZIP
 - [ ] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate.
@@ -96,3 +96,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | Leader: merge PR #98 (`484bad3`, CI xanh, diff không đụng commerce/realtime/workflows). M4.0: sửa D-14, D-15; test Docker offline; ghi TD-18 (Commerce self-heal) | 1034 passed, 0 xfail, 0 skip |
 | 2026-12-16 | M4.1 thêm `requirements-dev.txt` (`pytest-cov` 7.1.0, `mutmut` 3.10.0; không sửa `requirements.txt`/Dockerfile/workflow; ZIP vẫn 10 module, 67 096 byte chưa nén). Branch coverage: `intent_policy` 59/62 (95.2%), `parse_intent` 51/54 (94.4%), `catalog` 14/14, `product_codes` 14/14, `quantity_parser` 32/32, `process_comment` 31/32, `lambda_handler` 42/44, `gemini_client` 31/32, `openai_client` 19/22, `smoke_gemini` 29/36, `build_lambda_zip` 3/4, `gemini_rest` 12/20, `prompt_text` 22/38, `sqs_worker` 4/10 | 1034 passed |
 | 2026-12-16 | M4.2 `test_white_box_branches.py` (3 nhánh), bỏ kiểm tra thừa trong `_has_several_sizes`; `intent_policy` 60/60 (100%), `parse_intent` 52/54 (96.3%), 2 nhánh không tới được ghi ở TEST_PLAN phụ lục E | 1037 passed |
+| 2026-12-17 | M4.3 mutmut 3.10 (Windows, spawn, bản sao ở thư mục tạm): 923 mutant; ban đầu 767 bị giết, 84 timeout, 72 còn sống (92.2%); thêm test giết 45 mutant → 812 / 84 / 27 (97.1%), 27 mutant còn sống đều tương đương hoặc chỉ đổi log (TEST_PLAN phụ lục F). M4 xong | 1052 passed |
