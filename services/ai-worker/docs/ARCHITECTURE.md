@@ -180,5 +180,11 @@ Chỉ ghi quyết định đã có người duyệt hoặc đã merge. Quyết �
 - **Quyết định:** bỏ hẳn cache; mọi lời gọi đều ra mạng. Tên `clear_cache()` vẫn giữ cho caller cũ, nhưng giờ chỉ reset bộ đếm rate limit.
 - **Hệ quả:** tăng số request Gemini, dễ chạm rate limit hơn (TD-12). Chỉ bật lại cache khi `session_id` được truyền từ `process_comment` xuống (cùng thay đổi với TD-11) và khoá cache có `session_id`. Test: `tests/test_gemini_rest.py::test_two_sessions_same_comment_do_not_share_result`.
 
+### ADR-03. Guard-first: `guard_comment` và regex quyết trước, AI chỉ nhận phần còn lại
+- **Trạng thái:** đã duyệt (leader, 2026-12-16, câu hỏi Q1 ở M2.3). Test viết lại theo quyết định: `672cf35`.
+- **Bối cảnh:** commit `2d60c64` thêm 8 test mô tả luồng "AI-first" (AI quyết cả câu hỏi, phủ định, nhiều mã, mã lạ, câu không có từ mua, và luôn nhận danh mục). Code không bao giờ đi theo luồng đó; `f1d7437` skip các test này (TD-14) nên hai thiết kế cùng tồn tại mà không ai chọn.
+- **Quyết định:** giữ thứ tự ở mục 2: `guard_comment` → regex → AI chỉ khi regex confidence `low` và được phép dùng AI. Câu hỏi, phủ định, nhiều mã, mã ngoài ngữ pháp MVP và câu không có từ mua không bao giờ tới AI. Danh mục chỉ lấy khi có `session_id`. Mã thật không có chữ số (vd. `AO-SM-LUA` trong seed Commerce) không bị chặn trước AI (Q2), nhưng vẫn bị ngữ pháp mã loại ở bước grounding (D-13).
+- **Hệ quả:** rẻ hơn (không tốn lượt AI cho câu guard đã chặn), dễ đoán, khớp `CLAUDE.md`. Đổi lại, comment hợp lệ nhưng diễn đạt lạ sẽ bị hỏi lại thay vì được AI đọc. Muốn chuyển sang AI-first phải mở mốc riêng để thiết kế lại guard. Test: `tests/test_ai_first.py::TestRouting`, `tests/test_regex_confidence.py::test_unsupported_long_sku_code_is_not_handed_to_the_ai`, `tests/test_product_identifiers.py::test_real_codes_without_digits_are_not_blocked_before_the_ai`.
+
 ## 7. Hạn chế đã biết
 TD-10, TD-11, TD-12, TD-13, TD-14 trong [docs/TECH_DEBT.md](../../../docs/TECH_DEBT.md).
