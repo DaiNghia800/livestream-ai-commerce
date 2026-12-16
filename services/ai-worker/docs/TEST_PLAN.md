@@ -106,7 +106,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (M3.0). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **922 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (M3.2). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **955 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -123,6 +123,7 @@ Cách xếp mức:
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
+| `test_equivalence_classes.py` | unit | 33 | 2 |
 | `test_gemini_budget.py` | integration | 29 | 0 |
 | `test_gemini_client.py` | unit | 25 | 0 |
 | `test_gemini_rest.py` | unit | 9 | 0 |
@@ -150,11 +151,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 764 | 0 |
+| unit | 797 | 2 |
 | integration | 142 | 0 |
 | package | 8 | 0 |
 | doc | 8 | 0 |
-| **Tổng** | **922** | **0** |
+| **Tổng** | **955** | **2** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -222,5 +223,45 @@ Lớp chuẩn: comment có dấu. Lớp tương đương: cùng comment bỏ d�
 | Mã dạng `mã <số>` | `mã 5` → `ma 5` | như trên |
 | Đơn vị, nhãn số lượng | `cái` → `cai`, `số lượng` → `so luong`… | `test_unaccented_units_and_labels_count` (có từ trước) |
 
-#### C.2 Mã sản phẩm, giá trị biên, bảng quyết định (M3.2–M3.4)
-Điền sau khi M3.0 chốt luật mã mới.
+#### C.2 Lớp tương đương của `parse_purchase_intent` (M3.2)
+Đường regex (`use_ai=False`, AI bị cấm trong test). Mỗi lớp có đúng một đại diện trong `tests/test_equivalence_classes.py` (id pytest = mã lớp). Lớp có dấu / không dấu ở C.1.
+
+| Mã | Trường | Lớp | Đại diện | Kết quả mong đợi |
+|---|---|---|---|---|
+| EC-M1 | Mã | chữ + số | `Chốt A12 2 cái` | `purchase_candidate`, mã `A12` |
+| EC-M2 | Mã | nhiều đoạn có số | `SP-POLO-012` | `purchase_candidate` |
+| EC-M3 | Mã | chữ nối gạch, không số (luật D-13) | `AO-SM-LUA` | `purchase_candidate` |
+| EC-M4 | Mã | dạng `mã <số>` | `mã 5` | `purchase_candidate`, mã `MÃ 5` |
+| EC-M5 | Mã | token ngoài luật | `A12/RED` | `needs_clarification` + `missing_product_code` |
+| EC-M6 | Mã | không có mã | `Chốt 2 cái` | `needs_clarification` + `missing_product_code` |
+| EC-M7 | Mã | nhiều mã | `A12 B05` | `needs_clarification` + `multiple_products` |
+| EC-M8 | Mã | dài hơn 50 ký tự | `A…A1` (51) | `needs_clarification` + `missing_product_code` |
+| EC-Q1 | Số lượng | số + đơn vị | `3 cái` | 3 |
+| EC-Q2 | Số lượng | nhãn | `sl: 3` | 3 |
+| EC-Q3 | Số lượng | dạng gọn `<mua> <mã> <số>` | `Chốt A12 3` | 3 |
+| EC-Q4 | Số lượng | không có số | `Chốt A12` | `missing_quantity` |
+| EC-Q5 | Số lượng | 0 | `0 cái` | `invalid_quantity` |
+| EC-Q6 | Số lượng | âm | `-2 cái` | `invalid_quantity` |
+| EC-Q7 | Số lượng | thập phân | `1.5 cái` | `invalid_quantity` |
+| EC-Q8 | Số lượng | hai số lượng | `2 cái 3 cái` | `ambiguous_quantity` |
+| EC-Q9 | Số lượng | số là giá (bỏ qua) | `giá 200k 2 cái` | 2 |
+| EC-Q10 | Số lượng | số bằng chữ | `hai cái` | `missing_quantity` |
+| EC-K1 | Từ mua | không có | `A12 2 cái` | `no_purchase` |
+| EC-K2 | Từ mua | chỉ từ yếu (`lấy`) | `lấy A12 2 cái` | `needs_clarification` + `uncertain_intent` (cần AI) |
+| EC-C1 | Màu | một màu có dấu | `màu đen` | `đen` |
+| EC-C2 | Màu | màu nhiều chữ | `xanh dương` | `xanh dương` |
+| EC-C3 | Màu | không có màu | — | `None` |
+| EC-C4 | Màu | hai màu nối `hoặc/hay` | `đỏ hoặc đen` | `ambiguous_color` |
+| EC-C5 | Màu | màu không dấu | `mau den` | **lỗi D-15**: không nhận ra màu (`xfail` strict) |
+| EC-C6 | Màu | hai màu liệt kê | `đỏ đen` | **lỗi D-14**: lấy `đen`, vẫn ra đơn (`xfail` strict) |
+| EC-S1 | Size | có nhãn `size` | `size M` | `M` |
+| EC-S2 | Size | size trần | `A12 M` | `M` |
+| EC-S3 | Size | nhiều chữ | `size XXL` | `XXL` |
+| EC-S4 | Size | không có size | — | `None` |
+| EC-S5 | Size | hai size (`hay`, liệt kê) | `size M hay XL`, `size M, L` | **lỗi D-14**: lấy `M`, vẫn ra đơn (`xfail` strict) |
+
+#### C.3 Giá trị biên (M3.3)
+Điền ở M3.3.
+
+#### C.4 Bảng quyết định `apply_decision` (M3.4)
+Điền ở M3.4.
