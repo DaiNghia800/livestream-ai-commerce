@@ -23,7 +23,7 @@
  */
 
 /** 34 tỉnh/thành hiện hành. */
-export const TINH_THANH = [
+export const PROVINCES = [
   "An Giang",
   "Bắc Ninh",
   "Cà Mau",
@@ -60,7 +60,7 @@ export const TINH_THANH = [
   "Vĩnh Long",
 ] as const;
 
-export type TenTinh = (typeof TINH_THANH)[number];
+export type ProvinceName = (typeof PROVINCES)[number];
 
 /**
  * Cách viết khác của cùng một tỉnh.
@@ -69,7 +69,7 @@ export type TenTinh = (typeof TINH_THANH)[number];
  * Những biến thể này là CÙNG MỘT nơi nên áp thẳng được, khác hẳn với
  * bảng tên cũ bên dưới.
  */
-const CACH_VIET_KHAC: Record<string, TenTinh> = {
+const ALTERNATE_SPELLINGS: Record<string, ProvinceName> = {
   "ho chi minh": "TP. Hồ Chí Minh",
   "tp ho chi minh": "TP. Hồ Chí Minh",
   "thanh pho ho chi minh": "TP. Hồ Chí Minh",
@@ -99,7 +99,7 @@ const CACH_VIET_KHAC: Record<string, TenTinh> = {
  * Chỉ để gợi ý cho người dùng xác nhận — xem phần giải thích ở đầu
  * file. Đừng bao giờ dùng bảng này để tự sửa dữ liệu.
  */
-export const TEN_CU_DA_SAP_NHAP: Record<string, TenTinh> = {
+export const MERGED_OLD_NAMES: Record<string, ProvinceName> = {
   "binh duong": "TP. Hồ Chí Minh",
   "ba ria vung tau": "TP. Hồ Chí Minh",
   "vung tau": "TP. Hồ Chí Minh",
@@ -151,7 +151,7 @@ export const TEN_CU_DA_SAP_NHAP: Record<string, TenTinh> = {
  * Tên nào đã là tỉnh hiện hành (Thanh Hóa, Cà Mau…) hoặc đã nằm
  * trong bảng tỉnh cũ (Nam Định, Hải Dương…) thì không lặp lại ở đây.
  */
-export const THANH_PHO_TRONG_TINH: Record<string, TenTinh> = {
+export const CITIES_IN_PROVINCE: Record<string, ProvinceName> = {
   // Khánh Hòa (gồm Ninh Thuận cũ)
   "nha trang": "Khánh Hòa",
   "cam ranh": "Khánh Hòa",
@@ -244,7 +244,7 @@ export const THANH_PHO_TRONG_TINH: Record<string, TenTinh> = {
  * giờ được ghi xuống database, vì hãng vận chuyển cần đúng tên có dấu
  * khớp danh mục của họ.
  */
-export function chuanHoaDeSoKhop(s: string): string {
+export function normalizeForMatch(s: string): string {
   return s
     .normalize("NFD")
     // Bỏ dấu thanh và dấu mũ
@@ -263,38 +263,38 @@ export function chuanHoaDeSoKhop(s: string): string {
 }
 
 /** Bảng tra dựng sẵn một lần, tránh quét 34 phần tử mỗi lần gọi. */
-const TRA_NHANH: Map<string, TenTinh> = (() => {
-  const m = new Map<string, TenTinh>();
-  for (const t of TINH_THANH) {
-    m.set(chuanHoaDeSoKhop(t), t);
+const FAST_LOOKUP: Map<string, ProvinceName> = (() => {
+  const m = new Map<string, ProvinceName>();
+  for (const t of PROVINCES) {
+    m.set(normalizeForMatch(t), t);
   }
-  for (const [viet, tinh] of Object.entries(CACH_VIET_KHAC)) {
-    m.set(chuanHoaDeSoKhop(viet), tinh);
+  for (const [spelling, province] of Object.entries(ALTERNATE_SPELLINGS)) {
+    m.set(normalizeForMatch(spelling), province);
   }
   return m;
 })();
 
 /** Vì sao có gợi ý, để câu hỏi cho người dùng nói đúng chuyện. */
-export type LoaiGoiY = "TINH_SAP_NHAP" | "CAP_DUOI_TINH";
+export type SuggestionKind = "MERGED_PROVINCE" | "SUB_PROVINCE";
 
-export interface KetQuaTraTinh {
+export interface ProvinceLookupResult {
   /** Tên chuẩn để gửi cho hãng. NULL = không khớp chắc chắn. */
-  tinh: TenTinh | null;
+  province: ProvinceName | null;
   /**
    * Tên tỉnh đề nghị, để hỏi lại người dùng.
    *
    * Có giá trị ở đây nghĩa là ĐỪNG tự lưu — hiện ra cho người xác
    * nhận rồi mới ghi.
    */
-  goiY: TenTinh | null;
+  suggestion: ProvinceName | null;
   /**
-   * "TINH_SAP_NHAP": tên tỉnh cũ, nay thuộc tỉnh khác.
-   * "CAP_DUOI_TINH": tên thành phố/thị xã, chưa bao giờ là tỉnh.
+   * "MERGED_PROVINCE": tên tỉnh cũ, nay thuộc tỉnh khác.
+   * "SUB_PROVINCE": tên thành phố/thị xã, chưa bao giờ là tỉnh.
    *
    * Hai chuyện khác nhau nên lời nhắc cũng phải khác. Nói với người
    * gõ "Nha Trang" rằng tỉnh của họ đã sáp nhập là sai sự thật.
    */
-  loaiGoiY: LoaiGoiY | null;
+  suggestionKind: SuggestionKind | null;
 }
 
 /**
@@ -312,33 +312,33 @@ export interface KetQuaTraTinh {
  * Trả về tên đã bỏ dấu để so khớp với danh mục của hãng, kèm chính
  * tỉnh đó (một tỉnh không sáp nhập thì chỉ có một phần tử).
  */
-export function tinhCuCua(tinhMoi: TenTinh): string[] {
-  const cu = Object.entries(TEN_CU_DA_SAP_NHAP)
-    .filter(([, moi]) => moi === tinhMoi)
-    .map(([khoa]) => khoa);
-  return [chuanHoaDeSoKhop(tinhMoi), ...cu];
+export function oldProvincesOf(newProvince: ProvinceName): string[] {
+  const oldNames = Object.entries(MERGED_OLD_NAMES)
+    .filter(([, newName]) => newName === newProvince)
+    .map(([key]) => key);
+  return [normalizeForMatch(newProvince), ...oldNames];
 }
 
 /** Tra một chuỗi bất kỳ về tên tỉnh chuẩn. */
-export function traTinh(nhap: string): KetQuaTraTinh {
-  const khoa = chuanHoaDeSoKhop(nhap);
-  const khop = TRA_NHANH.get(khoa);
-  if (khop) {
-    return { tinh: khop, goiY: null, loaiGoiY: null };
+export function lookupProvince(input: string): ProvinceLookupResult {
+  const key = normalizeForMatch(input);
+  const match = FAST_LOOKUP.get(key);
+  if (match) {
+    return { province: match, suggestion: null, suggestionKind: null };
   }
 
-  const cu = TEN_CU_DA_SAP_NHAP[khoa];
-  if (cu) {
-    return { tinh: null, goiY: cu, loaiGoiY: "TINH_SAP_NHAP" };
+  const oldNames = MERGED_OLD_NAMES[key];
+  if (oldNames) {
+    return { province: null, suggestion: oldNames, suggestionKind: "MERGED_PROVINCE" };
   }
 
   // Tra bảng tỉnh cũ TRƯỚC: "Nam Định" vừa là tỉnh cũ vừa là tên
   // thành phố, và câu trả lời "tỉnh này đã sáp nhập" mới là thứ
   // người gõ cần nghe.
-  const thanhPho = THANH_PHO_TRONG_TINH[khoa];
-  if (thanhPho) {
-    return { tinh: null, goiY: thanhPho, loaiGoiY: "CAP_DUOI_TINH" };
+  const city = CITIES_IN_PROVINCE[key];
+  if (city) {
+    return { province: null, suggestion: city, suggestionKind: "SUB_PROVINCE" };
   }
 
-  return { tinh: null, goiY: null, loaiGoiY: null };
+  return { province: null, suggestion: null, suggestionKind: null };
 }

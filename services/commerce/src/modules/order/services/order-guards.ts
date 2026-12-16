@@ -80,13 +80,13 @@ export async function evaluateGuards(
   // Chỉ kiểm được khi có phiên: ngoài phiên live thì không có ranh
   // giới nào để tính "đã gom bao nhiêu".
   if (input.livestreamId) {
-    const dangGiu = await readQtyInSession(client, {
+    const currentlyHeld = await readQtyInSession(client, {
       customerId: input.customerId,
       livestreamId: input.livestreamId,
     });
-    const themVao = input.lines.reduce((sum, line) => sum + line.quantity, 0);
+    const adding = input.lines.reduce((sum, line) => sum + line.quantity, 0);
 
-    if (dangGiu + themVao > config.maxHeldPerCustomerPerSession) {
+    if (currentlyHeld + adding > config.maxHeldPerCustomerPerSession) {
       reasons.push("SESSION_HOLD_CAP");
       holdWhileReviewing = false;
     }

@@ -37,9 +37,9 @@ afterAll(async () => {
  * Không đi qua API tạo đơn: làm thế sẽ gọi ra GHN thật. Ở đây chỉ
  * cần một dòng vận đơn hợp lệ để thử luồng webhook.
  */
-async function dungVanDon(cod = "0") {
+async function buildShipment(cod = "0") {
   const sku = await createSkuWithStock(pool, 10);
-  const don = await request(app)
+  const order = await request(app)
     .post("/api/orders/draft")
     .set("Idempotency-Key", crypto.randomUUID())
     .send({
@@ -48,31 +48,31 @@ async function dungVanDon(cod = "0") {
       source: "COMMENT_AI",
       lines: [{ skuId: sku, quantity: 1 }],
     });
-  expect(don.status).toBe(201);
+  expect(order.status).toBe(201);
 
   // Xác nhận qua ĐÚNG luồng khách bấm link: đơn còn DRAFT thì máy
   // trạng thái từ chối mọi bước sau, và ca test sẽ đo nhầm.
-  const xacNhan = await request(app)
-    .post(`/api/orders/confirm/${don.body.confirmToken}`)
+  const confirm = await request(app)
+    .post(`/api/orders/confirm/${order.body.confirmToken}`)
     .send({
       recipientName: "Nguyễn Thuỳ Trang",
       recipientPhone: "0984122899",
       shippingAddress: "18 Duy Tân, phường Dịch Vọng Hậu, Hà Nội",
     });
-  expect(xacNhan.status).toBe(200);
+  expect(confirm.status).toBe(200);
 
-  const ma = `GHN${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  const trackingCode = `GHN${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
   const r = await pool.query<{ id: string }>(
     `INSERT INTO shipments (order_id, carrier, client_order_code, status,
                             cod_amount, weight_gram)
      VALUES ($1, 'ghn', $2, 'CREATED', $3, 500)
      RETURNING id`,
-    [don.body.id, `${don.body.orderCode}-sim`, cod]
+    [order.body.id, `${order.body.orderCode}-sim`, cod]
   );
 
   await pool.query(`UPDATE shipments SET tracking_code = $2 WHERE id = $1`, [
     r.rows[0].id,
-    ma,
+    trackingCode,
   ]);
 
   // Luồng thật đẩy đơn sang PROCESSING ngay khi tạo vận đơn. Ta chèn
@@ -80,12 +80,12 @@ async function dungVanDon(cod = "0") {
   // thái chặn mọi mốc sau và ca test đo nhầm.
   await pool.query(
     `UPDATE orders SET status = 'PROCESSING' WHERE id = $1`,
-    [don.body.id]
+    [order.body.id]
   );
-  return { shipmentId: r.rows[0].id, orderId: don.body.id as string };
+  return { shipmentId: r.rows[0].id, orderId: order.body.id as string };
 }
 
-function banMoc(shipmentId: string, code: string) {
+function postCheckpoint(shipmentId: string, code: string) {
   return request(app)
     .post(`/api/shipments/${shipmentId}/simulate`)
     .send({ code });
@@ -93,122 +93,122 @@ function banMoc(shipmentId: string, code: string) {
 
 describe("Giả lập mốc của hãng", () => {
   it("đẩy được vận đơn đi tiếp, và nêu rõ trạng thái mới", async () => {
-    const { shipmentId } = await dungVanDon();
+    const { shipmentId } = await buildShipment();
 
-    const res = await banMoc(shipmentId, "picked");
+    const res = await postCheckpoint(shipmentId, "picked");
 
     expect(res.status).toBe(200);
-    expect(res.body.ketQua).toBe("APPLIED");
-    expect(res.body.chiTiet.status).toBe("PICKED_UP");
+    expect(res.body.result).toBe("APPLIED");
+    expect(res.body.detail.status).toBe("PICKED_UP");
   });
 
   it("bấm TRÙNG một mốc bị chặn, đúng như hãng gửi lại", async () => {
-    const { shipmentId } = await dungVanDon();
-    await banMoc(shipmentId, "picked");
+    const { shipmentId } = await buildShipment();
+    await postCheckpoint(shipmentId, "picked");
 
-    const lai = await banMoc(shipmentId, "picked");
+    const again = await postCheckpoint(shipmentId, "picked");
 
-    expect(lai.status).toBe(200);
-    expect(lai.body.ketQua).toBe("NO_CHANGE");
+    expect(again.status).toBe(200);
+    expect(again.body.result).toBe("NO_CHANGE");
   });
 
   it("bấm LÙI bị chặn: đã giao rồi không quay về đang giao", async () => {
-    const { shipmentId } = await dungVanDon();
-    await banMoc(shipmentId, "picked");
-    await banMoc(shipmentId, "delivered");
+    const { shipmentId } = await buildShipment();
+    await postCheckpoint(shipmentId, "picked");
+    await postCheckpoint(shipmentId, "delivered");
 
-    const lui = await banMoc(shipmentId, "delivering");
+    const backward = await postCheckpoint(shipmentId, "delivering");
 
-    expect(lui.body.ketQua).toBe("OUT_OF_ORDER");
-    const sau = await banMoc(shipmentId, "delivered");
-    expect(sau.body.chiTiet.status).toBe("DELIVERED");
+    expect(backward.body.result).toBe("OUT_OF_ORDER");
+    const after = await postCheckpoint(shipmentId, "delivered");
+    expect(after.body.detail.status).toBe("DELIVERED");
   });
 
   it("mốc không có trong hành trình của hãng thì 400, KHÔNG phải 502", async () => {
     // 502 nghĩa là HÃNG từ chối. Ở đây hãng chưa hề được gọi — lỗi
     // nằm ở phía bấm nút. Trả 502 cho lỗi của mình là đẩy người đọc
     // log đi tìm sự cố bên ngoài.
-    const { shipmentId } = await dungVanDon();
+    const { shipmentId } = await buildShipment();
 
-    const res = await banMoc(shipmentId, "khong_co_that");
+    const res = await postCheckpoint(shipmentId, "khong_co_that");
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("INVALID_SIMULATION_STEP");
   });
 
   it("hãng tự giao không giả lập được, và nói rõ phải làm gì thay thế", async () => {
-    const { shipmentId } = await dungVanDon();
+    const { shipmentId } = await buildShipment();
     await pool.query(`UPDATE shipments SET carrier = 'self' WHERE id = $1`, [
       shipmentId,
     ]);
 
-    const res = await banMoc(shipmentId, "picked");
+    const res = await postCheckpoint(shipmentId, "picked");
 
     expect(res.status).toBe(400);
     expect(res.body.message).toMatch(/bấm tay/);
   });
 
   it("vận đơn không tồn tại thì 404", async () => {
-    const res = await banMoc(crypto.randomUUID(), "picked");
+    const res = await postCheckpoint(crypto.randomUUID(), "picked");
     expect(res.status).toBe(404);
   });
 
   it("mốc giao hàng kéo theo ĐỦ hệ quả nghiệp vụ", async () => {
     // Đây là lý do công cụ này tồn tại: xem trọn chuỗi chứ không chỉ
     // đổi một chữ trên màn hình.
-    const { shipmentId, orderId } = await dungVanDon();
+    const { shipmentId, orderId } = await buildShipment();
 
-    const truoc = await pool.query<{ on_hand_quantity: number }>(
+    const before = await pool.query<{ on_hand_quantity: number }>(
       `SELECT i.on_hand_quantity
          FROM order_items oi JOIN inventory i ON i.sku_id = oi.sku_id
         WHERE oi.order_id = $1`,
       [orderId]
     );
 
-    await banMoc(shipmentId, "picked");
+    await postCheckpoint(shipmentId, "picked");
 
     // Tồn trừ lúc HÃNG LẤY HÀNG, không đợi tới lúc giao: hàng đã rời
     // kho thì không còn trên kệ.
-    const sauLay = await pool.query<{ on_hand_quantity: number }>(
+    const afterPickup = await pool.query<{ on_hand_quantity: number }>(
       `SELECT i.on_hand_quantity
          FROM order_items oi JOIN inventory i ON i.sku_id = oi.sku_id
         WHERE oi.order_id = $1`,
       [orderId]
     );
-    expect(sauLay.rows[0].on_hand_quantity).toBe(
-      truoc.rows[0].on_hand_quantity - 1
+    expect(afterPickup.rows[0].on_hand_quantity).toBe(
+      before.rows[0].on_hand_quantity - 1
     );
 
-    await banMoc(shipmentId, "delivered");
+    await postCheckpoint(shipmentId, "delivered");
 
-    const don = await pool.query<{ status: string }>(
+    const order = await pool.query<{ status: string }>(
       `SELECT status FROM orders WHERE id = $1`,
       [orderId]
     );
-    expect(don.rows[0].status).toBe("COMPLETED");
+    expect(order.rows[0].status).toBe("COMPLETED");
   });
 
   it("mốc tiền COD ghi sổ ĐÚNG MỘT LẦN dù bấm nhiều lần", async () => {
     // Mã đối soát phải ổn định giữa các lần gửi; nếu không thì chống
     // trùng vô tác dụng và tiền được cộng nhiều lần vào sổ.
-    const { shipmentId, orderId } = await dungVanDon("250000");
-    await banMoc(shipmentId, "picked");
-    await banMoc(shipmentId, "delivered");
+    const { shipmentId, orderId } = await buildShipment("250000");
+    await postCheckpoint(shipmentId, "picked");
+    await postCheckpoint(shipmentId, "delivered");
 
-    await banMoc(shipmentId, "cod");
-    await banMoc(shipmentId, "cod");
+    await postCheckpoint(shipmentId, "cod");
+    await postCheckpoint(shipmentId, "cod");
 
-    const tien = await pool.query<{ so: string; tong: string; thu: string }>(
-      `SELECT count(*)::text AS so, sum(t.amount)::text AS tong,
-              max(p.paid_amount)::text AS thu
+    const money = await pool.query<{ count: string; total: string; collected: string }>(
+      `SELECT count(*)::text AS count, sum(t.amount)::text AS total,
+              max(p.paid_amount)::text AS collected
          FROM payment_transactions t
          JOIN payments p ON p.id = t.payment_id
         WHERE p.order_id = $1`,
       [orderId]
     );
 
-    expect(tien.rows[0].so).toBe("1");
-    expect(Number(tien.rows[0].tong)).toBe(250000);
-    expect(Number(tien.rows[0].thu)).toBe(250000);
+    expect(money.rows[0].count).toBe("1");
+    expect(Number(money.rows[0].total)).toBe(250000);
+    expect(Number(money.rows[0].collected)).toBe(250000);
   });
 });

@@ -29,17 +29,17 @@ afterAll(async () => {
   await pool.end();
 });
 
-const SO_LUONG = 2;
+const QUANTITY = 2;
 
 /** Dựng đơn + vận đơn bằng hãng giả, kèm reservation đang giữ tồn. */
-async function dungVanDon(hang = "mock"): Promise<{
+async function buildShipment(carrier = "mock"): Promise<{
   orderId: string;
   skuId: string;
   shipmentId: string;
   trackingCode: string;
 }> {
-  const skuId = await createSkuWithStock(pool, 50, SO_LUONG);
-  const hau = Math.random().toString(36).slice(2, 8);
+  const skuId = await createSkuWithStock(pool, 50, QUANTITY);
+  const suffix = Math.random().toString(36).slice(2, 8);
 
   const a = await pool.query<{ id: string }>(
     `INSERT INTO addresses (
@@ -57,37 +57,37 @@ async function dungVanDon(hang = "mock"): Promise<{
      VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'BUTTON', 'CONFIRMED',
              500000, NOW() + interval '1 hour', $2, gen_random_uuid()::text)
      RETURNING id`,
-    [`LIVE-SYNC-${hau}`, a.rows[0].id]
+    [`LIVE-SYNC-${suffix}`, a.rows[0].id]
   );
   const orderId = o.rows[0].id;
 
   const oi = await pool.query<{ id: string }>(
     `INSERT INTO order_items (order_id, sku_id, quantity, requested_qty, unit_price)
      VALUES ($1, $2, $3, $3, 250000) RETURNING id`,
-    [orderId, skuId, SO_LUONG]
+    [orderId, skuId, QUANTITY]
   );
 
   await pool.query(
     `INSERT INTO reservations (order_id, order_item_id, sku_id, quantity, status)
      VALUES ($1, $2, $3, $4, 'HOLDING')`,
-    [orderId, oi.rows[0].id, skuId, SO_LUONG]
+    [orderId, oi.rows[0].id, skuId, QUANTITY]
   );
 
-  const tao = await request(app)
+  const created = await request(app)
     .post("/api/shipments")
-    .send({ orderId, carrier: hang, weightGram: 600 });
-  expect(tao.status).toBe(201);
+    .send({ orderId, carrier, weightGram: 600 });
+  expect(created.status).toBe(201);
 
   return {
     orderId,
     skuId,
-    shipmentId: tao.body.id,
-    trackingCode: tao.body.trackingCode,
+    shipmentId: created.body.id,
+    trackingCode: created.body.trackingCode,
   };
 }
 
 /** Giả vờ vận đơn đã lâu không có tin tức. */
-async function lamCho_ImLau(shipmentId: string) {
+async function makeStale(shipmentId: string) {
   await pool.query(
     `UPDATE shipments SET last_synced_at = NOW() - interval '3 hours'
       WHERE id = $1`,
@@ -95,12 +95,12 @@ async function lamCho_ImLau(shipmentId: string) {
   );
 }
 
-async function docVanDon(shipmentId: string) {
+async function readShipment(shipmentId: string) {
   const res = await request(app).get(`/api/shipments/${shipmentId}`);
   return res.body;
 }
 
-async function docTrangThaiDon(orderId: string): Promise<string> {
+async function readOrderStatus(orderId: string): Promise<string> {
   const r = await pool.query<{ status: string }>(
     `SELECT status FROM orders WHERE id = $1`,
     [orderId]
@@ -110,123 +110,123 @@ async function docTrangThaiDon(orderId: string): Promise<string> {
 
 describe("Job bù mốc khi webhook không về", () => {
   it("hỏi hãng, bù mốc, VÀ chạy đủ tác dụng phụ như webhook", async () => {
-    const { orderId, shipmentId, trackingCode, skuId } = await dungVanDon();
-    const truoc = await readStock(pool, skuId);
+    const { orderId, shipmentId, trackingCode, skuId } = await buildShipment();
+    const before = await readStock(pool, skuId);
 
     // Hãng đã đi tới "đang vận chuyển" nhưng không gói tin nào về
     const mock = getCarrier("mock") as MockCarrier;
     mock.pushEvent(trackingCode, "PICKED_UP", "Bưu tá đã lấy hàng");
     mock.pushEvent(trackingCode, "IN_TRANSIT", "Đang luân chuyển");
 
-    await lamCho_ImLau(shipmentId);
-    const kq = await new SyncShipmentsJob(pool, { staleMinutes: 1 }).runOnce();
+    await makeStale(shipmentId);
+    const result = await new SyncShipmentsJob(pool, { staleMinutes: 1 }).runOnce();
 
-    expect(kq.updated).toBeGreaterThanOrEqual(1);
+    expect(result.updated).toBeGreaterThanOrEqual(1);
 
-    const vd = await docVanDon(shipmentId);
-    expect(vd.status).toBe("IN_TRANSIT");
+    const shipment = await readShipment(shipmentId);
+    expect(shipment.status).toBe("IN_TRANSIT");
 
     // Đây là phần quan trọng nhất: mốc về bằng đường job thì kho VẪN
     // phải trừ và đơn VẪN phải chuyển, y như khi về bằng webhook.
-    const sau = await readStock(pool, skuId);
-    expect(truoc.onHand - sau.onHand).toBe(SO_LUONG);
-    expect(await docTrangThaiDon(orderId)).toBe("SHIPPING");
+    const after = await readStock(pool, skuId);
+    expect(before.onHand - after.onHand).toBe(QUANTITY);
+    expect(await readOrderStatus(orderId)).toBe("SHIPPING");
   });
 
   it("áp mốc theo đúng thứ tự thời gian của hãng", async () => {
-    const { shipmentId, trackingCode } = await dungVanDon();
+    const { shipmentId, trackingCode } = await buildShipment();
     const mock = getCarrier("mock") as MockCarrier;
     mock.pushEvent(trackingCode, "PICKED_UP");
     mock.pushEvent(trackingCode, "IN_TRANSIT");
     mock.pushEvent(trackingCode, "OUT_FOR_DELIVERY");
     mock.pushEvent(trackingCode, "DELIVERED");
 
-    await lamCho_ImLau(shipmentId);
+    await makeStale(shipmentId);
     await new SyncShipmentsJob(pool, { staleMinutes: 1 }).runOnce();
 
-    const vd = await docVanDon(shipmentId);
-    expect(vd.status).toBe("DELIVERED");
+    const shipment = await readShipment(shipmentId);
+    expect(shipment.status).toBe("DELIVERED");
     // Đủ mốc chứ không nhảy thẳng tới mốc cuối
-    const ma = vd.events.map((e: { mappedStatus: string }) => e.mappedStatus);
+    const statuses = shipment.events.map((e: { mappedStatus: string }) => e.mappedStatus);
     for (const m of ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"]) {
-      expect(ma).toContain(m);
+      expect(statuses).toContain(m);
     }
   });
 
   it("chạy hai lượt không ghi trùng mốc và không trừ kho hai lần", async () => {
-    const { shipmentId, trackingCode, skuId } = await dungVanDon();
-    const truoc = await readStock(pool, skuId);
+    const { shipmentId, trackingCode, skuId } = await buildShipment();
+    const before = await readStock(pool, skuId);
 
     const mock = getCarrier("mock") as MockCarrier;
     mock.pushEvent(trackingCode, "PICKED_UP");
 
     const job = new SyncShipmentsJob(pool, { staleMinutes: 1 });
-    await lamCho_ImLau(shipmentId);
+    await makeStale(shipmentId);
     await job.runOnce();
-    await lamCho_ImLau(shipmentId);
+    await makeStale(shipmentId);
     await job.runOnce();
 
-    const vd = await docVanDon(shipmentId);
-    const soLan = vd.events.filter(
+    const shipment = await readShipment(shipmentId);
+    const attempts = shipment.events.filter(
       (e: { mappedStatus: string }) => e.mappedStatus === "PICKED_UP"
     ).length;
-    expect(soLan).toBe(1);
+    expect(attempts).toBe(1);
 
-    const sau = await readStock(pool, skuId);
-    expect(truoc.onHand - sau.onHand).toBe(SO_LUONG);
+    const after = await readStock(pool, skuId);
+    expect(before.onHand - after.onHand).toBe(QUANTITY);
   });
 });
 
 describe("Job biết khi nào KHÔNG cần hỏi", () => {
   it("vận đơn vừa có tin thì bỏ qua", async () => {
-    const { shipmentId, trackingCode } = await dungVanDon();
+    const { shipmentId, trackingCode } = await buildShipment();
     const mock = getCarrier("mock") as MockCarrier;
     mock.pushEvent(trackingCode, "PICKED_UP");
 
     // last_synced_at vừa đặt lúc tạo, chưa quá ngưỡng
-    const kq = await new SyncShipmentsJob(pool, { staleMinutes: 60 }).runOnce();
-    const ids = kq.scanned;
+    const result = await new SyncShipmentsJob(pool, { staleMinutes: 60 }).runOnce();
+    const ids = result.scanned;
 
-    const vd = await docVanDon(shipmentId);
-    expect(vd.status).toBe("CREATED");
+    const shipment = await readShipment(shipmentId);
+    expect(shipment.status).toBe("CREATED");
     expect(ids).toBeGreaterThanOrEqual(0);
   });
 
   it("đơn tự giao không có API để hỏi nên không quét tới", async () => {
-    const { shipmentId } = await dungVanDon("self");
-    await lamCho_ImLau(shipmentId);
+    const { shipmentId } = await buildShipment("self");
+    await makeStale(shipmentId);
 
     await new SyncShipmentsJob(pool, { staleMinutes: 1 }).runOnce();
 
-    const vd = await docVanDon(shipmentId);
-    expect(vd.status).toBe("CREATED");
+    const shipment = await readShipment(shipmentId);
+    expect(shipment.status).toBe("CREATED");
   });
 
   it("vận đơn đã kết thúc thì thôi không ngó tới", async () => {
-    const { shipmentId, trackingCode } = await dungVanDon();
+    const { shipmentId, trackingCode } = await buildShipment();
     const mock = getCarrier("mock") as MockCarrier;
     mock.pushEvent(trackingCode, "PICKED_UP");
     mock.pushEvent(trackingCode, "DELIVERED");
 
-    await lamCho_ImLau(shipmentId);
+    await makeStale(shipmentId);
     await new SyncShipmentsJob(pool, { staleMinutes: 1 }).runOnce();
-    expect((await docVanDon(shipmentId)).status).toBe("DELIVERED");
+    expect((await readShipment(shipmentId)).status).toBe("DELIVERED");
 
     // Đã DELIVERED thì lượt sau không nằm trong danh sách quét nữa
-    await lamCho_ImLau(shipmentId);
-    const sau = await new SyncShipmentsJob(pool, {
+    await makeStale(shipmentId);
+    const after = await new SyncShipmentsJob(pool, {
       staleMinutes: 1,
     }).runOnce();
-    const vd = await docVanDon(shipmentId);
-    expect(vd.status).toBe("DELIVERED");
-    expect(sau.failed).toBe(0);
+    const shipment = await readShipment(shipmentId);
+    expect(shipment.status).toBe("DELIVERED");
+    expect(after.failed).toBe(0);
   });
 });
 
 describe("Một vận đơn hỏng không làm chết cả lượt", () => {
   it("hãng ném lỗi thì đếm vào failed rồi đi tiếp", async () => {
-    const { shipmentId } = await dungVanDon();
-    await lamCho_ImLau(shipmentId);
+    const { shipmentId } = await buildShipment();
+    await makeStale(shipmentId);
 
     const mock = getCarrier("mock") as MockCarrier;
     const spy = vi
@@ -234,12 +234,12 @@ describe("Một vận đơn hỏng không làm chết cả lượt", () => {
       .mockRejectedValue(new Error("hãng đang chết"));
 
     try {
-      const kq = await new SyncShipmentsJob(pool, {
+      const result = await new SyncShipmentsJob(pool, {
         staleMinutes: 1,
       }).runOnce();
-      expect(kq.failed).toBeGreaterThanOrEqual(1);
+      expect(result.failed).toBeGreaterThanOrEqual(1);
       // Vẫn quét hết danh sách chứ không dừng ở cái hỏng đầu tiên
-      expect(kq.scanned).toBeGreaterThanOrEqual(kq.failed);
+      expect(result.scanned).toBeGreaterThanOrEqual(result.failed);
     } finally {
       spy.mockRestore();
     }
@@ -255,12 +255,12 @@ describe("Dọn vận đơn mồ côi — BẪY-V12", () => {
    * nên đơn hàng bị khoá không tạo vận đơn mới được — trong khi bên
    * hãng có thể đã có đơn và shipper đang trên đường tới.
    */
-  async function dungMoCoi(
-    hang: string,
-    coBenHang: boolean,
+  async function buildOrphan(
+    carrier: string,
+    hasCarrierSide: boolean,
   ): Promise<{ orderId: string; shipmentId: string; clientOrderCode: string }> {
-    const skuId = await createSkuWithStock(pool, 50, SO_LUONG);
-    const hau = Math.random().toString(36).slice(2, 8);
+    const skuId = await createSkuWithStock(pool, 50, QUANTITY);
+    const suffix = Math.random().toString(36).slice(2, 8);
 
     const a = await pool.query<{ id: string }>(
       `INSERT INTO addresses (
@@ -277,22 +277,22 @@ describe("Dọn vận đơn mồ côi — BẪY-V12", () => {
        VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'BUTTON', 'CONFIRMED',
                500000, NOW() + interval '1 hour', $2, gen_random_uuid()::text)
        RETURNING id`,
-      [`LIVE-ORPHAN-${hau}`, a.rows[0].id]
+      [`LIVE-ORPHAN-${suffix}`, a.rows[0].id]
     );
     const orderId = o.rows[0].id;
 
     const oi = await pool.query<{ id: string }>(
       `INSERT INTO order_items (order_id, sku_id, quantity, requested_qty, unit_price)
        VALUES ($1, $2, $3, $3, 250000) RETURNING id`,
-      [orderId, skuId, SO_LUONG]
+      [orderId, skuId, QUANTITY]
     );
     await pool.query(
       `INSERT INTO reservations (order_id, order_item_id, sku_id, quantity, status)
        VALUES ($1, $2, $3, $4, 'HOLDING')`,
-      [orderId, oi.rows[0].id, skuId, SO_LUONG]
+      [orderId, oi.rows[0].id, skuId, QUANTITY]
     );
 
-    const clientOrderCode = `LIVE-ORPHAN-${hau}-aaa`;
+    const clientOrderCode = `LIVE-ORPHAN-${suffix}-aaa`;
     const s = await pool.query<{ id: string }>(
       `INSERT INTO shipments (
            order_id, carrier, client_order_code, status,
@@ -300,11 +300,11 @@ describe("Dọn vận đơn mồ côi — BẪY-V12", () => {
        VALUES ($1, $2, $3, 'REQUESTED', 500000, 600,
                NOW() - interval '30 minutes')
        RETURNING id`,
-      [orderId, hang, clientOrderCode]
+      [orderId, carrier, clientOrderCode]
     );
 
     // Hãng CÓ đơn: dựng sẵn bên hãng giả với đúng mã của ta.
-    if (coBenHang) {
+    if (hasCarrierSide) {
       const mock = getCarrier("mock") as MockCarrier;
       await mock.createShipment({
         to: {
@@ -320,7 +320,7 @@ describe("Dọn vận đơn mồ côi — BẪY-V12", () => {
         codAmount: "500000",
         insuranceValue: "0",
         clientOrderCode,
-        orderCode: `LIVE-ORPHAN-${hau}`,
+        orderCode: `LIVE-ORPHAN-${suffix}`,
         items: [],
       });
     }
@@ -328,7 +328,7 @@ describe("Dọn vận đơn mồ côi — BẪY-V12", () => {
     return { orderId, shipmentId: s.rows[0].id, clientOrderCode };
   }
 
-  async function docVanDonTho(shipmentId: string) {
+  async function readShipmentRaw(shipmentId: string) {
     const r = await pool.query<{
       status: string;
       tracking_code: string | null;
@@ -341,31 +341,31 @@ describe("Dọn vận đơn mồ côi — BẪY-V12", () => {
   }
 
   it("hãng CÓ đơn thì nhận nuôi, gắn mã vào cho sống tiếp", async () => {
-    const { shipmentId } = await dungMoCoi("mock", true);
+    const { shipmentId } = await buildOrphan("mock", true);
 
-    const kq = await new SyncShipmentsJob(pool, { orphanMinutes: 1 }).runOnce();
-    expect(kq.adopted).toBeGreaterThanOrEqual(1);
+    const result = await new SyncShipmentsJob(pool, { orphanMinutes: 1 }).runOnce();
+    expect(result.adopted).toBeGreaterThanOrEqual(1);
 
-    const sau = await docVanDonTho(shipmentId);
-    expect(sau.status).toBe("CREATED");
-    expect(sau.tracking_code).toMatch(/^MOCK/);
+    const after = await readShipmentRaw(shipmentId);
+    expect(after.status).toBe("CREATED");
+    expect(after.tracking_code).toMatch(/^MOCK/);
   });
 
   it("hãng KHÔNG có đơn thì đánh dấu hỏng, nói rõ là tạo lại được", async () => {
-    const { shipmentId } = await dungMoCoi("mock", false);
+    const { shipmentId } = await buildOrphan("mock", false);
 
-    const kq = await new SyncShipmentsJob(pool, { orphanMinutes: 1 }).runOnce();
-    expect(kq.abandoned).toBeGreaterThanOrEqual(1);
+    const result = await new SyncShipmentsJob(pool, { orphanMinutes: 1 }).runOnce();
+    expect(result.abandoned).toBeGreaterThanOrEqual(1);
 
-    const sau = await docVanDonTho(shipmentId);
-    expect(sau.status).toBe("REJECTED");
-    expect(sau.failure_reason).toContain("tạo lại");
+    const after = await readShipmentRaw(shipmentId);
+    expect(after.status).toBe("REJECTED");
+    expect(after.failure_reason).toContain("tạo lại");
   });
 
   it("đánh dấu hỏng xong thì đơn hàng tạo lại vận đơn được", async () => {
-    const { orderId, shipmentId } = await dungMoCoi("mock", false);
+    const { orderId, shipmentId } = await buildOrphan("mock", false);
     await new SyncShipmentsJob(pool, { orphanMinutes: 1 }).runOnce();
-    expect((await docVanDonTho(shipmentId)).status).toBe("REJECTED");
+    expect((await readShipmentRaw(shipmentId)).status).toBe("REJECTED");
 
     // REJECTED là trạng thái "đã chết" nên chỉ mục duy nhất một phần
     // nhả chỗ ra. Thiếu bước này thì đơn bị khoá vĩnh viễn.
@@ -378,42 +378,42 @@ describe("Dọn vận đơn mồ côi — BẪY-V12", () => {
   it("hãng không tra cứu được thì CHỜ, chưa vội bỏ", async () => {
     // `self` không có findByClientCode. Mồ côi 30 phút mà ngưỡng bỏ
     // cuộc là 60 phút thì phải để yên.
-    const { shipmentId } = await dungMoCoi("self", false);
+    const { shipmentId } = await buildOrphan("self", false);
 
     await new SyncShipmentsJob(pool, {
       orphanMinutes: 1,
       orphanGiveUpMinutes: 60,
     }).runOnce();
 
-    expect((await docVanDonTho(shipmentId)).status).toBe("REQUESTED");
+    expect((await readShipmentRaw(shipmentId)).status).toBe("REQUESTED");
   });
 
   it("quá hạn chờ thì mới bỏ, và bắt người kiểm tra bên hãng", async () => {
-    const { shipmentId } = await dungMoCoi("self", false);
+    const { shipmentId } = await buildOrphan("self", false);
 
-    const kq = await new SyncShipmentsJob(pool, {
+    const result = await new SyncShipmentsJob(pool, {
       orphanMinutes: 1,
       orphanGiveUpMinutes: 10,
     }).runOnce();
-    expect(kq.abandoned).toBeGreaterThanOrEqual(1);
+    expect(result.abandoned).toBeGreaterThanOrEqual(1);
 
-    const sau = await docVanDonTho(shipmentId);
-    expect(sau.status).toBe("REJECTED");
+    const after = await readShipmentRaw(shipmentId);
+    expect(after.status).toBe("REJECTED");
     // Không được nói là "hãng từ chối": ta KHÔNG BIẾT hãng có đơn
     // hay không, và đẩy đi hai lần thì shop mất cước một chuyến.
-    expect(sau.failure_reason).toContain("Không xác minh được");
-    expect(sau.failure_reason).toContain("hai lần");
+    expect(after.failure_reason).toContain("Không xác minh được");
+    expect(after.failure_reason).toContain("hai lần");
   });
 
   it("mồ côi còn mới thì chưa đụng tới", async () => {
-    const { orderId } = await dungMoCoi("mock", false);
-    const moi = await pool.query<{ id: string }>(
+    const { orderId } = await buildOrphan("mock", false);
+    const fresh = await pool.query<{ id: string }>(
       `UPDATE shipments SET created_at = NOW()
         WHERE order_id = $1 RETURNING id`,
       [orderId]
     );
 
     await new SyncShipmentsJob(pool, { orphanMinutes: 5 }).runOnce();
-    expect((await docVanDonTho(moi.rows[0].id)).status).toBe("REQUESTED");
+    expect((await readShipmentRaw(fresh.rows[0].id)).status).toBe("REQUESTED");
   });
 });

@@ -47,11 +47,11 @@ export function reconcileState(payment: Payment): ReconcileState {
   if (payment.status === "REFUNDED") {
     return "REFUNDED";
   }
-  const phaiThu = Number(payment.amount);
-  const daThu = Number(payment.paidAmount);
+  const due = Number(payment.amount);
+  const paid = Number(payment.paidAmount);
 
-  if (daThu === 0) return "UNPAID";
-  if (daThu < phaiThu) return "UNDERPAID";
-  if (daThu > phaiThu) return "OVERPAID";
+  if (paid === 0) return "UNPAID";
+  if (paid < due) return "UNDERPAID";
+  if (paid > due) return "OVERPAID";
   return "SETTLED";
 }

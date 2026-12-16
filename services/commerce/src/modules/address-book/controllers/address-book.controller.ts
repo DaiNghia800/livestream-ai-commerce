@@ -20,7 +20,7 @@ export class AddressBookController {
     try {
       res.json({ items: await this.service.list(req.auth!.userId) });
     } catch (err) {
-      this.loi(err, res);
+      this.handleError(err, res);
     }
   };
 
@@ -30,7 +30,7 @@ export class AddressBookController {
       const input = AddressInputSchema.parse(req.body);
       res.status(201).json(await this.service.create(req.auth!.userId, input));
     } catch (err) {
-      this.loi(err, res);
+      this.handleError(err, res);
     }
   };
 
@@ -40,7 +40,7 @@ export class AddressBookController {
       const input = AddressInputSchema.parse(req.body);
       res.json(await this.service.update(req.auth!.userId, req.params.id, input));
     } catch (err) {
-      this.loi(err, res);
+      this.handleError(err, res);
     }
   };
 
@@ -50,7 +50,7 @@ export class AddressBookController {
       await this.service.remove(req.auth!.userId, req.params.id);
       res.status(204).end();
     } catch (err) {
-      this.loi(err, res);
+      this.handleError(err, res);
     }
   };
 
@@ -60,7 +60,7 @@ export class AddressBookController {
       await this.service.setDefault(req.auth!.userId, req.params.id);
       res.json({ items: await this.service.list(req.auth!.userId) });
     } catch (err) {
-      this.loi(err, res);
+      this.handleError(err, res);
     }
   };
 
@@ -69,7 +69,7 @@ export class AddressBookController {
    * nhánh bắt lỗi. 404 cho "không phải của bạn" cũng như "không có":
    * nói khác đi là tiết lộ id đó tồn tại.
    */
-  private loi(err: unknown, res: Response): void {
+  private handleError(err: unknown, res: Response): void {
     if (err instanceof ZodError) {
       res.status(400).json({
         error: "BadRequest",

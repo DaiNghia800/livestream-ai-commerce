@@ -47,12 +47,12 @@ export class VnpayGateway implements PaymentGateway {
 
   constructor(private readonly config: VnpayConfig) {
     assertSandbox(config.payUrl, "vnpay");
-    const thieu = [
+    const missing = [
       ...(config.tmnCode ? [] : ["VNPAY_TMN_CODE"]),
       ...(config.hashSecret ? [] : ["VNPAY_HASH_SECRET"]),
     ];
-    if (thieu.length > 0) {
-      throw new GatewayNotConfiguredError("vnpay", thieu);
+    if (missing.length > 0) {
+      throw new GatewayNotConfiguredError("vnpay", missing);
     }
   }
 

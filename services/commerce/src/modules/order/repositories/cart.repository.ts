@@ -115,13 +115,13 @@ export async function resolveCustomerIdForUser(
   );
   if (r.rows[0]) return r.rows[0].customer_id;
 
-  const moi = await client.query<{ customer_id: string }>(
+  const fresh = await client.query<{ customer_id: string }>(
     `INSERT INTO customer_identities (customer_id, user_id)
      VALUES (gen_random_uuid(), $1)
      RETURNING customer_id`,
     [userId]
   );
-  return moi.rows[0].customer_id;
+  return fresh.rows[0].customer_id;
 }
 
 /**

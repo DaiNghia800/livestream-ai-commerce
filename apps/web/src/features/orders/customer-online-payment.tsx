@@ -33,11 +33,11 @@ import styles from "./customer-order-confirmation.module.css";
  * của dự án và theo đúng quy định dùng nhãn hiệu của họ — vẽ lại
  * cho giống là chuyện khác hẳn.
  */
-const NHAN_HIEU: Record<string, { chu: string; lop: string }> = {
-  vnpay: { chu: "VNPAY", lop: "hieuVnpay" },
-  momo: { chu: "MoMo", lop: "hieuMomo" },
-  zalopay: { chu: "ZaloPay", lop: "hieuZalopay" },
-  mock: { chu: "THỬ", lop: "hieuMock" },
+const BRANDS: Record<string, { text: string; className: string }> = {
+  vnpay: { text: "VNPAY", className: "brandVnpay" },
+  momo: { text: "MoMo", className: "brandMomo" },
+  zalopay: { text: "ZaloPay", className: "brandZalopay" },
+  mock: { text: "THỬ", className: "brandMock" },
 };
 
 export function CustomerOnlinePayment({
@@ -51,29 +51,29 @@ export function CustomerOnlinePayment({
     () => paymentsApi.customerGateways(token),
     [token],
   );
-  const [chon, setChon] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loi, setLoi] = useState("");
+  const [payError, setPayError] = useState("");
 
   if (loading || error || !data) return null;
 
-  const dungDuoc = data.filter((g) => g.ready);
-  if (dungDuoc.length === 0 && data.length === 0) return null;
+  const usable = data.filter((g) => g.ready);
+  if (usable.length === 0 && data.length === 0) return null;
 
-  const dangChon = chon ?? dungDuoc[0]?.name ?? null;
+  const chosen = selected ?? usable[0]?.name ?? null;
 
-  async function sang() {
-    if (!dangChon || busy) return;
+  async function goToGateway() {
+    if (!chosen || busy) return;
     setBusy(true);
-    setLoi("");
+    setPayError("");
     try {
-      const { payUrl } = await paymentsApi.customerCheckout(token, dangChon);
+      const { payUrl } = await paymentsApi.customerCheckout(token, chosen);
       // Rời khỏi trang: phiên thanh toán nằm ở phía cổng, không phải
       // ở đây. Dùng replace để nút Back không quay về một màn đã
       // mất ý nghĩa rồi bấm tạo thêm một phiên nữa.
       window.location.replace(payUrl);
     } catch (err) {
-      setLoi(err instanceof Error ? err.message : "Không mở được cổng thanh toán.");
+      setPayError(err instanceof Error ? err.message : "Không mở được cổng thanh toán.");
       setBusy(false);
     }
   }
@@ -86,33 +86,33 @@ export function CustomerOnlinePayment({
         thống chỉ nhận kết quả báo về.
       </p>
 
-      <div className={styles.congBox}>
-        <div className={styles.phuongThuc}>
+      <div className={styles.gatewayBox}>
+        <div className={styles.method}>
           {data.map((g) => {
-            const hieu = NHAN_HIEU[g.name];
+            const brand = BRANDS[g.name];
             return (
               <label
                 key={g.name}
                 className={[
-                  styles.cachTra,
-                  dangChon === g.name ? styles.cachTraChon : "",
-                  g.ready ? "" : styles.cachTraMo,
+                  styles.paymentMethod,
+                  chosen === g.name ? styles.paymentMethodActive : "",
+                  g.ready ? "" : styles.paymentMethodOpen,
                 ].filter(Boolean).join(" ")}
               >
                 <input
                   type="radio"
-                  name="cong-thanh-toan"
+                  name="payment-gateway"
                   value={g.name}
-                  checked={dangChon === g.name}
+                  checked={chosen === g.name}
                   disabled={!g.ready}
-                  onChange={() => setChon(g.name)}
+                  onChange={() => setSelected(g.name)}
                 />
-                {hieu && (
+                {brand && (
                   <span
-                    className={`${styles.hieu} ${styles[hieu.lop]}`}
+                    className={`${styles.brand} ${styles[brand.className]}`}
                     aria-hidden="true"
                   >
-                    {hieu.chu}
+                    {brand.text}
                   </span>
                 )}
                 <span>
@@ -128,15 +128,15 @@ export function CustomerOnlinePayment({
           })}
         </div>
 
-        {loi && <div className="notice notice-danger" role="alert">{loi}</div>}
+        {payError && <div className="notice notice-danger" role="alert">{payError}</div>}
 
-        {dungDuoc.length === 0 ? (
+        {usable.length === 0 ? (
           <p className="muted">
             Chưa cổng nào được khai khoá. Hãy chọn thanh toán khi nhận hàng,
             hoặc liên hệ shop.
           </p>
         ) : (
-          <Button onClick={sang} disabled={busy || !dangChon}>
+          <Button onClick={goToGateway} disabled={busy || !chosen}>
             {busy ? "Đang mở cổng…" : `Tiếp tục thanh toán ${formatMoney(Number(amount))}`}
           </Button>
         )}

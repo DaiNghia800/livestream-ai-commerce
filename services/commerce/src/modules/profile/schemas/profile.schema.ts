@@ -9,7 +9,7 @@
 import { z } from "zod";
 
 /** Cùng biểu thức với sổ địa chỉ và luồng xác nhận đơn. */
-const SO_DIEN_THOAI = /^(\+?84|0)[\s.]?\d{2}[\s.]?\d{3}[\s.]?\d{3,4}$/;
+const PHONE_PATTERN = /^(\+?84|0)[\s.]?\d{2}[\s.]?\d{3}[\s.]?\d{3,4}$/;
 
 export const ProfileUpdateSchema = z
   .object({
@@ -21,7 +21,7 @@ export const ProfileUpdateSchema = z
     // Chuỗi rỗng coi như xoá số: ô trống trên form gửi lên là "".
     phone: z
       .union([
-        z.string().trim().regex(SO_DIEN_THOAI, { message: "Số điện thoại không hợp lệ" }),
+        z.string().trim().regex(PHONE_PATTERN, { message: "Số điện thoại không hợp lệ" }),
         z.literal(""),
         z.null(),
       ])

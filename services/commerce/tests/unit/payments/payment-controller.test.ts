@@ -492,7 +492,7 @@ describe("PaymentController — luồng cổng điện tử", () => {
     } as never).gatewayReturn(fakeReq({ params: { gateway: "vnpay" }, query: {} }), res);
 
     expect(res.statusCode).toBe(302);
-    expect(res.location).toBe(`${config.webBaseUrl}/confirm/tok-123?thanhToan=loi`);
+    expect(res.location).toBe(`${config.webBaseUrl}/confirm/tok-123?payment=error`);
     expect(res.body).toBeUndefined();
   });
 
@@ -517,14 +517,14 @@ describe("PaymentController — nhánh cấu hình và trang thanh toán giả",
   it("webhook ngân hàng: chưa cấu hình bí mật thì khoá hẳn bằng 503", async () => {
     const req = fakeReq(WEBHOOK);
     // fakeReq vừa gán bí mật; xoá đi để mô phỏng máy chưa đặt BANK_WEBHOOK_SECRET.
-    const truoc = config.bankWebhookSecret;
+    const before = config.bankWebhookSecret;
     config.bankWebhookSecret = "";
     const recordBankTransfer = vi.fn();
     const res = fakeRes();
     try {
       await new PaymentController({ recordBankTransfer } as never).bankWebhook(req, res);
     } finally {
-      config.bankWebhookSecret = truoc;
+      config.bankWebhookSecret = before;
     }
     expect(res.statusCode).toBe(503);
     expect(res.body.error).toBe("BankWebhookNotConfigured");
@@ -552,13 +552,13 @@ describe("PaymentController — nhánh cấu hình và trang thanh toán giả",
   });
 
   it("trang thanh toán giả: tắt cổng giả thì 503 nêu rõ biến môi trường còn thiếu", async () => {
-    const truoc = config.allowMockPayment;
+    const before = config.allowMockPayment;
     config.allowMockPayment = false;
     const res = fakeRes();
     try {
       await new PaymentController({} as never).mockCheckoutPage(fakeReq({ query: {} }), res);
     } finally {
-      config.allowMockPayment = truoc;
+      config.allowMockPayment = before;
     }
     expect(res.statusCode).toBe(503);
     expect(res.body.error).toBe("GatewayNotConfigured");
@@ -567,21 +567,21 @@ describe("PaymentController — nhánh cấu hình và trang thanh toán giả",
   });
 
   it("trang thanh toán giả: thiếu tham số thì dùng giá trị trống thay vì 'undefined'", async () => {
-    const truoc = config.allowMockPayment;
+    const before = config.allowMockPayment;
     config.allowMockPayment = true;
     const res = fakeRes();
     try {
       await new PaymentController({} as never).mockCheckoutPage(fakeReq({ query: {} }), res);
     } finally {
-      config.allowMockPayment = truoc;
+      config.allowMockPayment = before;
     }
     expect(res.statusCode).toBe(200);
     expect(res.body.sandbox).toBe(true);
     expect(res.body.orderCode).toBe("");
     expect(res.body.amount).toBe("0");
     // Gói IPN giả phải ký trên đúng chuỗi trống/"0" chứ không phải "undefined".
-    expect(res.body.thanhCong).toMatchObject({ txnRef: "", amount: "0", resultCode: "00" });
-    expect(res.body.thatBai).toMatchObject({ txnRef: "", amount: "0", resultCode: "24" });
+    expect(res.body.success).toMatchObject({ txnRef: "", amount: "0", resultCode: "00" });
+    expect(res.body.failure).toMatchObject({ txnRef: "", amount: "0", resultCode: "24" });
     expect(JSON.stringify(res.body)).not.toContain("undefined");
   });
 });

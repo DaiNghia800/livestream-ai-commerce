@@ -27,14 +27,14 @@ import {
 } from "./shipping-carrier.js";
 
 /** Cước giả: tính theo cân nặng cho ra con số nhìn hợp lý trên demo. */
-function tinhCuoc(weightGram: number, lienTinh: boolean): number {
-  const nenTang = lienTinh ? 22000 : 16500;
+function computeFee(weightGram: number, interProvince: boolean): number {
+  const baseFee = interProvince ? 22000 : 16500;
   // Mỗi nửa cân vượt quá 500g tính thêm, làm tròn lên như hãng thật.
-  const phanVuot = Math.max(0, Math.ceil((weightGram - 500) / 500));
-  return nenTang + phanVuot * (lienTinh ? 5500 : 3300);
+  const overweight = Math.max(0, Math.ceil((weightGram - 500) / 500));
+  return baseFee + overweight * (interProvince ? 5500 : 3300);
 }
 
-interface BanGhi {
+interface MockShipmentRecord {
   clientOrderCode: string;
   events: TrackingEvent[];
 }
@@ -57,7 +57,7 @@ export class MockCarrier implements ShippingCarrier {
    * mô phỏng đúng điều đó: khởi động lại service là "mất liên lạc"
    * với các vận đơn cũ, giống hệt lúc token hết hạn ngoài đời.
    */
-  private readonly kho = new Map<string, BanGhi>();
+  private readonly warehouse = new Map<string, MockShipmentRecord>();
   private readonly secret: string;
   private readonly fromProvince: string;
 
@@ -68,12 +68,12 @@ export class MockCarrier implements ShippingCarrier {
   }
 
   async quoteFee(request: QuoteRequest): Promise<QuoteResult> {
-    const lienTinh = request.to.provinceName !== this.fromProvince;
+    const interProvince = request.to.provinceName !== this.fromProvince;
     return {
       carrier: this.name,
       serviceCode: request.serviceCode || "standard",
-      fee: String(tinhCuoc(request.weightGram, lienTinh)),
-      etaText: lienTinh ? "2 - 3 ngày" : "1 ngày",
+      fee: String(computeFee(request.weightGram, interProvince)),
+      etaText: interProvince ? "2 - 3 ngày" : "1 ngày",
     };
   }
 
@@ -82,8 +82,8 @@ export class MockCarrier implements ShippingCarrier {
   ): Promise<CreateShipmentResult> {
     // Mô phỏng hãng thật: cùng một mã đơn gửi hai lần là bị từ chối.
     // Nhờ vậy ca test chống trùng chạy được mà không cần hãng thật.
-    for (const ban of this.kho.values()) {
-      if (ban.clientOrderCode === request.clientOrderCode) {
+    for (const record of this.warehouse.values()) {
+      if (record.clientOrderCode === request.clientOrderCode) {
         throw new CarrierRejectedError(
           this.name,
           `Mã đơn ${request.clientOrderCode} đã tồn tại.`
@@ -94,7 +94,7 @@ export class MockCarrier implements ShippingCarrier {
     const trackingCode = `MOCK${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
     const quote = await this.quoteFee(request);
 
-    this.kho.set(trackingCode, {
+    this.warehouse.set(trackingCode, {
       clientOrderCode: request.clientOrderCode,
       events: [
         {
@@ -115,15 +115,15 @@ export class MockCarrier implements ShippingCarrier {
   }
 
   async findByClientCode(clientOrderCode: string): Promise<string | null> {
-    for (const [ma, ban] of this.kho.entries()) {
-      if (ban.clientOrderCode === clientOrderCode) return ma;
+    for (const [trackingCode, record] of this.warehouse.entries()) {
+      if (record.clientOrderCode === clientOrderCode) return trackingCode;
     }
     return null;
   }
 
   async cancelShipment(trackingCode: string): Promise<void> {
-    const ban = this.kho.get(trackingCode);
-    if (!ban) {
+    const record = this.warehouse.get(trackingCode);
+    if (!record) {
       throw new CarrierRejectedError(
         this.name,
         `Không tìm thấy vận đơn ${trackingCode}.`
@@ -131,14 +131,14 @@ export class MockCarrier implements ShippingCarrier {
     }
     // Hãng thật không cho huỷ khi đã lấy hàng. Mô phỏng y hệt, nếu
     // không thì ca test "huỷ sau khi đã lấy hàng" không có gì để thử.
-    const daLay = ban.events.some((e) => e.mappedStatus === "PICKED_UP");
-    if (daLay) {
+    const pickedUp = record.events.some((e) => e.mappedStatus === "PICKED_UP");
+    if (pickedUp) {
       throw new CarrierRejectedError(
         this.name,
         "Đã lấy hàng, không huỷ được."
       );
     }
-    ban.events.push({
+    record.events.push({
       eventCode: "cancelled",
       mappedStatus: "CANCELLED",
       occurredAt: new Date(),
@@ -147,7 +147,7 @@ export class MockCarrier implements ShippingCarrier {
   }
 
   async getTracking(trackingCode: string): Promise<TrackingEvent[]> {
-    return this.kho.get(trackingCode)?.events ?? [];
+    return this.warehouse.get(trackingCode)?.events ?? [];
   }
 
   parseWebhook(
@@ -156,20 +156,20 @@ export class MockCarrier implements ShippingCarrier {
   ): WebhookEvent {
     // Dùng chữ ký đối xứng đơn giản: đủ để ca test chứng minh endpoint
     // CÓ xác thực, mà không kéo theo cả bộ khoá bất đối xứng.
-    const kyGui = headers["x-mock-signature"];
-    const mong = crypto
+    const sentSignature = headers["x-mock-signature"];
+    const expected = crypto
       .createHmac("sha256", this.secret)
       .update(JSON.stringify(body ?? {}))
       .digest("hex");
 
     // So sánh theo thời gian hằng định: so bằng `!==` để lộ độ dài
     // tiền tố trùng nhau qua thời gian phản hồi.
-    const hopLe =
-      typeof kyGui === "string" &&
-      kyGui.length === mong.length &&
-      crypto.timingSafeEqual(Buffer.from(kyGui), Buffer.from(mong));
+    const valid =
+      typeof sentSignature === "string" &&
+      sentSignature.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(sentSignature), Buffer.from(expected));
 
-    if (!hopLe) {
+    if (!valid) {
       throw new WebhookAuthError(this.name);
     }
 
@@ -213,9 +213,9 @@ export class MockCarrier implements ShippingCarrier {
     status: ShipmentStatus,
     description = ""
   ): void {
-    const ban = this.kho.get(trackingCode);
-    if (!ban) return;
-    ban.events.push({
+    const record = this.warehouse.get(trackingCode);
+    if (!record) return;
+    record.events.push({
       eventCode: status.toLowerCase(),
       mappedStatus: status,
       occurredAt: new Date(),
@@ -225,7 +225,7 @@ export class MockCarrier implements ShippingCarrier {
 
   /** Test chạy nối tiếp nhau cần dọn sạch giữa các ca. */
   reset(): void {
-    this.kho.clear();
+    this.warehouse.clear();
   }
 }
 

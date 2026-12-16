@@ -134,11 +134,11 @@ describe("POST /api/orders/draft", () => {
     expect(event.rows[0]).toEqual({ event_type: "order.drafted", status: "PENDING" });
 
     // Tồn khả dụng không đổi thì màn hình shop không có gì để vẽ lại.
-    const ton = await pool.query(
+    const stock = await pool.query(
       `SELECT 1 FROM outbox_events
         WHERE aggregate_type = 'inventory' AND aggregate_id = $1::text`,
       [sku]
     );
-    expect(ton.rows).toHaveLength(0);
+    expect(stock.rows).toHaveLength(0);
   });
 });

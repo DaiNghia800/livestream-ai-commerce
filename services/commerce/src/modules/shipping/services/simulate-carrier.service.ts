@@ -27,7 +27,7 @@
 import crypto from "crypto";
 import { config } from "../../../config.js";
 
-export interface ChangGiaLap {
+export interface SimulatedLeg {
   /** Mã sự kiện đúng như hãng dùng. */
   code: string;
   label: string;
@@ -39,7 +39,7 @@ export interface ChangGiaLap {
  * Chỉ hai hãng này nhận webhook. "self" là shop tự giao nên đã có
  * nút bấm tay riêng, còn "mock" tự chạy trong máy.
  */
-export const CHANG_GIA_LAP: Record<string, ChangGiaLap[]> = {
+export const SIMULATED_LEGS: Record<string, SimulatedLeg[]> = {
   ghn: [
     { code: "picked", label: "Đã lấy hàng" },
     { code: "storing", label: "Đang ở kho" },
@@ -66,11 +66,11 @@ export const CHANG_GIA_LAP: Record<string, ChangGiaLap[]> = {
  * Không đọc một biến môi trường riêng: thêm một công tắc nữa là thêm
  * một chỗ người ta bật nhầm rồi quên tắt.
  */
-export function moPhongDuocBat(): boolean {
+export function simulationEnabled(): boolean {
   return process.env.NODE_ENV !== "production";
 }
 
-export interface VanDonGiaLap {
+export interface SimulatedShipment {
   carrier: string;
   trackingCode: string | null;
   clientOrderCode: string;
@@ -78,30 +78,30 @@ export interface VanDonGiaLap {
 }
 
 /** Dựng gói tin đúng hình dạng hãng gửi về. */
-export function dungGoiTin(
-  van: VanDonGiaLap,
-  ma: string
+export function buildPayload(
+  shipment: SimulatedShipment,
+  code: string
 ): Record<string, unknown> {
-  const luc = new Date();
+  const at = new Date();
 
-  if (van.carrier === "ghn") {
-    const laCod = ma === "cod";
+  if (shipment.carrier === "ghn") {
+    const isCod = code === "cod";
     return {
-      Type: ma,
+      Type: code,
       // Gói tin COD của GHN vẫn mang trạng thái giao hàng; `Type`
       // mới là thứ phân biệt "tiền đã về" với "đã giao".
-      Status: laCod ? "delivered" : ma,
-      OrderCode: van.trackingCode,
-      ClientOrderCode: van.clientOrderCode,
-      Time: luc.toISOString(),
-      Description: `Giả lập mốc ${ma}`,
-      ...(laCod
+      Status: isCod ? "delivered" : code,
+      OrderCode: shipment.trackingCode,
+      ClientOrderCode: shipment.clientOrderCode,
+      Time: at.toISOString(),
+      Description: `Giả lập mốc ${code}`,
+      ...(isCod
         ? {
-            CODAmount: Number(van.codAmount),
+            CODAmount: Number(shipment.codAmount),
             // CỐ ĐỊNH theo vận đơn chứ không theo lúc bấm: ngày này
             // tham gia mã đối soát, đổi theo đồng hồ là bấm hai lần
             // ghi nhận tiền hai lần.
-            CODTransferDate: van.clientOrderCode.slice(0, 10),
+            CODTransferDate: shipment.clientOrderCode.slice(0, 10),
           }
         : {}),
     };
@@ -109,31 +109,31 @@ export function dungGoiTin(
 
   // Goship đặt mã vận đơn ở `id`; `code` của họ là MÃ HTTP.
   return {
-    id: van.trackingCode,
+    id: shipment.trackingCode,
     code: 200,
-    status: Number(ma),
-    shipment_status: Number(ma),
-    metadata: van.clientOrderCode,
-    update_time: Math.floor(luc.getTime() / 1000),
-    status_text: `Giả lập mốc ${ma}`,
-    ...(ma === "911" ? { cod: Number(van.codAmount) } : {}),
+    status: Number(code),
+    shipment_status: Number(code),
+    metadata: shipment.clientOrderCode,
+    update_time: Math.floor(at.getTime() / 1000),
+    status_text: `Giả lập mốc ${code}`,
+    ...(code === "911" ? { cod: Number(shipment.codAmount) } : {}),
   };
 }
 
 /** Ký gói tin đúng cách hãng ký, để nó qua được lớp xác thực. */
-export function headerXacThuc(
+export function authHeaders(
   carrier: string,
-  than: string
+  body: string
 ): Record<string, string> {
   if (carrier === "ghn") {
     // GHN không ký; bí mật nằm ở header khai lúc đăng ký webhook.
     return { "x-webhook-secret": config.ghn.webhookSecret };
   }
-  const khoa = config.goship.webhookSecret || config.goship.clientSecret;
+  const secret = config.goship.webhookSecret || config.goship.clientSecret;
   return {
     "x-goship-hmac-sha256": crypto
-      .createHmac("sha256", khoa)
-      .update(than)
+      .createHmac("sha256", secret)
+      .update(body)
       .digest("base64"),
   };
 }

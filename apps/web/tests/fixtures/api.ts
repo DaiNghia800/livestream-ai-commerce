@@ -53,7 +53,7 @@ export const ORDER_EXPIRED = {
 };
 
 /** Còn 30 giây: dùng để kiểm cảnh báo đổi màu dưới một phút. */
-export const ORDER_SAP_HET = {
+export const ORDER_EXPIRING = {
   ...ORDER_DRAFT,
   id: "44444444-4444-4444-8444-444444444444",
   orderCode: "LIVE-20261010-ddd444",
@@ -189,7 +189,7 @@ export interface StubOptions {
 
 // ── Vận chuyển ─────────────────────────────────────────────────────
 
-const VAN_DON_CHUNG = {
+const BASE_SHIPMENT = {
   orderId: "order-1",
   serviceCode: "2",
   clientOrderCode: "LIVE-20261010-abc-1a2b3c",
@@ -202,8 +202,8 @@ const VAN_DON_CHUNG = {
   recipientName: "Nguyễn Thuỳ Trang",
 };
 
-export const SHIP_CHO_LAY = {
-  ...VAN_DON_CHUNG,
+export const SHIP_AWAITING_PICKUP = {
+  ...BASE_SHIPMENT,
   id: "ship-1",
   orderCode: "LIVE-20261010-abc123",
   carrier: "ghn",
@@ -214,8 +214,8 @@ export const SHIP_CHO_LAY = {
   createdAt: "2026-10-18T05:09:48.000Z",
 };
 
-export const SHIP_DANG_DI = {
-  ...VAN_DON_CHUNG,
+export const SHIP_IN_TRANSIT = {
+  ...BASE_SHIPMENT,
   id: "ship-2",
   orderCode: "LIVE-20261010-def456",
   carrier: "ghtk",
@@ -228,8 +228,8 @@ export const SHIP_DANG_DI = {
   createdAt: "2026-10-17T05:09:48.000Z",
 };
 
-export const SHIP_HONG = {
-  ...VAN_DON_CHUNG,
+export const SHIP_FAILED = {
+  ...BASE_SHIPMENT,
   id: "ship-3",
   orderCode: "LIVE-20261010-ghi789",
   carrier: "ghn",
@@ -242,8 +242,8 @@ export const SHIP_HONG = {
   createdAt: "2026-10-16T05:09:48.000Z",
 };
 
-export const SHIP_TU_GIAO = {
-  ...VAN_DON_CHUNG,
+export const SHIP_SELF_DELIVERY = {
+  ...BASE_SHIPMENT,
   id: "ship-4",
   orderCode: "LIVE-20261010-jkl012",
   carrier: "self",
@@ -255,7 +255,7 @@ export const SHIP_TU_GIAO = {
 };
 
 export const SHIP_DETAIL = {
-  ...SHIP_CHO_LAY,
+  ...SHIP_AWAITING_PICKUP,
   events: [
     {
       eventCode: "ready_to_pick",
@@ -284,7 +284,7 @@ export const SHIP_DETAIL = {
   expectedDeliveryText: "23/10 - 24/10",
   pickedUpAt: null,
   deliveredAt: null,
-  nguoiGui: {
+  sender: {
     name: "Kho LiveOrder",
     phone: "0900000000",
     streetLine: "123 Nguyễn Văn Linh",
@@ -292,7 +292,7 @@ export const SHIP_DETAIL = {
     districtName: "Quận 7",
     provinceName: "TP. Hồ Chí Minh",
   },
-  nguoiNhan: {
+  recipient: {
     name: "Nguyễn Thuỳ Trang",
     phone: "0984122899",
     streetLine: "18 Duy Tân",
@@ -305,7 +305,7 @@ export const SHIP_DETAIL = {
   ],
   // Có mốc giả lập = đang ở môi trường thử. Fixture để sẵn vài mốc
   // để kiểm bảng giả lập hiện ra và bấm được.
-  moPhong: [
+  simulated: [
     { code: "picked", label: "Đã lấy hàng" },
     { code: "delivered", label: "Giao thành công" },
   ],
@@ -331,7 +331,7 @@ export const CARRIERS = [
 ];
 
 /** Dữ liệu trang công khai — đã che bớt đúng như backend trả về. */
-export const TRACKING_CONG_KHAI = {
+export const PUBLIC_TRACKING = {
   trackingCode: "GHN7728491",
   carrier: "ghn",
   status: "IN_TRANSIT",
@@ -354,8 +354,8 @@ export const TRACKING_CONG_KHAI = {
   ],
 };
 
-export const TRACKING_CHUA_CO_MA = {
-  ...TRACKING_CONG_KHAI,
+export const TRACKING_NO_CODE = {
+  ...PUBLIC_TRACKING,
   trackingCode: null,
   status: "REQUESTED",
   events: [],
@@ -368,7 +368,7 @@ export const TRACKING_CHUA_CO_MA = {
  * "Nha Trang" là tên thành phố, sau 01/07/2025 không còn là đơn vị
  * hành chính nào — đúng tình huống shop phải sửa tay.
  */
-export const ORDER_DIA_CHI_HONG = {
+export const ORDER_BAD_ADDRESS = {
   ...ORDER_DETAIL,
   id: "55555555-5555-4555-8555-555555555555",
   orderCode: "LIVE-20261011-eee555",
@@ -377,18 +377,18 @@ export const ORDER_DIA_CHI_HONG = {
 };
 
 /** Quận/huyện và phường/xã giả, đủ để thử chuỗi chọn nối tiếp. */
-export const HUYEN_MAU: Record<string, string[]> = {
+export const SAMPLE_DISTRICTS: Record<string, string[]> = {
   "Khánh Hòa": ["Thành phố Nha Trang", "Thành phố Cam Ranh"],
   "TP. Hồ Chí Minh": ["Quận 1", "Thành phố Thủ Dầu Một"],
 };
 
-export const XA_MAU: Record<string, string[]> = {
+export const SAMPLE_WARDS: Record<string, string[]> = {
   "Thành phố Nha Trang": ["Phường Lộc Thọ", "Phường Vạn Thắng"],
   "Quận 1": ["Phường Bến Nghé", "Phường Bến Thành"],
 };
 
 /** Vài tỉnh đủ dùng cho test; bản thật có 34. */
-export const TINH_THANH_MAU = [
+export const SAMPLE_PROVINCES = [
   "Hà Nội",
   "Khánh Hòa",
   "TP. Hồ Chí Minh",
@@ -432,7 +432,7 @@ export async function stubApi(page: Page, options: StubOptions = {}) {
       ORDER_DRAFT,
       ORDER_CANCELLED,
       ORDER_EXPIRED,
-      ORDER_SAP_HET,
+      ORDER_EXPIRING,
       ...Array.from({ length: 21 }, (_, i) => ({
         ...ORDER_DRAFT,
         id: `bulk-${i}`,
@@ -443,9 +443,9 @@ export async function stubApi(page: Page, options: StubOptions = {}) {
     orderDetail = ORDER_DETAIL,
     payments = [PAYMENT_PAID, PAYMENT_UNDERPAID],
     reviewQueue = [REVIEW_REQUEST],
-    shipments = [SHIP_CHO_LAY, SHIP_DANG_DI, SHIP_HONG, SHIP_TU_GIAO],
+    shipments = [SHIP_AWAITING_PICKUP, SHIP_IN_TRANSIT, SHIP_FAILED, SHIP_SELF_DELIVERY],
     shipmentDetail = SHIP_DETAIL,
-    tracking = TRACKING_CONG_KHAI,
+    tracking = PUBLIC_TRACKING,
     fail = false,
   } = options;
 
@@ -495,17 +495,17 @@ export async function stubApi(page: Page, options: StubOptions = {}) {
 
     // Cùng lý do như carriers: đặt trước "/shipments/:id".
     if (path === "/shipments/provinces") {
-      return json(route, { items: TINH_THANH_MAU });
+      return json(route, { items: SAMPLE_PROVINCES });
     }
 
     if (path === "/shipments/districts") {
-      const tinh = url.searchParams.get("province") ?? "";
-      return json(route, { items: HUYEN_MAU[tinh] ?? [] });
+      const province = url.searchParams.get("province") ?? "";
+      return json(route, { items: SAMPLE_DISTRICTS[province] ?? [] });
     }
 
     if (path === "/shipments/wards") {
-      const huyen = url.searchParams.get("district") ?? "";
-      return json(route, { items: XA_MAU[huyen] ?? [] });
+      const district = url.searchParams.get("district") ?? "";
+      return json(route, { items: SAMPLE_WARDS[district] ?? [] });
     }
 
     if (path === "/shipments") {
@@ -521,7 +521,7 @@ export async function stubApi(page: Page, options: StubOptions = {}) {
     // Giả lập một mốc: trả về chính bản chi tiết, đủ để màn hình
     // tải lại mà không cần dựng cả máy trạng thái trong fixture.
     if (path.endsWith("/simulate")) {
-      return json(route, { ketQua: "APPLIED", chiTiet: shipmentDetail });
+      return json(route, { result: "APPLIED", detail: shipmentDetail });
     }
 
     if (path.startsWith("/shipments/")) {
@@ -541,12 +541,12 @@ export async function stubApi(page: Page, options: StubOptions = {}) {
     // Lưu địa chỉ: trả về đơn đã chuẩn hoá, dựng từ chính thân gửi
     // lên để test đối chiếu được cái gì thật sự tới server.
     if (path.endsWith("/address")) {
-      const than = route.request().postDataJSON() as {
+      const body = route.request().postDataJSON() as {
         provinceName: string;
         wardName: string;
         streetLine: string;
       };
-      if (than.provinceName === "Hà Nội") {
+      if (body.provinceName === "Hà Nội") {
         // Một nhánh từ chối để kiểm việc hiện lỗi nguyên văn.
         return json(
           route,
@@ -560,14 +560,14 @@ export async function stubApi(page: Page, options: StubOptions = {}) {
       return json(route, {
         ...(orderDetail as object),
         addressNormalized: true,
-        shippingAddress: [than.streetLine, than.wardName, than.provinceName].join(
+        shippingAddress: [body.streetLine, body.wardName, body.provinceName].join(
           ", ",
         ),
       });
     }
 
     if (path === "/orders/draft") {
-      const than = route.request().postDataJSON() as {
+      const body = route.request().postDataJSON() as {
         lines: Array<{ skuId: string; quantity: number }>;
       };
       return json(route, {
@@ -577,7 +577,7 @@ export async function stubApi(page: Page, options: StubOptions = {}) {
         status: "DRAFT",
         // Trả lại đúng số lượng đã xin, để test đối chiếu được.
         rejected: [],
-        requested: than.lines,
+        requested: body.lines,
       });
     }
 

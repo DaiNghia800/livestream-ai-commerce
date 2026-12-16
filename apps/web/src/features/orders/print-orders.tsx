@@ -18,30 +18,30 @@ import { orderStatuses, paymentMethods } from "./labels";
 import styles from "./print-orders.module.css";
 
 /** Số đơn in một lần. Quá nhiều thì bản xem trước nặng và lâu. */
-export const GIOI_HAN_IN = 60;
+export const PRINT_LIMIT = 60;
 
 /** Số yêu cầu chạy song song khi tải chi tiết. */
-const LO = 6;
+const BATCH_SIZE = 6;
 
-export async function taiChiTiet(
+export async function loadDetails(
   orderCodes: string[],
-  onProgress?: (xong: number, tong: number) => void,
+  onProgress?: (done: number, sum: number) => void,
 ): Promise<OrderDetail[]> {
-  const ketQua: OrderDetail[] = [];
+  const result: OrderDetail[] = [];
 
-  for (let i = 0; i < orderCodes.length; i += LO) {
-    const lo = orderCodes.slice(i, i + LO);
-    const phan = await Promise.all(
-      lo.map((code) =>
+  for (let i = 0; i < orderCodes.length; i += BATCH_SIZE) {
+    const batch = orderCodes.slice(i, i + BATCH_SIZE);
+    const parts = await Promise.all(
+      batch.map((code) =>
         ordersApi.detail(code).catch(() => null),
       ),
     );
     // Đơn nào lỗi thì bỏ qua, không được để một đơn hỏng chặn cả lượt in.
-    ketQua.push(...phan.filter((d): d is OrderDetail => d !== null));
-    onProgress?.(Math.min(i + LO, orderCodes.length), orderCodes.length);
+    result.push(...parts.filter((d): d is OrderDetail => d !== null));
+    onProgress?.(Math.min(i + BATCH_SIZE, orderCodes.length), orderCodes.length);
   }
 
-  return ketQua;
+  return result;
 }
 
 /**
@@ -55,17 +55,17 @@ export function moHopThoaiIn(): void {
   const html = document.documentElement;
   html.classList.add("printing");
 
-  const dong = () => {
+  const close = () => {
     html.classList.remove("printing");
-    window.removeEventListener("afterprint", dong);
+    window.removeEventListener("afterprint", close);
   };
-  window.addEventListener("afterprint", dong);
+  window.addEventListener("afterprint", close);
 
   window.print();
 
   // Một số trình duyệt không bắn `afterprint`. Gỡ lớp sau một nhịp để
   // trang không kẹt ở trạng thái ẩn.
-  setTimeout(dong, 1000);
+  setTimeout(close, 1000);
 }
 
 export function PrintableOrders({ orders }: { orders: OrderDetail[] }) {
@@ -76,13 +76,13 @@ export function PrintableOrders({ orders }: { orders: OrderDetail[] }) {
   // trả thẳng hai giá trị khác nhau cho server và trình duyệt, không
   // phải đặt state trong effect (việc mà quy tắc lint của React cấm
   // vì gây một vòng render nối tiếp).
-  const daGan = useSyncExternalStore(
+  const linked = useSyncExternalStore(
     () => () => {},
     () => true,
     () => false,
   );
 
-  if (!daGan) return null;
+  if (!linked) return null;
 
   /*
    * Đặt khu vực phiếu làm CON TRỰC TIẾP của <body>.

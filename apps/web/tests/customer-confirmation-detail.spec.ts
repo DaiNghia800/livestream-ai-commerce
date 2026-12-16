@@ -12,7 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const TOKEN = "test-token-chi-tiet";
 
-const DON = {
+const ORDER = {
   id: "order-ct",
   orderCode: "LIVE-CT-001",
   status: "PENDING_CONFIRMATION",
@@ -39,20 +39,20 @@ const DON = {
   ],
 };
 
-async function dungTrang(
+async function setupPage(
   page: Page,
-  ghiDe: Record<string, unknown> = {},
-  thanhToan: { method: "COD" | "ONLINE" | null; status: string | null } = {
+  overrides: Record<string, unknown> = {},
+  payment: { method: "COD" | "ONLINE" | null; status: string | null } = {
     method: null,
     status: null,
   },
   // Máy chủ trả gì cho POST xác nhận; mặc định là "đã xác nhận".
-  postTraLoi?: { status: number; json: unknown },
+  postResponse?: { status: number; json: unknown },
 ) {
-  const don = { ...DON, ...ghiDe };
+  const order = { ...ORDER, ...overrides };
   // Tình trạng thu tiền: trang hỏi lại mỗi vài giây để tự đổi.
   await page.route("**/api/payments/customer/confirm/*/status", (r) =>
-    r.fulfill({ json: { ...thanhToan, amount: don.totalAmount, paidAmount: "0" } }),
+    r.fulfill({ json: { ...payment, amount: order.totalAmount, paidAmount: "0" } }),
   );
   await page.route("**/api/payments/customer/confirm/*/gateways", (r) =>
     r.fulfill({ json: { items: [{ name: "mock", label: "Cổng giả", ready: true, missing: [] }] } }),
@@ -70,22 +70,22 @@ async function dungTrang(
   );
   await page.route(`**/api/orders/confirm/${TOKEN}`, async (route) => {
     if (route.request().method() === "POST") {
-      if (postTraLoi) {
-        await route.fulfill({ status: postTraLoi.status, json: postTraLoi.json });
+      if (postResponse) {
+        await route.fulfill({ status: postResponse.status, json: postResponse.json });
         return;
       }
       await route.fulfill({
-        json: { ...don, ...route.request().postDataJSON(), status: "CONFIRMED" },
+        json: { ...order, ...route.request().postDataJSON(), status: "CONFIRMED" },
       });
       return;
     }
-    await route.fulfill({ json: don });
+    await route.fulfill({ json: order });
   });
   await page.goto(`/confirm/${TOKEN}`);
 }
 
 /** Điền đủ phần bắt buộc để nút xác nhận mở khoá. */
-async function dienDiaChi(page: Page) {
+async function fillAddress(page: Page) {
   await page.getByLabel("Họ và tên người nhận").fill("Nguyễn An");
   await page.getByLabel("Số điện thoại").fill("0901234567");
   await page.getByLabel("Chọn tỉnh/thành").click();
@@ -99,7 +99,7 @@ test.describe("Trang xác nhận — bối cảnh phiên live", () => {
   test("hiện tên phiên và CHÍNH câu khách đã gõ", async ({ page }) => {
     // Khách nhận ra đơn của mình nhờ câu họ bình luận, không nhờ mã
     // đơn — mã đơn là thứ họ chưa từng thấy bao giờ.
-    await dungTrang(page);
+    await setupPage(page);
 
     await expect(page.getByText("Xả Kho Đón Hè – BST Linen")).toBeVisible();
     await expect(
@@ -108,9 +108,9 @@ test.describe("Trang xác nhận — bối cảnh phiên live", () => {
   });
 
   test("đơn không đến từ phiên live thì GIẤU khối đó", async ({ page }) => {
-    await dungTrang(page, {
+    await setupPage(page, {
       livestreamTitle: null,
-      items: [{ ...DON.items[0], sourceComment: null }],
+      items: [{ ...ORDER.items[0], sourceComment: null }],
     });
 
     await expect(page.getByText("Sản phẩm đã chốt")).toBeVisible();
@@ -120,14 +120,14 @@ test.describe("Trang xác nhận — bối cảnh phiên live", () => {
   test("dòng hàng nêu phân loại đã chốt", async ({ page }) => {
     // "Áo sơ mi lụa" là chưa đủ: khách chốt màu be size L, giao màu
     // khác là khiếu nại.
-    await dungTrang(page);
+    await setupPage(page);
     await expect(page.getByText(/Be · L/)).toBeVisible();
   });
 });
 
 test.describe("Trang xác nhận — giữ chỗ và hết hàng", () => {
   test("không còn đồng hồ; nói rõ hàng chỉ trừ kho lúc bấm xác nhận", async ({ page }) => {
-    await dungTrang(page);
+    await setupPage(page);
 
     // Đơn nháp không giữ tồn và không hết hạn — không có gì để đếm.
     await expect(page.getByRole("timer")).toHaveCount(0);
@@ -137,7 +137,7 @@ test.describe("Trang xác nhận — giữ chỗ và hết hàng", () => {
 
   test("hết hàng đúng lúc bấm: nói thẳng mã nào thiếu, đơn vẫn mở để sửa", async ({ page }) => {
     // Người khác vừa xác nhận trước; máy chủ trả 409 kèm mã thiếu.
-    await dungTrang(page, {}, { method: null, status: null }, {
+    await setupPage(page, {}, { method: null, status: null }, {
       status: 409,
       json: {
         error: "OutOfStock",
@@ -145,7 +145,7 @@ test.describe("Trang xác nhận — giữ chỗ và hết hàng", () => {
         rejected: [{ skuId: "1", requested: 2, sellable: 1 }],
       },
     });
-    await dienDiaChi(page);
+    await fillAddress(page);
 
     await page.getByRole("button", { name: "Xác nhận đơn hàng" }).click();
 
@@ -160,32 +160,32 @@ test.describe("Trang xác nhận — giữ chỗ và hết hàng", () => {
 
 test.describe("Trang xác nhận — phương thức thanh toán", () => {
   test("mặc định COD, và gửi đúng lựa chọn lên máy chủ", async ({ page }) => {
-    await dungTrang(page);
-    await dienDiaChi(page);
+    await setupPage(page);
+    await fillAddress(page);
 
     await expect(page.getByRole("radio", { name: /COD/ })).toBeChecked();
 
-    const [yeuCau] = await Promise.all([
+    const [requests] = await Promise.all([
       page.waitForRequest(
         (r) => r.url().includes("/orders/confirm/") && r.method() === "POST",
       ),
       page.getByRole("button", { name: "Xác nhận đơn hàng" }).click(),
     ]);
-    expect(yeuCau.postDataJSON()).toMatchObject({ paymentMethod: "COD" });
+    expect(requests.postDataJSON()).toMatchObject({ paymentMethod: "COD" });
   });
 
   test("đổi sang chuyển khoản thì gửi ONLINE", async ({ page }) => {
-    await dungTrang(page);
-    await dienDiaChi(page);
+    await setupPage(page);
+    await fillAddress(page);
     await page.getByRole("radio", { name: /Chuyển khoản/ }).check();
 
-    const [yeuCau] = await Promise.all([
+    const [requests] = await Promise.all([
       page.waitForRequest(
         (r) => r.url().includes("/orders/confirm/") && r.method() === "POST",
       ),
       page.getByRole("button", { name: "Xác nhận đơn hàng" }).click(),
     ]);
-    expect(yeuCau.postDataJSON()).toMatchObject({ paymentMethod: "ONLINE" });
+    expect(requests.postDataJSON()).toMatchObject({ paymentMethod: "ONLINE" });
   });
 });
 
@@ -195,11 +195,11 @@ test.describe("Trang xác nhận — không bịa số", () => {
   }) => {
     // Mẫu thiết kế có cả ba. Vẽ chúng bằng số cứng là in thông tin
     // sai lên màn hình khách đang chuẩn bị trả tiền.
-    await dungTrang(page);
+    await setupPage(page);
     await expect(page.getByText("Sản phẩm đã chốt")).toBeVisible();
 
-    for (const chu of [/Tiết kiệm/, /Quà tặng/, /[Vv]oucher/, /Freeship/]) {
-      await expect(page.getByText(chu)).toHaveCount(0);
+    for (const text of [/Tiết kiệm/, /Quà tặng/, /[Vv]oucher/, /Freeship/]) {
+      await expect(page.getByText(text)).toHaveCount(0);
     }
   });
 
@@ -207,11 +207,11 @@ test.describe("Trang xác nhận — không bịa số", () => {
     // Hãng báo giá theo địa chỉ, mà lúc này khách còn đang gõ. Hiện
     // một con số rồi đổi sau là mất lòng tin đúng chỗ nhạy nhất:
     // chưa có địa chỉ thì dòng phí là chữ, và tổng chỉ là tiền hàng.
-    await dungTrang(page);
-    const phi = page.getByTestId("phi-van-chuyen");
-    await expect(phi).toContainText("chọn địa chỉ để tính");
-    await expect(phi).not.toContainText("₫");
-    await expect(page.getByTestId("tong-thanh-toan")).toHaveText(/250\.000/);
+    await setupPage(page);
+    const fee = page.getByTestId("shipping-fee");
+    await expect(fee).toContainText("chọn địa chỉ để tính");
+    await expect(fee).not.toContainText("₫");
+    await expect(page.getByTestId("grand-total")).toHaveText(/250\.000/);
   });
 });
 
@@ -222,7 +222,7 @@ test.describe("Trang xác nhận — chốt COD là xong", () => {
     // COD không có cổng nào để đi tiếp. Hiện khối chuyển khoản hay
     // chọn cổng lúc này là mời khách trả tiền cho một đơn đã chọn
     // trả khi nhận.
-    await dungTrang(page, { status: "CONFIRMED", heldUntil: null },
+    await setupPage(page, { status: "CONFIRMED", heldUntil: null },
       { method: "COD", status: "PENDING" });
 
     await expect(page.getByText(/Đã chốt đơn/)).toBeVisible();
@@ -233,7 +233,7 @@ test.describe("Trang xác nhận — chốt COD là xong", () => {
 
   test("chốt ONLINE thì vẫn hiện khối chọn cổng", async ({ page }) => {
     // Chốt chặn trên không được ăn lan sang nhánh trả trước.
-    await dungTrang(page, { status: "CONFIRMED", heldUntil: null },
+    await setupPage(page, { status: "CONFIRMED", heldUntil: null },
       { method: "ONLINE", status: "PENDING" });
 
     await expect(page.getByText("Thanh toán trực tuyến")).toBeVisible();

@@ -2,10 +2,10 @@ import { test, expect, type Page } from "@playwright/test";
 import ExcelJS from "exceljs";
 import {
   ORDER_DETAIL,
-  SHIP_CHO_LAY,
+  SHIP_AWAITING_PICKUP,
   SHIP_DETAIL,
-  SHIP_TU_GIAO,
-  TRACKING_CHUA_CO_MA,
+  SHIP_SELF_DELIVERY,
+  TRACKING_NO_CODE,
   stubApi,
 } from "./fixtures/api";
 
@@ -32,11 +32,11 @@ test("danh sách vận đơn hiện đủ thông tin shop cần nhìn lướt", 
   if (test.info().project.name === "mobile") {
     await page.getByRole("button", { name: "Mở menu quản lý" }).click();
   }
-  const mucMenu = page
+  const menuItem = page
     .getByRole("navigation", { name: "Điều hướng chủ shop" })
     .getByRole("link", { name: "Vận chuyển" });
-  await expect(mucMenu).toHaveAttribute("href", /\/(shop|admin)\/shipping/);
-  await expect(mucMenu).toHaveAttribute("aria-current", "page");
+  await expect(menuItem).toHaveAttribute("href", /\/(shop|admin)\/shipping/);
+  await expect(menuItem).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "GHN7728491" })).toBeVisible();
   await expect(page.getByText("Giao Hàng Nhanh").first()).toBeVisible();
 
@@ -110,7 +110,7 @@ test("lọc kết hợp trạng thái và hãng, rồi đặt lại", async ({ p
 
 test("sắp xếp, chọn tối đa 100 dòng mỗi trang và đổi trang", async ({ page }) => {
   const shipments = Array.from({ length: 25 }, (_, index) => ({
-    ...SHIP_CHO_LAY,
+    ...SHIP_AWAITING_PICKUP,
     id: `ship-bulk-${index}`,
     trackingCode: `SHIP-${String(index).padStart(2, "0")}`,
     codAmount: String(100000 + index * 1000),
@@ -134,7 +134,7 @@ test("sắp xếp, chọn tối đa 100 dòng mỗi trang và đổi trang", asy
 test("xuất Excel vận đơn giữ tên khách, tiền COD và cột đủ rộng", async ({ page }) => {
   await stubApi(page);
   await page.goto("/shop/shipping");
-  await page.getByPlaceholder(/Tìm mã vận đơn/).fill(SHIP_CHO_LAY.trackingCode);
+  await page.getByPlaceholder(/Tìm mã vận đơn/).fill(SHIP_AWAITING_PICKUP.trackingCode);
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: /Xuất Excel/ }).click(),
@@ -144,10 +144,10 @@ test("xuất Excel vận đơn giữ tên khách, tiền COD và cột đủ r�
   await workbook.xlsx.readFile((await download.path())!);
   const sheet = workbook.worksheets[0];
   expect(sheet.rowCount).toBe(2);
-  expect(sheet.getRow(2).getCell(1).value).toBe(SHIP_CHO_LAY.trackingCode);
-  expect(sheet.getRow(2).getCell(3).value).toBe(SHIP_CHO_LAY.recipientName);
+  expect(sheet.getRow(2).getCell(1).value).toBe(SHIP_AWAITING_PICKUP.trackingCode);
+  expect(sheet.getRow(2).getCell(3).value).toBe(SHIP_AWAITING_PICKUP.recipientName);
   expect(sheet.getRow(2).getCell(6).value).toBe(598000);
-  expect(sheet.getColumn(3).width).toBeGreaterThan(SHIP_CHO_LAY.recipientName.length);
+  expect(sheet.getColumn(3).width).toBeGreaterThan(SHIP_AWAITING_PICKUP.recipientName.length);
 });
 
 // ── Màn chi tiết ───────────────────────────────────────────────────
@@ -195,7 +195,7 @@ test("đơn tự giao mới có nút bấm tay trạng thái", async ({ page }) 
   await stubApi(page, {
     // Trang chi tiết cần đủ trường chi tiết (người gửi/nhận, hàng hoá, mô
     // phỏng): lấy khung của SHIP_DETAIL rồi phủ dữ liệu đơn tự giao lên.
-    shipmentDetail: { ...SHIP_DETAIL, ...SHIP_TU_GIAO, events: [], moPhong: [] },
+    shipmentDetail: { ...SHIP_DETAIL, ...SHIP_SELF_DELIVERY, events: [], simulated: [] },
   });
   await page.goto("/shop/shipping/ship-4");
 
@@ -210,7 +210,7 @@ test("đơn tự giao mới có nút bấm tay trạng thái", async ({ page }) 
 
 test("vận đơn đang chờ hãng xác minh không cho huỷ", async ({ page }) => {
   await stubApi(page, {
-    shipmentDetail: { ...SHIP_DETAIL, ...SHIP_TU_GIAO, status: "REQUESTED", events: [], moPhong: [] },
+    shipmentDetail: { ...SHIP_DETAIL, ...SHIP_SELF_DELIVERY, status: "REQUESTED", events: [], simulated: [] },
   });
   await page.goto("/shop/shipping/ship-4");
   await expect(page.getByRole("button", { name: "Huỷ vận đơn" })).toBeHidden();
@@ -243,7 +243,7 @@ test("trang theo dõi của khách chỉ hiện thông tin đã che bớt", asyn
 test("chưa có mã bưu gửi thì nói đang chuẩn bị, không để trang trống", async ({
   page,
 }) => {
-  await stubApi(page, { tracking: TRACKING_CHUA_CO_MA });
+  await stubApi(page, { tracking: TRACKING_NO_CODE });
   await page.goto("/tracking/tok-abcdef0123456789abcdef");
 
   await expect(page.getByText(/đang chuẩn bị hàng/i)).toBeVisible();
@@ -294,11 +294,11 @@ test("hãng chưa khai khoá bị để mờ trong hộp thoại", async ({ page
 
   // Để mờ chứ không ẩn: shop cần biết có lựa chọn đó và thiếu gì để
   // bật nó lên.
-  const chon = page.getByLabel("Đơn vị vận chuyển");
+  const selected = page.getByLabel("Đơn vị vận chuyển");
   await expect(
-    chon.locator("option", { hasText: "Giao Hàng Tiết Kiệm" }),
+    selected.locator("option", { hasText: "Giao Hàng Tiết Kiệm" }),
   ).toBeDisabled();
   await expect(
-    chon.locator("option", { hasText: "Giao Hàng Nhanh" }),
+    selected.locator("option", { hasText: "Giao Hàng Nhanh" }),
   ).toBeEnabled();
 });

@@ -36,7 +36,7 @@ const GOSHIP = {
   fromWard: "Phường Bến Thành",
 };
 
-const NGUOI_NHAN_2CAP = {
+const RECIPIENT_TWO_LEVEL = {
   recipientName: "Nguyễn Thuỳ Trang",
   recipientPhone: "0984122899",
   provinceName: "Hồ Chí Minh",
@@ -46,13 +46,13 @@ const NGUOI_NHAN_2CAP = {
   isNewFormat: true,
 };
 
-const NGUOI_NHAN_3CAP = {
-  ...NGUOI_NHAN_2CAP,
+const RECIPIENT_THREE_LEVEL = {
+  ...RECIPIENT_TWO_LEVEL,
   districtName: "Quận 1",
   isNewFormat: false,
 };
 
-function yeuCau(to = NGUOI_NHAN_3CAP, them: Record<string, unknown> = {}) {
+function quoteRequest(to = RECIPIENT_THREE_LEVEL, overrides: Record<string, unknown> = {}) {
   return {
     to,
     weightGram: 600,
@@ -64,11 +64,11 @@ function yeuCau(to = NGUOI_NHAN_3CAP, them: Record<string, unknown> = {}) {
     clientOrderCode: "LIVE-TEST-0001",
     orderCode: "LIVE-20261018-abc",
     items: [{ name: "Áo", quantity: 1 }],
-    ...them,
+    ...overrides,
   };
 }
 
-const BANG_GIA_MAC_DINH = [
+const DEFAULT_RATES = [
   {
     id: "rate-ghtk",
     carrier_short_name: "ghtk",
@@ -92,9 +92,9 @@ const BANG_GIA_MAC_DINH = [
  * wards, rates). Giả lập theo thứ tự thì đổi một bước nhỏ là test
  * vỡ, mà thứ tự tra danh mục không phải hành vi đáng bảo vệ.
  */
-function giaLapGoship(rates: unknown[] = BANG_GIA_MAC_DINH) {
-  const goi = vi.fn(async (url: string) => {
-    const tra = (data: unknown) => ({
+function fakeGoship(rates: unknown[] = DEFAULT_RATES) {
+  const fetchMock = vi.fn(async (url: string) => {
+    const respond = (data: unknown) => ({
       ok: true,
       status: 200,
       json: async () => ({ code: 200, data }),
@@ -108,13 +108,13 @@ function giaLapGoship(rates: unknown[] = BANG_GIA_MAC_DINH) {
       };
     }
     if (url.endsWith("/cities")) {
-      return tra([
+      return respond([
         { id: 1, name: "Hồ Chí Minh" },
         { id: 2, name: "Hà Nội" },
       ]);
     }
     if (url.includes("/districts") && !url.includes("/wards")) {
-      return tra([
+      return respond([
         { id: 10, name: "Quận 1" },
         { id: 11, name: "Thành Phố Thủ Đức" },
       ]);
@@ -122,26 +122,26 @@ function giaLapGoship(rates: unknown[] = BANG_GIA_MAC_DINH) {
     if (url.includes("/wards")) {
       const id = Number(url.match(/districts\/(\d+)\/wards/)?.[1]);
       // "Phường 1" có ở MỌI quận — dùng để thử nhánh trùng tên.
-      const chung = [{ id: id * 100 + 1, name: "Phường 1" }];
+      const common = [{ id: id * 100 + 1, name: "Phường 1" }];
       if (id === 10) {
-        return tra([...chung, { id: 1001, name: "Phường Bến Thành" }]);
+        return respond([...common, { id: 1001, name: "Phường Bến Thành" }]);
       }
-      return tra([...chung, { id: 1101, name: "Phường Tăng Nhơn Phú A" }]);
+      return respond([...common, { id: 1101, name: "Phường Tăng Nhơn Phú A" }]);
     }
     if (url.endsWith("/rates")) {
-      return tra(rates);
+      return respond(rates);
     }
-    return tra({ code: "GS123ABC", fee: 20900, expected: "1 ngày" });
+    return respond({ code: "GS123ABC", fee: 20900, expected: "1 ngày" });
   });
-  vi.stubGlobal("fetch", goi);
-  return goi;
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 /** Thân của lời gọi tới một endpoint cụ thể. */
-function thanToi(goi: ReturnType<typeof vi.fn>, duoi: string) {
-  const lan = goi.mock.calls.find((c) => String(c[0]).endsWith(duoi));
-  if (!lan) throw new Error(`Chưa gọi tới ${duoi}`);
-  return JSON.parse((lan[1] as { body: string }).body) as {
+function bodySentTo(fetchMock: ReturnType<typeof vi.fn>, suffix: string) {
+  const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith(suffix));
+  if (!call) throw new Error(`Chưa gọi tới ${suffix}`);
+  return JSON.parse((call[1] as { body: string }).body) as {
     shipment: Record<string, Record<string, unknown>>;
   };
 }
@@ -186,102 +186,102 @@ describe("Goship — cấu hình", () => {
 
 describe("Goship — chọn hãng trong bảng giá", () => {
   it("không nêu hãng thì lấy RẺ NHẤT", async () => {
-    giaLapGoship();
-    const kq = await new GoshipCarrier(GOSHIP).quoteFee(yeuCau());
-    expect(kq.serviceCode).toBe("ghn");
-    expect(kq.fee).toBe("20900");
-    expect(kq.etaText).toBe("1 ngày");
+    fakeGoship();
+    const result = await new GoshipCarrier(GOSHIP).quoteFee(quoteRequest());
+    expect(result.serviceCode).toBe("ghn");
+    expect(result.fee).toBe("20900");
+    expect(result.etaText).toBe("1 ngày");
   });
 
   it("nêu hãng thì đi đúng hãng đó, kể cả khi đắt hơn", async () => {
-    giaLapGoship();
-    const kq = await new GoshipCarrier(GOSHIP).quoteFee(
-      yeuCau(NGUOI_NHAN_3CAP, { serviceCode: "ghtk" }),
+    fakeGoship();
+    const result = await new GoshipCarrier(GOSHIP).quoteFee(
+      quoteRequest(RECIPIENT_THREE_LEVEL, { serviceCode: "ghtk" }),
     );
-    expect(kq.serviceCode).toBe("ghtk");
-    expect(kq.fee).toBe("24500");
+    expect(result.serviceCode).toBe("ghtk");
+    expect(result.fee).toBe("24500");
   });
 
   it("hãng được chọn không nhận tuyến thì BÁO, không lặng lẽ đổi", async () => {
-    giaLapGoship();
+    fakeGoship();
     // Đổi ngầm sang hãng khác là giao sai cam kết shop đã hứa với
     // khách, và shop không có cách nào biết.
     await expect(
       new GoshipCarrier(GOSHIP).quoteFee(
-        yeuCau(NGUOI_NHAN_3CAP, { serviceCode: "vtp" }),
+        quoteRequest(RECIPIENT_THREE_LEVEL, { serviceCode: "vtp" }),
       ),
     ).rejects.toThrow(/không nhận tuyến này/);
   });
 
   it("không hãng nào nhận tuyến thì nói rõ", async () => {
-    giaLapGoship([]);
+    fakeGoship([]);
     await expect(
-      new GoshipCarrier(GOSHIP).quoteFee(yeuCau()),
+      new GoshipCarrier(GOSHIP).quoteFee(quoteRequest()),
     ).rejects.toThrow(/Không hãng nào nhận tuyến này/);
   });
 
   it("bày được CẢ BẢNG GIÁ để shop so sánh", async () => {
-    giaLapGoship();
-    const ds = await new GoshipCarrier(GOSHIP).quoteAll(yeuCau());
-    expect(ds.map((r) => r.serviceCode)).toEqual(["ghtk", "ghn"]);
-    expect(ds.map((r) => r.fee)).toEqual(["24500", "20900"]);
+    fakeGoship();
+    const list = await new GoshipCarrier(GOSHIP).quoteAll(quoteRequest());
+    expect(list.map((r) => r.serviceCode)).toEqual(["ghtk", "ghn"]);
+    expect(list.map((r) => r.fee)).toEqual(["24500", "20900"]);
   });
 });
 
 describe("Goship — tra mã địa danh", () => {
   it("địa chỉ 2 cấp: quét ngược từ phường để tìm quận", async () => {
-    const goi = giaLapGoship();
-    await new GoshipCarrier(GOSHIP).quoteFee(yeuCau(NGUOI_NHAN_2CAP));
+    const fetchMock = fakeGoship();
+    await new GoshipCarrier(GOSHIP).quoteFee(quoteRequest(RECIPIENT_TWO_LEVEL));
 
-    const than = thanToi(goi, "/rates");
-    expect(than.shipment.address_to.district).toBe(10);
-    expect(than.shipment.address_to.ward).toBe(1001);
+    const body = bodySentTo(fetchMock, "/rates");
+    expect(body.shipment.address_to.district).toBe(10);
+    expect(body.shipment.address_to.ward).toBe(1001);
   });
 
   it("phường trùng tên ở nhiều quận thì dừng lại", async () => {
-    giaLapGoship();
+    fakeGoship();
     await expect(
       new GoshipCarrier(GOSHIP).quoteFee(
-        yeuCau({ ...NGUOI_NHAN_2CAP, wardName: "Phường 1" }),
+        quoteRequest({ ...RECIPIENT_TWO_LEVEL, wardName: "Phường 1" }),
       ),
     ).rejects.toThrow(/có ở nhiều quận\/huyện/);
   });
 
   it("tỉnh không có trong danh mục thì báo rõ", async () => {
-    giaLapGoship();
+    fakeGoship();
     await expect(
       new GoshipCarrier(GOSHIP).quoteFee(
-        yeuCau({ ...NGUOI_NHAN_3CAP, provinceName: "Tỉnh Bịa Đặt" }),
+        quoteRequest({ ...RECIPIENT_THREE_LEVEL, provinceName: "Tỉnh Bịa Đặt" }),
       ),
     ).rejects.toThrow(/Không tìm thấy tỉnh\/thành/);
   });
 
   it("nhớ lại danh mục, không tra lại từ đầu", async () => {
-    const goi = giaLapGoship();
+    const fetchMock = fakeGoship();
     const g = new GoshipCarrier(GOSHIP);
-    await g.quoteFee(yeuCau());
-    const sauLan1 = goi.mock.calls.length;
-    await g.quoteFee(yeuCau());
+    await g.quoteFee(quoteRequest());
+    const afterFirst = fetchMock.mock.calls.length;
+    await g.quoteFee(quoteRequest());
     // Lần hai chỉ còn đúng một lời gọi hỏi giá
-    expect(goi.mock.calls.length - sauLan1).toBe(1);
+    expect(fetchMock.mock.calls.length - afterFirst).toBe(1);
   });
 });
 
 describe("Goship — tạo vận đơn", () => {
   it("gửi kèm mã bảng giá đã chọn và mã đơn của ta", async () => {
-    const goi = giaLapGoship();
-    const kq = await new GoshipCarrier(GOSHIP).createShipment(yeuCau());
-    expect(kq.trackingCode).toBe("GS123ABC");
+    const fetchMock = fakeGoship();
+    const result = await new GoshipCarrier(GOSHIP).createShipment(quoteRequest());
+    expect(result.trackingCode).toBe("GS123ABC");
 
-    const than = thanToi(goi, "/shipments");
+    const body = bodySentTo(fetchMock, "/shipments");
     // Thiếu `rate` là Goship từ chối: họ bắt hỏi giá trước khi tạo
-    expect(than.shipment.rate).toBe("rate-ghn");
+    expect(body.shipment.rate).toBe("rate-ghn");
     // Mã của ta đi theo đơn để khớp webhook đến sớm
-    expect(than.shipment.parcel.metadata).toBe("LIVE-TEST-0001");
+    expect(body.shipment.parcel.metadata).toBe("LIVE-TEST-0001");
   });
 
   it("Goship không trả mã thì coi là từ chối", async () => {
-    const goi = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string) => {
       if (url.endsWith("/login")) {
         return {
           ok: true,
@@ -317,15 +317,15 @@ describe("Goship — tạo vận đơn", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ code: 200, data: BANG_GIA_MAC_DINH }),
+          json: async () => ({ code: 200, data: DEFAULT_RATES }),
         };
       }
       return { ok: true, status: 200, json: async () => ({ code: 200, data: {} }) };
     });
-    vi.stubGlobal("fetch", goi);
+    vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      new GoshipCarrier(GOSHIP).createShipment(yeuCau()),
+      new GoshipCarrier(GOSHIP).createShipment(quoteRequest()),
     ).rejects.toThrow(/không trả về mã vận đơn/);
   });
 
@@ -339,25 +339,25 @@ describe("Goship — tạo vận đơn", () => {
       })),
     );
     await expect(
-      new GoshipCarrier(GOSHIP).quoteFee(yeuCau()),
+      new GoshipCarrier(GOSHIP).quoteFee(quoteRequest()),
     ).rejects.toThrow(/Sai thông tin đăng nhập/);
   });
 });
 
 describe("Goship — webhook có chữ ký", () => {
   const g = new GoshipCarrier(GOSHIP);
-  const ky = (b: unknown) => ({ "x-goship-hmac-sha256": g.signWebhook(b) });
+  const sign = (b: unknown) => ({ "x-goship-hmac-sha256": g.signWebhook(b) });
 
   it("không ký hoặc ký sai đều bị từ chối", () => {
-    const than = { status: "903", code: "GS1" };
-    expect(() => g.parseWebhook(than, {})).toThrow(WebhookAuthError);
+    const body = { status: "903", code: "GS1" };
+    expect(() => g.parseWebhook(body, {})).toThrow(WebhookAuthError);
     expect(() =>
-      g.parseWebhook(than, { "x-goship-hmac-sha256": "ky-bia" }),
+      g.parseWebhook(body, { "x-goship-hmac-sha256": "ky-bia" }),
     ).toThrow(WebhookAuthError);
   });
 
   it("ký đúng thì đọc được, ánh xạ đúng mã số", () => {
-    for (const [ma, mong] of [
+    for (const [status, expected] of [
       ["901", "CREATED"],
       ["903", "PICKED_UP"],
       ["919", "IN_TRANSIT"],
@@ -369,50 +369,50 @@ describe("Goship — webhook có chữ ký", () => {
       ["914", "CANCELLED"],
       ["1000", "REJECTED"],
     ]) {
-      const b = { status: ma, code: "GS1" };
-      expect(g.parseWebhook(b, ky(b)).mappedStatus).toBe(mong);
+      const b = { status, code: "GS1" };
+      expect(g.parseWebhook(b, sign(b)).mappedStatus).toBe(expected);
     }
   });
 
   it("mốc TIỀN VỀ tách hẳn khỏi mốc giao thành công", () => {
-    const giao = { status: "905", code: "GS1", cod: "598000" };
-    const skGiao = g.parseWebhook(giao, ky(giao));
-    expect(skGiao.mappedStatus).toBe("DELIVERED");
+    const delivering = { status: "905", code: "GS1", cod: "598000" };
+    const deliveredEvent = g.parseWebhook(delivering, sign(delivering));
+    expect(deliveredEvent.mappedStatus).toBe("DELIVERED");
     // Khách đã nhận hàng, nhưng Goship chưa chuyển tiền về cho shop
-    expect(skGiao.codTransferred).toBeNull();
+    expect(deliveredEvent.codTransferred).toBeNull();
 
-    const tien = { status: "911", gcode: "GS6ZE", cod: "598000" };
-    const skTien = g.parseWebhook(tien, ky(tien));
-    expect(skTien.codTransferred?.amount).toBe("598000");
-    expect(skTien.codTransferred?.reference).toBe("GS6ZE");
+    const codEvent = { status: "911", gcode: "GS6ZE", cod: "598000" };
+    const codParsed = g.parseWebhook(codEvent, sign(codEvent));
+    expect(codParsed.codTransferred?.amount).toBe("598000");
+    expect(codParsed.codTransferred?.reference).toBe("GS6ZE");
     // Mốc tiền không phải một bước trên đường đi của kiện hàng
-    expect(skTien.mappedStatus).toBeNull();
+    expect(codParsed.mappedStatus).toBeNull();
   });
 
   it("mã sổ sách và mã chậm trễ KHÔNG đổi trạng thái vận đơn", () => {
     // 909/910 đối soát · 915 chậm nhưng hàng vẫn đang đi ·
     // 916 giao một phần, cần người xem chứ không tự quyết được
-    for (const ma of ["909", "910", "915", "916"]) {
-      const b = { status: ma };
-      expect(g.parseWebhook(b, ky(b)).mappedStatus).toBeNull();
+    for (const status of ["909", "910", "915", "916"]) {
+      const b = { status };
+      expect(g.parseWebhook(b, sign(b)).mappedStatus).toBeNull();
     }
   });
 
   it("đọc được cân nặng và cước hãng chốt lại", () => {
     const b = { status: "903", code: "GS1", weight: "2360.4", fee: "35650" };
-    const sk = g.parseWebhook(b, ky(b));
+    const sk = g.parseWebhook(b, sign(b));
     expect(sk.weightGram).toBe(2360);
     expect(sk.feeActual).toBe("35650");
   });
 
   it("khớp được bằng mã của ta gửi kèm", () => {
     const b = { status: "903", metadata: "LIVE-TEST-0001" };
-    expect(g.parseWebhook(b, ky(b)).clientOrderCode).toBe("LIVE-TEST-0001");
+    expect(g.parseWebhook(b, sign(b)).clientOrderCode).toBe("LIVE-TEST-0001");
   });
 
   it("gói tin thiếu trường vẫn đọc được", () => {
     const b = {};
-    const sk = g.parseWebhook(b, ky(b));
+    const sk = g.parseWebhook(b, sign(b));
     expect(sk.eventCode).toBe("unknown");
     expect(sk.mappedStatus).toBeNull();
     expect(sk.trackingCode).toBeNull();
@@ -426,7 +426,7 @@ describe("Goship — webhook có chữ ký", () => {
 
 describe("Goship — tra cứu", () => {
   it("tìm theo mã Goship và đọc các mốc lịch sử", async () => {
-    const goi = vi.fn(async (url: string, options?: { method?: string }) => {
+    const fetchMock = vi.fn(async (url: string, options?: { method?: string }) => {
       if (url.endsWith("/login")) {
         return {
           ok: true,
@@ -455,12 +455,12 @@ describe("Goship — tra cứu", () => {
         }),
       };
     });
-    vi.stubGlobal("fetch", goi);
+    vi.stubGlobal("fetch", fetchMock);
 
-    const moc = await new GoshipCarrier(GOSHIP).getTracking("GS1");
-    expect(moc.map((m) => m.mappedStatus)).toEqual(["PICKED_UP", "OUT_FOR_DELIVERY"]);
-    expect(moc[1].description).toBe("Shipper đang giao");
-    expect(moc[1].occurredAt).toEqual(new Date(1760000000 * 1000));
+    const checkpoints = await new GoshipCarrier(GOSHIP).getTracking("GS1");
+    expect(checkpoints.map((m) => m.mappedStatus)).toEqual(["PICKED_UP", "OUT_FOR_DELIVERY"]);
+    expect(checkpoints[1].description).toBe("Shipper đang giao");
+    expect(checkpoints[1].occurredAt).toEqual(new Date(1760000000 * 1000));
   });
 
   it("mã tra cứu được URL encode", async () => {
@@ -486,9 +486,9 @@ describe("Goship — tra cứu", () => {
       }),
     );
 
-    const moc = await new GoshipCarrier(GOSHIP).getTracking("GS/1");
-    expect(moc[0].mappedStatus).toBe("OUT_FOR_DELIVERY");
-    expect(moc[0].description).toBe("Đang giao hàng");
+    const checkpoints = await new GoshipCarrier(GOSHIP).getTracking("GS/1");
+    expect(checkpoints[0].mappedStatus).toBe("OUT_FOR_DELIVERY");
+    expect(checkpoints[0].description).toBe("Đang giao hàng");
   });
 
   it("chưa có trạng thái thì trả rỗng", async () => {
@@ -513,53 +513,53 @@ describe("Goship — tra cứu", () => {
 
 describe("Goship — những nhánh ít đi tới", () => {
   it("huỷ vận đơn gọi đúng đường dẫn", async () => {
-    const goi = giaLapGoship();
+    const fetchMock = fakeGoship();
     await new GoshipCarrier(GOSHIP).cancelShipment("GS1");
-    expect(goi.mock.calls.some((c) =>
+    expect(fetchMock.mock.calls.some((c) =>
       String(c[0]).endsWith("/shipments/GS1") &&
       (c[1] as { method?: string }).method === "DELETE"
     )).toBe(true);
   });
 
   it("tạo đơn theo hãng được chỉ định", async () => {
-    const goi = giaLapGoship();
+    const fetchMock = fakeGoship();
     await new GoshipCarrier(GOSHIP).createShipment(
-      yeuCau(NGUOI_NHAN_3CAP, { serviceCode: "ghtk" }),
+      quoteRequest(RECIPIENT_THREE_LEVEL, { serviceCode: "ghtk" }),
     );
-    expect(thanToi(goi, "/shipments").shipment.rate).toBe("rate-ghtk");
+    expect(bodySentTo(fetchMock, "/shipments").shipment.rate).toBe("rate-ghtk");
   });
 
   it("bảng giá thiếu số tiền thì coi là 0, không ra NaN", async () => {
-    giaLapGoship([{ id: "r1", carrier_short_name: "ghn" }]);
-    const kq = await new GoshipCarrier(GOSHIP).quoteFee(yeuCau());
-    expect(kq.fee).toBe("0");
-    expect(kq.etaText).toBeNull();
+    fakeGoship([{ id: "r1", carrier_short_name: "ghn" }]);
+    const result = await new GoshipCarrier(GOSHIP).quoteFee(quoteRequest());
+    expect(result.fee).toBe("0");
+    expect(result.etaText).toBeNull();
   });
 
   it("chọn được theo chính mã bảng giá, không chỉ theo tên hãng", async () => {
-    giaLapGoship();
-    const kq = await new GoshipCarrier(GOSHIP).quoteFee(
-      yeuCau(NGUOI_NHAN_3CAP, { serviceCode: "rate-ghtk" }),
+    fakeGoship();
+    const result = await new GoshipCarrier(GOSHIP).quoteFee(
+      quoteRequest(RECIPIENT_THREE_LEVEL, { serviceCode: "rate-ghtk" }),
     );
-    expect(kq.fee).toBe("24500");
+    expect(result.fee).toBe("24500");
   });
 
   it("thiếu kích thước thì điền mặc định, hãng vẫn nhận", async () => {
-    const goi = giaLapGoship();
+    const fetchMock = fakeGoship();
     await new GoshipCarrier(GOSHIP).quoteFee({
-      ...yeuCau(),
+      ...quoteRequest(),
       lengthCm: null,
       widthCm: null,
       heightCm: null,
     });
-    const parcel = thanToi(goi, "/rates").shipment.parcel;
+    const parcel = bodySentTo(fetchMock, "/rates").shipment.parcel;
     expect(parcel.length).toBe(10);
     expect(parcel.width).toBe(10);
     expect(parcel.height).toBe(10);
   });
 
   it("Goship trả gcode thay vì code thì vẫn lấy được mã", async () => {
-    const goi = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string) => {
       if (url.endsWith("/login")) {
         return {
           ok: true,
@@ -597,7 +597,7 @@ describe("Goship — những nhánh ít đi tới", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ code: 200, data: BANG_GIA_MAC_DINH }),
+          json: async () => ({ code: 200, data: DEFAULT_RATES }),
         };
       }
       return {
@@ -606,23 +606,23 @@ describe("Goship — những nhánh ít đi tới", () => {
         json: async () => ({ code: 200, data: { gcode: "GS-ONLY-GCODE" } }),
       };
     });
-    vi.stubGlobal("fetch", goi);
+    vi.stubGlobal("fetch", fetchMock);
 
-    const kq = await new GoshipCarrier(GOSHIP).createShipment(yeuCau());
-    expect(kq.trackingCode).toBe("GS-ONLY-GCODE");
+    const result = await new GoshipCarrier(GOSHIP).createShipment(quoteRequest());
+    expect(result.trackingCode).toBe("GS-ONLY-GCODE");
     // Không có fee trong phản hồi thì lấy theo bảng giá đã chọn
-    expect(kq.fee).toBe("20900");
+    expect(result.fee).toBe("20900");
   });
 
   it("webhook lấy mô tả từ trường nào có", () => {
     const g = new GoshipCarrier(GOSHIP);
-    const ky = (b: unknown) => ({ "x-goship-hmac-sha256": g.signWebhook(b) });
+    const sign = (b: unknown) => ({ "x-goship-hmac-sha256": g.signWebhook(b) });
 
     const a = { status: "903", message: "Shipper đã lấy hàng" };
-    expect(g.parseWebhook(a, ky(a)).description).toBe("Shipper đã lấy hàng");
+    expect(g.parseWebhook(a, sign(a)).description).toBe("Shipper đã lấy hàng");
 
     const b = { status: "903", description: "Mô tả dự phòng" };
-    expect(g.parseWebhook(b, ky(b)).description).toBe("Mô tả dự phòng");
+    expect(g.parseWebhook(b, sign(b)).description).toBe("Mô tả dự phòng");
   });
 
   it("webhook chỉ có gcode vẫn khớp được vận đơn", () => {
@@ -649,17 +649,17 @@ describe("Goship — những nhánh ít đi tới", () => {
  * đầu tiên, mất một lúc mới biết là sai mật khẩu.
  */
 describe("Goship — đọc đúng chỗ báo lỗi", () => {
-  function loi(than: unknown, status = 422) {
+  function handleError(body: unknown, status = 422) {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: false, status, json: async () => than })),
+      vi.fn(async () => ({ ok: false, status, json: async () => body })),
     );
-    return new GoshipCarrier(GOSHIP).quoteFee(yeuCau());
+    return new GoshipCarrier(GOSHIP).quoteFee(quoteRequest());
   }
 
   it("lấy câu trong data.errors dạng mảng", async () => {
     await expect(
-      loi({
+      handleError({
         code: 422,
         status: "error",
         message: "Unprocessable Entity",
@@ -670,29 +670,29 @@ describe("Goship — đọc đúng chỗ báo lỗi", () => {
 
   it("gộp nhiều câu lỗi lại", async () => {
     await expect(
-      loi({ data: { errors: ["Thiếu cân nặng", "Thiếu địa chỉ"] } }),
+      handleError({ data: { errors: ["Thiếu cân nặng", "Thiếu địa chỉ"] } }),
     ).rejects.toThrow(/Thiếu cân nặng; Thiếu địa chỉ/);
   });
 
   it("đọc được dạng { tên_trường: [câu lỗi] }", async () => {
     await expect(
-      loi({ data: { errors: { weight: ["phải lớn hơn 0"] } } }),
+      handleError({ data: { errors: { weight: ["phải lớn hơn 0"] } } }),
     ).rejects.toThrow(/weight: phải lớn hơn 0/);
   });
 
   it("không có data.errors thì lùi về message", async () => {
-    await expect(loi({ message: "Hết hạn mức gọi" })).rejects.toThrow(
+    await expect(handleError({ message: "Hết hạn mức gọi" })).rejects.toThrow(
       /Hết hạn mức gọi/,
     );
   });
 
   it("không có gì thì nêu mã HTTP", async () => {
-    await expect(loi({}, 503)).rejects.toThrow(/HTTP 503/);
+    await expect(handleError({}, 503)).rejects.toThrow(/HTTP 503/);
   });
 
   it("errors rỗng thì vẫn lùi về message chứ không trả chuỗi rỗng", async () => {
     await expect(
-      loi({ data: { errors: [] }, message: "Lỗi hệ thống" }),
+      handleError({ data: { errors: [] }, message: "Lỗi hệ thống" }),
     ).rejects.toThrow(/Lỗi hệ thống/);
   });
 });

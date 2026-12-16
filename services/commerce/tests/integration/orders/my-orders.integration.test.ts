@@ -17,20 +17,20 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function dangKy(): Promise<string> {
+async function register(): Promise<string> {
   const res = await request(app)
     .post("/api/auth/register")
     .send({ full_name: "Lê Trần Tiến", email: `k-${crypto.randomUUID()}@example.com`, password: "mat-khau-123" });
   return res.body.access_token as string;
 }
 
-async function noi(token: string, ma: string) {
+async function linkCustomer(token: string, customerId: string) {
   expect(
-    (await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${token}`).send({ customerId: ma })).status
+    (await request(app).post("/api/me/customer-ids").set("Authorization", `Bearer ${token}`).send({ customerId })).status
   ).toBe(204);
 }
 
-async function taoNhap(customerId: string) {
+async function createDraft(customerId: string) {
   const sku = await createSkuWithStock(pool, 10);
   const res = await request(app)
     .post("/api/orders/draft")
@@ -46,21 +46,21 @@ describe("GET /api/me/orders", () => {
   });
 
   it("chỉ thấy đơn của mình, gom qua MỌI mã khách, mới nhất lên trước", async () => {
-    const toi = await dangKy();
-    const nguoiKhac = await dangKy();
-    const maMay1 = crypto.randomUUID();
-    const maMay2 = crypto.randomUUID();
-    const maKhac = crypto.randomUUID();
-    await noi(toi, maMay1);
-    await noi(toi, maMay2);
-    await noi(nguoiKhac, maKhac);
+    const me = await register();
+    const otherUser = await register();
+    const deviceOne = crypto.randomUUID();
+    const deviceTwo = crypto.randomUUID();
+    const otherCustomer = crypto.randomUUID();
+    await linkCustomer(me, deviceOne);
+    await linkCustomer(me, deviceTwo);
+    await linkCustomer(otherUser, otherCustomer);
 
-    const d1 = await taoNhap(maMay1);
-    const d2 = await taoNhap(maMay2);
-    await taoNhap(maKhac);
-    await taoNhap(crypto.randomUUID()); // khách vãng lai, không thuộc ai
+    const d1 = await createDraft(deviceOne);
+    const d2 = await createDraft(deviceTwo);
+    await createDraft(otherCustomer);
+    await createDraft(crypto.randomUUID()); // khách vãng lai, không thuộc ai
 
-    const res = await request(app).get("/api/me/orders").set("Authorization", `Bearer ${toi}`);
+    const res = await request(app).get("/api/me/orders").set("Authorization", `Bearer ${me}`);
     expect(res.status).toBe(200);
     const codes = res.body.items.map((o: { orderCode: string }) => o.orderCode);
     expect(codes).toEqual([d2.orderCode, d1.orderCode]);
@@ -75,24 +75,24 @@ describe("GET /api/me/orders", () => {
   });
 
   it("lọc theo nhóm trạng thái của tab", async () => {
-    const toi = await dangKy();
-    const ma = crypto.randomUUID();
-    await noi(toi, ma);
-    const nhap = await taoNhap(ma);
-    const chot = await taoNhap(ma);
-    const xacNhan = await request(app).post(`/api/orders/confirm/${chot.confirmToken}`)
-      .set("Authorization", `Bearer ${toi}`)
+    const me = await register();
+    const customerId = crypto.randomUUID();
+    await linkCustomer(me, customerId);
+    const input = await createDraft(customerId);
+    const checkout = await createDraft(customerId);
+    const confirm = await request(app).post(`/api/orders/confirm/${checkout.confirmToken}`)
+      .set("Authorization", `Bearer ${me}`)
       .send({ recipientName: "Lê Trần Tiến", recipientPhone: "0989541246",
         shippingAddress: "88 Trần Phú, Nha Trang, Khánh Hoà", paymentMethod: "COD" });
-    expect(xacNhan.status).toBe(200);
+    expect(confirm.status).toBe(200);
 
-    const cho = await request(app).get("/api/me/orders?group=CHO_XAC_NHAN").set("Authorization", `Bearer ${toi}`);
-    expect(cho.body.items.map((o: { id: string }) => o.id)).toEqual([nhap.id]);
+    const pending = await request(app).get("/api/me/orders?group=AWAITING_CONFIRMATION").set("Authorization", `Bearer ${me}`);
+    expect(pending.body.items.map((o: { id: string }) => o.id)).toEqual([input.id]);
 
-    const xuLy = await request(app).get("/api/me/orders?group=DANG_XU_LY").set("Authorization", `Bearer ${toi}`);
-    expect(xuLy.body.items.map((o: { id: string }) => o.id)).toEqual([chot.id]);
-    expect(xuLy.body.items[0].payment).toEqual({ method: "COD", status: "PENDING" });
+    const processing = await request(app).get("/api/me/orders?group=PROCESSING").set("Authorization", `Bearer ${me}`);
+    expect(processing.body.items.map((o: { id: string }) => o.id)).toEqual([checkout.id]);
+    expect(processing.body.items[0].payment).toEqual({ method: "COD", status: "PENDING" });
 
-    expect((await request(app).get("/api/me/orders?group=LINH_TINH").set("Authorization", `Bearer ${toi}`)).status).toBe(400);
+    expect((await request(app).get("/api/me/orders?group=LINH_TINH").set("Authorization", `Bearer ${me}`)).status).toBe(400);
   });
 });

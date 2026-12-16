@@ -13,7 +13,7 @@ import crypto from "crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config } from "../../../src/config.js";
 import {
-  chuanHoaIp,
+  normalizeIp,
   assertSandbox,
   GatewayNotConfiguredError,
   MockGateway,
@@ -68,7 +68,7 @@ it("cổng mock không thể ghi tiền khi deployment không cho phép", () => 
  * dựng lại từ tài liệu: sắp khoá theo bảng chữ cái, mã hoá URL giá
  * trị rồi đổi %20 thành dấu cộng, nối bằng & và HMAC-SHA512.
  */
-function kyVnpay(params: Record<string, string>, secret: string): string {
+function signVnpay(params: Record<string, string>, secret: string): string {
   const data = Object.keys(params)
     .filter((k) => params[k] !== "")
     .sort()
@@ -163,14 +163,14 @@ describe("VNPay", () => {
       clientIp: "1.2.3.4",
     });
     const url = new URL(payUrl);
-    const nhan = url.searchParams.get("vnp_SecureHash")!;
+    const receiver = url.searchParams.get("vnp_SecureHash")!;
 
     const params: Record<string, string> = {};
     url.searchParams.forEach((v, k) => {
       if (k !== "vnp_SecureHash") params[k] = v;
     });
 
-    expect(nhan).toBe(kyVnpay(params, VNPAY.hashSecret));
+    expect(receiver).toBe(signVnpay(params, VNPAY.hashSecret));
   });
 
   it("hạn thanh toán 15 phút, khớp tầng hai của TTL giữ hàng", async () => {
@@ -181,7 +181,7 @@ describe("VNPay", () => {
       clientIp: "1.2.3.4",
     });
     const url = new URL(payUrl);
-    const doc = (s: string) =>
+    const parseVnpTime = (s: string) =>
       Date.UTC(
         +s.slice(0, 4),
         +s.slice(4, 6) - 1,
@@ -193,8 +193,8 @@ describe("VNPay", () => {
 
     // Để dài hơn thì hàng đã trả về kho mà khách vẫn trả tiền được.
     const chenh =
-      doc(url.searchParams.get("vnp_ExpireDate")!) -
-      doc(url.searchParams.get("vnp_CreateDate")!);
+      parseVnpTime(url.searchParams.get("vnp_ExpireDate")!) -
+      parseVnpTime(url.searchParams.get("vnp_CreateDate")!);
     expect(Math.round(chenh / 60000)).toBe(15);
   });
 
@@ -207,7 +207,7 @@ describe("VNPay", () => {
       vnp_TransactionStatus: "00",
     };
     const result = gateway.parseCallback(
-      { ...params, vnp_SecureHash: kyVnpay(params, VNPAY.hashSecret) },
+      { ...params, vnp_SecureHash: signVnpay(params, VNPAY.hashSecret) },
       "IPN"
     );
 
@@ -227,7 +227,7 @@ describe("VNPay", () => {
       vnp_ResponseCode: "00",
       vnp_TransactionStatus: "00",
     };
-    const hash = kyVnpay(params, VNPAY.hashSecret);
+    const hash = signVnpay(params, VNPAY.hashSecret);
 
     // Kẻ tấn công sửa số tiền sau khi đã có chữ ký hợp lệ của gói cũ.
     const result = gateway.parseCallback(
@@ -240,7 +240,7 @@ describe("VNPay", () => {
   it("ký bằng khoá khác thì không qua được", () => {
     const params = { vnp_TxnRef: "T1", vnp_Amount: "100000", vnp_ResponseCode: "00" };
     const result = gateway.parseCallback(
-      { ...params, vnp_SecureHash: kyVnpay(params, "khoa-khac") },
+      { ...params, vnp_SecureHash: signVnpay(params, "khoa-khac") },
       "IPN"
     );
     expect(result.signatureValid).toBe(false);
@@ -257,10 +257,10 @@ describe("VNPay", () => {
 
     // vnp_ResponseCode nói giao dịch được chấp nhận, còn
     // vnp_TransactionStatus mới nói tiền đã thực sự chuyển.
-    const chiMotMa = { ...base, vnp_ResponseCode: "00", vnp_TransactionStatus: "02" };
+    const codeOnly = { ...base, vnp_ResponseCode: "00", vnp_TransactionStatus: "02" };
     expect(
       gateway.parseCallback(
-        { ...chiMotMa, vnp_SecureHash: kyVnpay(chiMotMa, VNPAY.hashSecret) },
+        { ...codeOnly, vnp_SecureHash: signVnpay(codeOnly, VNPAY.hashSecret) },
         "IPN"
       ).succeeded
     ).toBe(false);
@@ -275,7 +275,7 @@ describe("VNPay", () => {
       vnp_TransactionStatus: "02",
     };
     const r = gateway.parseCallback(
-      { ...p, vnp_SecureHash: kyVnpay(p, VNPAY.hashSecret) },
+      { ...p, vnp_SecureHash: signVnpay(p, VNPAY.hashSecret) },
       "IPN"
     );
     expect(r.succeeded).toBe(false);
@@ -285,7 +285,7 @@ describe("VNPay", () => {
   it("thiếu mã giao dịch thì vẫn có khoá chống trùng để bám", () => {
     const p = { vnp_TxnRef: "T1", vnp_Amount: "1", vnp_ResponseCode: "00" };
     const r = gateway.parseCallback(
-      { ...p, vnp_SecureHash: kyVnpay(p, VNPAY.hashSecret) },
+      { ...p, vnp_SecureHash: signVnpay(p, VNPAY.hashSecret) },
       "IPN"
     );
     expect(r.providerTxnId).toBe("T1-IPN");
@@ -308,7 +308,7 @@ describe("VNPay", () => {
 describe("MoMo", () => {
   const gateway = new MomoGateway(MOMO);
 
-  function kyMomo(data: string) {
+  function signMomo(data: string) {
     return crypto.createHmac("sha256", MOMO.secretKey).update(data).digest("hex");
   }
 
@@ -383,9 +383,9 @@ describe("MoMo", () => {
         })
     );
 
-    const nhanh = new MomoGateway({ ...MOMO, timeoutMs: 30 });
+    const fast = new MomoGateway({ ...MOMO, timeoutMs: 30 });
     await expect(
-      nhanh.createCheckout({ txnRef: "T", amount: "1", orderCode: "O", clientIp: "1.1.1.1" })
+      fast.createCheckout({ txnRef: "T", amount: "1", orderCode: "O", clientIp: "1.1.1.1" })
     ).rejects.toThrow("không phản hồi");
   });
 
@@ -418,7 +418,7 @@ describe("MoMo", () => {
       `&requestId=${p.requestId}&responseTime=${p.responseTime}` +
       `&resultCode=${p.resultCode}&transId=${p.transId}`;
 
-    const r = gateway.parseCallback({ ...p, signature: kyMomo(raw) });
+    const r = gateway.parseCallback({ ...p, signature: signMomo(raw) });
 
     expect(r.signatureValid).toBe(true);
     expect(r.succeeded).toBe(true);
@@ -491,13 +491,13 @@ describe("ZaloPay", () => {
       amount: 398000,
     });
 
-    const dungKey2 = crypto.createHmac("sha256", ZALO.key2).update(data).digest("hex");
-    const nhamKey1 = crypto.createHmac("sha256", ZALO.key1).update(data).digest("hex");
+    const validKey2 = crypto.createHmac("sha256", ZALO.key2).update(data).digest("hex");
+    const wrongKey1 = crypto.createHmac("sha256", ZALO.key1).update(data).digest("hex");
 
-    expect(gateway.parseCallback({ data, mac: dungKey2 }).signatureValid).toBe(true);
+    expect(gateway.parseCallback({ data, mac: validKey2 }).signatureValid).toBe(true);
     // Dùng nhầm khoá thì tạo được đơn nhưng mọi callback đều bị coi là
     // giả mạo — và lỗi đó chỉ lộ ra sau khi khách đã trả tiền.
-    expect(gateway.parseCallback({ data, mac: nhamKey1 }).signatureValid).toBe(false);
+    expect(gateway.parseCallback({ data, mac: wrongKey1 }).signatureValid).toBe(false);
   });
 
   it("bỏ tiền tố ngày để lấy lại nội dung đối soát", () => {
@@ -663,9 +663,9 @@ describe("Gói tin thiếu trường — nhánh giá trị mặc định", () =>
           });
         })
     );
-    const nhanh = new ZalopayGateway({ ...ZALO, timeoutMs: 30 });
+    const fast = new ZalopayGateway({ ...ZALO, timeoutMs: 30 });
     await expect(
-      nhanh.createCheckout({ txnRef: "T", amount: "1", orderCode: "O", clientIp: "1.1.1.1" })
+      fast.createCheckout({ txnRef: "T", amount: "1", orderCode: "O", clientIp: "1.1.1.1" })
     ).rejects.toThrow("không phản hồi");
   });
 
@@ -746,7 +746,7 @@ describe("Gói tin thiếu trường — nhánh giá trị mặc định", () =>
 describe("ZaloPay — nốt mấy nhánh mặc định", () => {
   const gateway = new ZalopayGateway(ZALO);
 
-  function kyData(data: string) {
+  function signData(data: string) {
     return crypto.createHmac("sha256", ZALO.key2).update(data).digest("hex");
   }
 
@@ -766,7 +766,7 @@ describe("ZaloPay — nốt mấy nhánh mặc định", () => {
     const data = JSON.stringify({ app_trans_id: "261010_T1", amount: 1000 });
     // Không có mã giao dịch của ZaloPay thì vẫn phải có thứ gì đó duy
     // nhất để chặn callback bắn lại.
-    expect(gateway.parseCallback({ data, mac: kyData(data) }).providerTxnId).toBe(
+    expect(gateway.parseCallback({ data, mac: signData(data) }).providerTxnId).toBe(
       "261010_T1"
     );
   });
@@ -775,7 +775,7 @@ describe("ZaloPay — nốt mấy nhánh mặc định", () => {
     const data = JSON.stringify({ app_trans_id: "261010_T1", zp_trans_id: 9 });
     // undefined lọt xuống phép so số tiền sẽ thành NaN, mà NaN so với
     // gì cũng false — khoản thu hợp lệ bị từ chối oan.
-    expect(gateway.parseCallback({ data, mac: kyData(data) }).amount).toBe("0");
+    expect(gateway.parseCallback({ data, mac: signData(data) }).amount).toBe("0");
   });
 });
 
@@ -810,26 +810,26 @@ describe("Chuẩn hoá IP khách gửi cho cổng", () => {
     // Node trả `::1` cho localhost. VNPay đưa IP vào chữ ký và chỉ
     // nhận IPv4, nên gửi `::1` là giao dịch bị từ chối mà thông báo
     // không hề nhắc tới IP — rất khó lần ra.
-    expect(chuanHoaIp("::1")).toBe("127.0.0.1");
-    expect(chuanHoaIp("::")).toBe("127.0.0.1");
+    expect(normalizeIp("::1")).toBe("127.0.0.1");
+    expect(normalizeIp("::")).toBe("127.0.0.1");
   });
 
   it("bóc tiền tố của IPv4 đi qua tầng IPv6", () => {
     // Chạy sau proxy thì rất hay gặp dạng này.
-    expect(chuanHoaIp("::ffff:203.0.113.5")).toBe("203.0.113.5");
-    expect(chuanHoaIp("::FFFF:10.0.0.1")).toBe("10.0.0.1");
+    expect(normalizeIp("::ffff:203.0.113.5")).toBe("203.0.113.5");
+    expect(normalizeIp("::FFFF:10.0.0.1")).toBe("10.0.0.1");
   });
 
   it("giữ nguyên IPv4 thường và cắt khoảng trắng thừa", () => {
-    expect(chuanHoaIp("203.0.113.5")).toBe("203.0.113.5");
-    expect(chuanHoaIp("  203.0.113.5  ")).toBe("203.0.113.5");
+    expect(normalizeIp("203.0.113.5")).toBe("203.0.113.5");
+    expect(normalizeIp("  203.0.113.5  ")).toBe("203.0.113.5");
   });
 
   it("thiếu IP thì lùi về loopback, KHÔNG trả chuỗi rỗng", () => {
     // Chuỗi rỗng lọt vào chữ ký là cổng từ chối, mà log của ta thì
     // không thấy gì bất thường.
-    expect(chuanHoaIp(undefined)).toBe("127.0.0.1");
-    expect(chuanHoaIp(null)).toBe("127.0.0.1");
-    expect(chuanHoaIp("")).toBe("127.0.0.1");
+    expect(normalizeIp(undefined)).toBe("127.0.0.1");
+    expect(normalizeIp(null)).toBe("127.0.0.1");
+    expect(normalizeIp("")).toBe("127.0.0.1");
   });
 });

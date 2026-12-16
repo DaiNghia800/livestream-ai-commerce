@@ -64,9 +64,9 @@ import {
   insertPayment,
   markCodCollected,
 } from "../../payment/repositories/payment.repository.js";
-import { tachDiaChi } from "../../shipping/address/normalize-address.js";
+import { parseAddress } from "../../shipping/address/normalize-address.js";
 import { findCurrentWard } from "../../shipping/address/current-wards.js";
-import { traTinh } from "../../shipping/address/vietnam-provinces.js";
+import { lookupProvince } from "../../shipping/address/vietnam-provinces.js";
 import {
   attachAddressToOrder,
   findAddressIdOfOrder,
@@ -187,7 +187,7 @@ export class OrderLifecycleService {
   }
 
   private countItems(order: Order): number {
-    return order.items.reduce((tong, item) => tong + item.quantity, 0);
+    return order.items.reduce((total, item) => total + item.quantity, 0);
   }
 
   /** Mỗi món một mức cấu hình, chặn trần 50 kg là giới hạn chung của các hãng. */
@@ -290,7 +290,7 @@ export class OrderLifecycleService {
 
       // Selected addresses are verified against the ward catalog above.
       // Legacy free-text requests still use the cautious parser.
-      if (address.daChuanHoa) {
+      if (address.normalized) {
         const addressId = await insertAddress(client, {
           recipientName: shipping.recipientName,
           recipientPhone: shipping.recipientPhone,
@@ -444,7 +444,7 @@ export class OrderLifecycleService {
    */
   private resolveShippingAddress(shipping: ShippingInfo): {
     shippingAddress: string;
-    address: ReturnType<typeof tachDiaChi>;
+    address: ReturnType<typeof parseAddress>;
   } {
     if ("wardCode" in shipping) {
       const selectedWard = findCurrentWard(shipping.provinceName, shipping.wardCode);
@@ -452,20 +452,20 @@ export class OrderLifecycleService {
       return {
         shippingAddress: [shipping.streetLine, selectedWard.name, shipping.provinceName].join(", "),
         address: {
-          daChuanHoa: true,
+          normalized: true,
           provinceName: shipping.provinceName,
           districtName: null,
           wardName: selectedWard.name,
           streetLine: shipping.streetLine,
           isNewFormat: true,
-          lyDo: [],
-          goiYTinh: null,
+          reason: [],
+          provinceSuggestion: null,
         },
       };
     }
     return {
       shippingAddress: shipping.shippingAddress,
-      address: tachDiaChi(shipping.shippingAddress),
+      address: parseAddress(shipping.shippingAddress),
     };
   }
 
@@ -502,7 +502,7 @@ export class OrderLifecycleService {
     }
 
     const { shippingAddress, address } = this.resolveShippingAddress(shipping);
-    if (!address.daChuanHoa) {
+    if (!address.normalized) {
       throw new ShippingQuoteChangedError(
         option.carrier,
         option.serviceCode,
@@ -687,7 +687,7 @@ export class OrderLifecycleService {
 
       // Lưu tên tỉnh theo DANH MỤC, không theo cách người dùng gõ.
       // Schema đã chặn tỉnh lạ, nên tới đây chắc chắn tra ra.
-      const provinceName = traTinh(input.provinceName).tinh as string;
+      const provinceName = lookupProvince(input.provinceName).province as string;
       const districtName = input.districtName ?? null;
 
       const addressFields = {

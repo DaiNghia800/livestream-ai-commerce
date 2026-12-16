@@ -8,7 +8,7 @@
 import type { PoolClient } from "pg";
 import type { UserRole } from "../../login/types/auth.types.js";
 
-export interface HoSo {
+export interface Profile {
   id: number;
   email: string;
   fullName: string;
@@ -16,7 +16,7 @@ export interface HoSo {
   role: UserRole;
 }
 
-const COT = `
+const COLUMNS = `
   id,
   email,
   full_name AS "fullName",
@@ -27,9 +27,9 @@ const COT = `
 export async function findProfile(
   client: PoolClient,
   userId: number
-): Promise<HoSo | null> {
-  const r = await client.query<HoSo>(
-    `SELECT ${COT} FROM users WHERE id = $1 AND is_active`,
+): Promise<Profile | null> {
+  const r = await client.query<Profile>(
+    `SELECT ${COLUMNS} FROM users WHERE id = $1 AND is_active`,
     [userId]
   );
   return r.rows[0] ?? null;
@@ -40,14 +40,14 @@ export async function updateProfile(
   client: PoolClient,
   userId: number,
   p: { fullName: string; phone: string | null }
-): Promise<HoSo | null> {
-  const r = await client.query<HoSo>(
+): Promise<Profile | null> {
+  const r = await client.query<Profile>(
     `UPDATE users
         SET full_name  = $2,
             phone      = $3,
             updated_at = NOW()
       WHERE id = $1 AND is_active
-      RETURNING ${COT}`,
+      RETURNING ${COLUMNS}`,
     [userId, p.fullName, p.phone]
   );
   return r.rows[0] ?? null;

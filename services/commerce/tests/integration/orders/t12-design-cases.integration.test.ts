@@ -50,15 +50,15 @@ function postDraft(body: DraftBody, idempotencyKey = crypto.randomUUID()) {
 
 describe("Ca #4 — mọi dòng đều hết hàng", () => {
   it("trả 409 và rollback sạch, không để lại đơn rỗng", async () => {
-    const hetA = await createSkuWithStock(pool, 0);
-    const hetB = await createSkuWithStock(pool, 0);
+    const emptyA = await createSkuWithStock(pool, 0);
+    const emptyB = await createSkuWithStock(pool, 0);
     const customerId = crypto.randomUUID();
 
     const res = await postDraft({
       customerId,
       lines: [
-        { skuId: hetA, quantity: 2 },
-        { skuId: hetB, quantity: 3 },
+        { skuId: emptyA, quantity: 2 },
+        { skuId: emptyB, quantity: 3 },
       ],
     });
 
@@ -138,21 +138,21 @@ describe("Ca #9 — cùng khoá chống trùng, khác nội dung", () => {
       { customerId, merchantId, lines: [{ skuId: sku, quantity: 2 }] },
       key
     );
-    const khac = await postDraft(
+    const other = await postDraft(
       { customerId, merchantId, lines: [{ skuId: sku, quantity: 5 }] },
       key
     );
 
     // Trả đơn cũ ở đây sẽ che mất lỗi thật phía gọi: bình luận thứ hai
     // im lặng biến mất, khách chốt mà không có đơn, log không ghi gì.
-    expect(khac.status).toBe(422);
-    expect(khac.body.error).toBe("IdempotencyKeyReused");
+    expect(other.status).toBe(422);
+    expect(other.body.error).toBe("IdempotencyKeyReused");
     // Và tuyệt đối không đụng vào đơn cũ
-    const dong = await pool.query<{ quantity: number }>(
+    const line = await pool.query<{ quantity: number }>(
       `SELECT quantity FROM order_items WHERE order_id = $1`,
       [first.body.id]
     );
-    expect(dong.rows.map((r) => Number(r.quantity))).toEqual([2]);
+    expect(line.rows.map((r) => Number(r.quantity))).toEqual([2]);
   });
 
   it("KHÁC mã hàng cũng trả 422", async () => {
@@ -163,12 +163,12 @@ describe("Ca #9 — cùng khoá chống trùng, khác nội dung", () => {
     const key = crypto.randomUUID();
 
     await postDraft({ customerId, merchantId, lines: [{ skuId: skuA, quantity: 1 }] }, key);
-    const khac = await postDraft(
+    const other = await postDraft(
       { customerId, merchantId, lines: [{ skuId: skuB, quantity: 1 }] },
       key
     );
 
-    expect(khac.status).toBe(422);
+    expect(other.status).toBe(422);
     expect((await readStock(pool, skuB)).held).toBe(0);
   });
 
@@ -227,22 +227,22 @@ describe("Ca #21 — hỏng giữa chừng thì rollback sạch", () => {
   it("dòng sau lỗi thì tồn dòng trước KHÔNG bị giữ lại", async () => {
     // Service sắp các dòng theo skuId trước khi giữ tồn, nên muốn lỗi
     // rơi vào dòng SAU thì phải chọn mã hỏng có id lớn hơn.
-    let tot = await createSkuWithStock(pool, 10);
-    let hong = await createSkuWithStock(pool, 10);
-    if (hong < tot) {
-      [tot, hong] = [hong, tot];
+    let good = await createSkuWithStock(pool, 10);
+    let broken = await createSkuWithStock(pool, 10);
+    if (broken < good) {
+      [good, broken] = [broken, good];
     }
 
     // Ngừng bán mã thứ hai: findSellableSku sẽ ném SkuNotFound đúng
     // lúc mã thứ nhất đã giữ tồn xong.
     await pool.query(`UPDATE product_skus SET status = 'archived' WHERE id = $1`, [
-      hong,
+      broken,
     ]);
 
     const res = await postDraft({
       lines: [
-        { skuId: tot, quantity: 4 },
-        { skuId: hong, quantity: 1 },
+        { skuId: good, quantity: 4 },
+        { skuId: broken, quantity: 1 },
       ],
     });
 
@@ -250,7 +250,7 @@ describe("Ca #21 — hỏng giữa chừng thì rollback sạch", () => {
 
     // Giữ tồn và tạo đơn nằm chung một transaction, nên ROLLBACK tự
     // động trả lại phần đã giữ. Không cần code bù trừ nào.
-    expect(await readStock(pool, tot)).toEqual({
+    expect(await readStock(pool, good)).toEqual({
       onHand: 10,
       held: 0,
       sellable: 10,
@@ -400,13 +400,13 @@ describe("Ca #30 — một bình luận nhiều mã hàng", () => {
   });
 
   it("một mã hết hàng thì ghi mã còn lại và báo rõ mã nào hỏng", async () => {
-    const con = await createSkuWithStock(pool, 10);
-    const het = await createSkuWithStock(pool, 0);
+    const remaining = await createSkuWithStock(pool, 10);
+    const outOfStock = await createSkuWithStock(pool, 0);
 
     const res = await postDraft({
       lines: [
-        { skuId: con, quantity: 2 },
-        { skuId: het, quantity: 1 },
+        { skuId: remaining, quantity: 2 },
+        { skuId: outOfStock, quantity: 1 },
       ],
     });
 
@@ -415,7 +415,7 @@ describe("Ca #30 — một bình luận nhiều mã hàng", () => {
     expect(res.status).toBe(201);
     expect(res.body.items).toHaveLength(1);
     expect(res.body.rejected).toEqual([
-      { skuId: het, requested: 1, sellable: 0 },
+      { skuId: outOfStock, requested: 1, sellable: 0 },
     ]);
   });
 });
@@ -432,24 +432,24 @@ describe("Ca #19 — bất biến tồn kho sau mọi kịch bản", () => {
     // Phép lọc này KHÔNG làm yếu phép kiểm: mọi đường rò thật đều để
     // lại dòng reservation (HOLDING, RELEASED, CONSUMED hay MERGED),
     // vì giữ tồn và ghi reservation nằm chung một transaction.
-    const lech = await pool.query<{ sku_id: string; held: number; tong: number }>(
+    const drift = await pool.query<{ sku_id: string; held: number; total: number }>(
       `SELECT i.sku_id,
               i.held_quantity AS held,
-              COALESCE(h.tong, 0) AS tong
+              COALESCE(h.total, 0) AS total
          FROM inventory i
-         JOIN (SELECT DISTINCT sku_id FROM reservations) da_dung
-           ON da_dung.sku_id = i.sku_id
+         JOIN (SELECT DISTINCT sku_id FROM reservations) used
+           ON used.sku_id = i.sku_id
          LEFT JOIN (
-              SELECT sku_id, SUM(quantity) AS tong
+              SELECT sku_id, SUM(quantity) AS total
                 FROM reservations WHERE status = 'HOLDING'
                GROUP BY sku_id
          ) h ON h.sku_id = i.sku_id
-        WHERE i.held_quantity <> COALESCE(h.tong, 0)`
+        WHERE i.held_quantity <> COALESCE(h.total, 0)`
     );
 
     // Đây là lý do cả tài liệu thiết kế tồn tại. Lệch một đơn vị
     // nghĩa là ở đâu đó tồn đã rò.
-    expect(lech.rows).toEqual([]);
+    expect(drift.rows).toEqual([]);
   });
 
   it("không có lượt giữ nào mồ côi", async () => {
@@ -486,11 +486,11 @@ describe("Nhánh lỗi hiếm — chỉ chạy khi có sự cố", () => {
   });
 
   it("thao tác trên đơn không tồn tại trả 404 ở mọi endpoint", async () => {
-    const khongCo = crypto.randomUUID();
+    const missing = crypto.randomUUID();
 
     for (const path of ["cancel", "processing", "complete"]) {
       const res = await request(app)
-        .post(`/api/orders/${khongCo}/${path}`)
+        .post(`/api/orders/${missing}/${path}`)
         .send(path === "cancel" ? { reason: "CUSTOMER_CANCEL" } : {});
       expect(res.status).toBe(404);
     }

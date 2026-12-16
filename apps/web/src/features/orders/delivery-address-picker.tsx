@@ -14,22 +14,22 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { addressBookApi, type UserAddress } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
-import { AddressFormDialog, ChonDiaChiDialog } from "./address-book-dialog";
-import { DiaChiNhanHang } from "./checkout-parts";
+import { AddressFormDialog, AddressPickerDialog } from "./address-book-dialog";
+import { DeliveryAddress } from "./checkout-parts";
 
-export function ChonDiaChiNhanHang({
+export function DeliveryAddressPicker({
   onChange,
 }: {
   /** Địa chỉ đang chọn; null khi sổ trống hoặc chưa tải xong. */
-  onChange: (diaChi: UserAddress | null) => void;
+  onChange: (address: UserAddress | null) => void;
 }) {
-  const soDiaChi = useApi(() => addressBookApi.list(), []);
-  const [chonId, setChonId] = useState<string | null>(null);
-  const [hopThoai, setHopThoai] = useState<"chon" | "them" | null>(null);
+  const addressBook = useApi(() => addressBookApi.list(), []);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"pick" | "add" | null>(null);
 
-  const ds = soDiaChi.data ?? null;
-  const diaChi = ds
-    ? ds.find((d) => d.id === chonId) ?? ds.find((d) => d.isDefault) ?? ds[0] ?? null
+  const list = addressBook.data ?? null;
+  const address = list
+    ? list.find((d) => d.id === selectedId) ?? list.find((d) => d.isDefault) ?? list[0] ?? null
     : null;
 
   // Giữ onChange trong ref: form cha thường truyền arrow mới mỗi lần render,
@@ -39,14 +39,14 @@ export function ChonDiaChiNhanHang({
     onChangeRef.current = onChange;
   });
   useEffect(() => {
-    onChangeRef.current(diaChi);
-  }, [diaChi]);
+    onChangeRef.current(address);
+  }, [address]);
 
-  if (soDiaChi.error) {
+  if (addressBook.error) {
     return (
       <div className="notice notice-warning" role="status">
         <p>Không tải được sổ địa chỉ của bạn.</p>
-        <Button type="button" variant="secondary" onClick={() => soDiaChi.reload()}>
+        <Button type="button" variant="secondary" onClick={() => addressBook.reload()}>
           Thử lại
         </Button>
       </div>
@@ -55,30 +55,30 @@ export function ChonDiaChiNhanHang({
 
   return (
     <>
-      <DiaChiNhanHang
-        dangTai={!ds}
-        diaChi={diaChi}
-        onDoi={() => setHopThoai("chon")}
-        onThem={() => setHopThoai("them")}
+      <DeliveryAddress
+        loading={!list}
+        address={address}
+        onChange={() => setDialog("pick")}
+        onAdd={() => setDialog("add")}
       />
-      {hopThoai === "chon" && ds && (
-        <ChonDiaChiDialog
-          items={ds}
-          chonId={diaChi?.id ?? null}
-          onChon={setChonId}
-          onClose={() => setHopThoai(null)}
-          onDoi={() => soDiaChi.reload()}
+      {dialog === "pick" && list && (
+        <AddressPickerDialog
+          items={list}
+          selectedId={address?.id ?? null}
+          onSelect={setSelectedId}
+          onClose={() => setDialog(null)}
+          onChange={() => addressBook.reload()}
         />
       )}
-      {hopThoai === "them" && (
+      {dialog === "add" && (
         <AddressFormDialog
-          banDau={null}
-          laDauTien={(ds?.length ?? 0) === 0}
-          onClose={() => setHopThoai(null)}
+          initial={null}
+          isFirst={(list?.length ?? 0) === 0}
+          onClose={() => setDialog(null)}
           onSaved={(d) => {
-            setChonId(d.id);
-            setHopThoai(null);
-            soDiaChi.reload();
+            setSelectedId(d.id);
+            setDialog(null);
+            addressBook.reload();
           }}
         />
       )}

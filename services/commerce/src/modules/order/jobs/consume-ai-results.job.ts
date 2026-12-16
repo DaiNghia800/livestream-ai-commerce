@@ -16,14 +16,14 @@ import type { PurchaseRequestService } from "../services/purchase-request.servic
  * Lý do một bình luận không ra đơn. Ghi vào purchase_requests.reject_reason
  * để trang khách dịch thành câu rõ ràng ("đã hết hàng") ngay lập tức.
  */
-export const LY_DO_TU_CHOI = {
+export const REJECT_REASONS = {
   NO_PURCHASE_INTENT: "NO_PURCHASE_INTENT",
   NEEDS_CLARIFICATION: "NEEDS_CLARIFICATION",
   SKU_NOT_FOUND: "SKU_NOT_FOUND",
   OUT_OF_STOCK: "OUT_OF_STOCK",
   LIVESTREAM_CLOSED: "LIVESTREAM_CLOSED",
 } as const;
-export type LyDoTuChoi = (typeof LY_DO_TU_CHOI)[keyof typeof LY_DO_TU_CHOI];
+export type RejectReason = (typeof REJECT_REASONS)[keyof typeof REJECT_REASONS];
 
 /** Một sản phẩm khách nêu trong bình luận, như AI đọc được. */
 const intentItemSchema = z.object({
@@ -153,11 +153,11 @@ export class AiResultProcessor {
     if (existing.rows.length > 0) return;
 
     if (event.intent.decision !== "purchase_candidate") {
-      await this.tuChoi(
+      await this.reject(
         event,
         event.intent.decision === "no_purchase"
-          ? LY_DO_TU_CHOI.NO_PURCHASE_INTENT
-          : LY_DO_TU_CHOI.NEEDS_CLARIFICATION
+          ? REJECT_REASONS.NO_PURCHASE_INTENT
+          : REJECT_REASONS.NEEDS_CLARIFICATION
       );
       return;
     }
@@ -174,7 +174,7 @@ export class AiResultProcessor {
       event.intent.confidence !== "high" ||
       items.some((item) => !item.product_code?.trim() || !item.quantity)
     ) {
-      await this.tuChoi(event, LY_DO_TU_CHOI.NEEDS_CLARIFICATION);
+      await this.reject(event, REJECT_REASONS.NEEDS_CLARIFICATION);
       return;
     }
 
@@ -198,7 +198,7 @@ export class AiResultProcessor {
       }
     }
     if (!merchantId || lines.size === 0) {
-      await this.tuChoi(event, LY_DO_TU_CHOI.SKU_NOT_FOUND);
+      await this.reject(event, REJECT_REASONS.SKU_NOT_FOUND);
       return;
     }
     const resolved = { merchantId };
@@ -225,15 +225,15 @@ export class AiResultProcessor {
       // Kiểm tồn kho ngay lúc chốt: mã hết sạch thì khách phải được
       // báo "hết hàng", không phải "đang xử lý" vô hạn.
       if (error instanceof AllLinesOutOfStockError) {
-        await this.tuChoi(event, LY_DO_TU_CHOI.OUT_OF_STOCK, resolved.merchantId);
+        await this.reject(event, REJECT_REASONS.OUT_OF_STOCK, resolved.merchantId);
         return;
       }
       if (error instanceof SkuNotFoundError) {
-        await this.tuChoi(event, LY_DO_TU_CHOI.SKU_NOT_FOUND, resolved.merchantId);
+        await this.reject(event, REJECT_REASONS.SKU_NOT_FOUND, resolved.merchantId);
         return;
       }
       if (error instanceof LivestreamNotOpenError) {
-        await this.tuChoi(event, LY_DO_TU_CHOI.LIVESTREAM_CLOSED, resolved.merchantId);
+        await this.reject(event, REJECT_REASONS.LIVESTREAM_CLOSED, resolved.merchantId);
         return;
       }
       // Concurrent duplicate deliveries can pass the initial lookup together.
@@ -244,9 +244,9 @@ export class AiResultProcessor {
   }
 
   /** Ghi REJECTED kèm lý do. Phiên không tồn tại thì không có gì để ghi. */
-  private async tuChoi(
+  private async reject(
     event: AnalyzedComment,
-    reason: LyDoTuChoi,
+    reason: RejectReason,
     merchantId?: string
   ): Promise<void> {
     let merchant = merchantId;

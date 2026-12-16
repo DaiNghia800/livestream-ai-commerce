@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { chuanHoaIp } from "../gateways/index.js";
+import { normalizeIp } from "../gateways/index.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { config } from "../../../config.js";
@@ -43,7 +43,7 @@ export class CustomerBankTransferController {
     try {
       res
         .set("Cache-Control", "no-store")
-        .json(await this.customer.tinhTrangThu(req.params.token));
+        .json(await this.customer.collectionStatus(req.params.token));
     } catch (err) {
       this.handle(err, res);
     }
@@ -52,7 +52,7 @@ export class CustomerBankTransferController {
   /** GET /payments/customer/confirm/:token/gateways */
   gateways = async (req: Request, res: Response): Promise<void> => {
     try {
-      res.json(await this.customer.congThanhToan(req.params.token));
+      res.json(await this.customer.listGateways(req.params.token));
     } catch (err) {
       this.handle(err, res);
     }
@@ -64,13 +64,13 @@ export class CustomerBankTransferController {
       const gateway =
         typeof req.body?.gateway === "string" ? req.body.gateway : undefined;
       res.status(201).json(
-        await this.customer.batDauThanhToan(
+        await this.customer.startCheckout(
           req.params.token,
           gateway,
           // VNPay đưa IP của khách vào chữ ký; sai là từ chối giao
           // dịch. Phải chuẩn hoá: Node trả `::1` cho localhost, mà
           // cổng chỉ nhận IPv4.
-          chuanHoaIp(
+          normalizeIp(
             (req.headers["x-forwarded-for"] as string | undefined)?.split(
               ","
             )[0] ?? req.socket.remoteAddress

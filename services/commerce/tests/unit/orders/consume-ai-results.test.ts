@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AiResultProcessor,
   ConsumeAiResultsJob,
-  LY_DO_TU_CHOI,
+  REJECT_REASONS,
   UnresolvedAiProductError,
   resolveAnalyzedSku,
 } from "../../../src/modules/order/jobs/consume-ai-results.job.js";
@@ -122,7 +122,7 @@ describe("AI result processing", () => {
     }));
 
     expect(submit).not.toHaveBeenCalled();
-    expect(recordRejected).toHaveBeenCalledWith(expect.anything(), LY_DO_TU_CHOI.NEEDS_CLARIFICATION);
+    expect(recordRejected).toHaveBeenCalledWith(expect.anything(), REJECT_REASONS.NEEDS_CLARIFICATION);
   });
 
   it("accepts a result read by OpenAI and records it as an AI-sourced request", async () => {
@@ -205,7 +205,7 @@ describe("AI result processing", () => {
     // không phải "đang xử lý" tới hết giờ.
     expect(recordRejected).toHaveBeenCalledWith(
       expect.objectContaining({ commentId: event.comment_id, merchantId: "55555555-5555-4555-8555-555555555555" }),
-      LY_DO_TU_CHOI.NEEDS_CLARIFICATION
+      REJECT_REASONS.NEEDS_CLARIFICATION
     );
   });
 
@@ -220,7 +220,7 @@ describe("AI result processing", () => {
 
     expect(recordRejected).toHaveBeenCalledWith(
       expect.objectContaining({ commentId: event.comment_id, livestreamId: event.session_id }),
-      LY_DO_TU_CHOI.OUT_OF_STOCK
+      REJECT_REASONS.OUT_OF_STOCK
     );
   });
 
@@ -238,7 +238,7 @@ describe("AI result processing", () => {
     await processor.process(JSON.stringify(event));
 
     expect(submit).not.toHaveBeenCalled();
-    expect(recordRejected).toHaveBeenCalledWith(expect.anything(), LY_DO_TU_CHOI.SKU_NOT_FOUND);
+    expect(recordRejected).toHaveBeenCalledWith(expect.anything(), REJECT_REASONS.SKU_NOT_FOUND);
   });
 
   it("rejects ambiguous variants rather than choosing one", async () => {

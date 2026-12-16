@@ -37,13 +37,13 @@ export class ZalopayGateway implements PaymentGateway {
 
   constructor(private readonly config: ZalopayConfig) {
     assertSandbox(config.createUrl, "zalopay");
-    const thieu = [
+    const missing = [
       ...(config.appId ? [] : ["ZALOPAY_APP_ID"]),
       ...(config.key1 ? [] : ["ZALOPAY_KEY1"]),
       ...(config.key2 ? [] : ["ZALOPAY_KEY2"]),
     ];
-    if (thieu.length > 0) {
-      throw new GatewayNotConfiguredError("zalopay", thieu);
+    if (missing.length > 0) {
+      throw new GatewayNotConfiguredError("zalopay", missing);
     }
     this.timeoutMs = config.timeoutMs ?? 8_000;
   }

@@ -1,8 +1,8 @@
 import type { Request, Response } from "express";
 import { ZodError } from "zod";
 import { DomainError } from "../../../shared/errors/domain.errors.js";
-import { TINH_THANH, traTinh } from "../address/vietnam-provinces.js";
-import { moPhongDuocBat } from "../services/simulate-carrier.service.js";
+import { PROVINCES, lookupProvince } from "../address/vietnam-provinces.js";
+import { simulationEnabled } from "../services/simulate-carrier.service.js";
 import { getCarrier, GhnCarrier } from "../carriers/index.js";
 import {
   CarrierNotConfiguredError,
@@ -26,7 +26,7 @@ import { listCurrentWards } from "../address/current-wards.js";
  * khai ở đây thì nó rơi về 500, và 500 là thứ khiến người vận hành
  * không biết phải sửa gì.
  */
-const MA_HTTP: Record<string, number> = {
+const HTTP_STATUS: Record<string, number> = {
   SHIPMENT_NOT_FOUND: 404,
   ORDER_NOT_READY: 409,
   SHIPMENT_ALREADY_EXISTS: 409,
@@ -45,7 +45,7 @@ export class ShipmentController {
   create = async (req: Request, res: Response): Promise<void> => {
     try {
       const input = CreateShipmentSchema.parse(req.body);
-      const vanDon = await this.service.createShipment({
+      const shipment = await this.service.createShipment({
         orderId: input.orderId,
         carrier: input.carrier,
         serviceCode: input.serviceCode,
@@ -56,9 +56,9 @@ export class ShipmentController {
         insuranceValue: input.insuranceValue,
         note: input.note,
       });
-      res.status(vanDon.status === "REQUESTED" ? 202 : 201).json(vanDon);
+      res.status(shipment.status === "REQUESTED" ? 202 : 201).json(shipment);
     } catch (err) {
-      this.xuLyLoi(err, res, "tạo vận đơn");
+      this.handleError(err, res, "tạo vận đơn");
     }
   };
 
@@ -68,7 +68,7 @@ export class ShipmentController {
       const f = ListShipmentsSchema.parse(req.query);
       res.json({ items: await this.service.listForMerchant(f) });
     } catch (err) {
-      this.xuLyLoi(err, res, "đọc danh sách vận đơn");
+      this.handleError(err, res, "đọc danh sách vận đơn");
     }
   };
 
@@ -77,7 +77,7 @@ export class ShipmentController {
     try {
       res.json(await this.service.getShipmentDetail(req.params.id));
     } catch (err) {
-      this.xuLyLoi(err, res, "đọc chi tiết vận đơn");
+      this.handleError(err, res, "đọc chi tiết vận đơn");
     }
   };
 
@@ -86,7 +86,7 @@ export class ShipmentController {
     try {
       res.json(await this.service.cancelShipment(req.params.id));
     } catch (err) {
-      this.xuLyLoi(err, res, "huỷ vận đơn");
+      this.handleError(err, res, "huỷ vận đơn");
     }
   };
 
@@ -102,7 +102,7 @@ export class ShipmentController {
         )
       );
     } catch (err) {
-      this.xuLyLoi(err, res, "cập nhật trạng thái vận đơn");
+      this.handleError(err, res, "cập nhật trạng thái vận đơn");
     }
   };
 
@@ -125,13 +125,13 @@ export class ShipmentController {
    * mà API từ chối.
    */
   provinces = async (_req: Request, res: Response): Promise<void> => {
-    res.json({ items: TINH_THANH });
+    res.json({ items: PROVINCES });
   };
 
   /** Current two-level wards for the customer confirmation form. */
   currentWards = async (req: Request, res: Response): Promise<void> => {
     const provinceName = String(req.query.province ?? "");
-    if (!TINH_THANH.includes(provinceName as (typeof TINH_THANH)[number])) {
+    if (!PROVINCES.includes(provinceName as (typeof PROVINCES)[number])) {
       res.status(400).json({
         error: "VALIDATION_ERROR",
         message: "Vui lòng chọn tỉnh/thành trong danh mục hiện hành.",
@@ -153,29 +153,29 @@ export class ShipmentController {
    * thiếu một khoá API là phản ứng quá tay.
    */
   places = async (req: Request, res: Response): Promise<void> => {
-    const tinh = String(req.query.province ?? "");
-    const kq = traTinh(tinh);
-    if (!kq.tinh) {
+    const province = String(req.query.province ?? "");
+    const result = lookupProvince(province);
+    if (!result.province) {
       res.status(400).json({
         error: "VALIDATION_ERROR",
-        message: `"${tinh}" không nằm trong danh mục 34 tỉnh/thành hiện hành.`,
+        message: `"${province}" không nằm trong danh mục 34 tỉnh/thành hiện hành.`,
       });
       return;
     }
 
-    let hang: GhnCarrier;
+    let carrier: GhnCarrier;
     try {
-      hang = getCarrier("ghn") as GhnCarrier;
+      carrier = getCarrier("ghn") as GhnCarrier;
     } catch {
       res.json({ items: [], reason: "CARRIER_NOT_CONFIGURED" });
       return;
     }
 
     try {
-      const huyen = req.query.district ? String(req.query.district) : null;
-      const items = huyen
-        ? await hang.listWards(kq.tinh, huyen)
-        : await hang.listDistricts(kq.tinh);
+      const district = req.query.district ? String(req.query.district) : null;
+      const items = district
+        ? await carrier.listWards(result.province, district)
+        : await carrier.listDistricts(result.province);
       res.json({ items });
     } catch (err) {
       // Hãng hỏng thì cũng lùi về gõ tay, đừng khoá người dùng lại.
@@ -193,7 +193,7 @@ export class ShipmentController {
    */
   simulate = async (req: Request, res: Response): Promise<void> => {
     try {
-      if (!moPhongDuocBat()) {
+      if (!simulationEnabled()) {
         res.status(403).json({
           error: "SIMULATION_DISABLED",
           message: "Giả lập hãng bị tắt ở môi trường này.",
@@ -204,11 +204,11 @@ export class ShipmentController {
       const input = SimulateSchema.parse(req.body);
       res.json(await this.service.simulateCarrierEvent(req.params.id, input.code));
     } catch (err) {
-      this.xuLyLoi(err, res, "giả lập mốc vận đơn");
+      this.handleError(err, res, "giả lập mốc vận đơn");
     }
   };
 
-  private xuLyLoi(err: unknown, res: Response, viec: string): void {
+  private handleError(err: unknown, res: Response, task: string): void {
     if (err instanceof ZodError) {
       res.status(400).json({ error: "VALIDATION_ERROR", details: err.issues });
       return;
@@ -216,7 +216,7 @@ export class ShipmentController {
 
     if (err instanceof DomainError) {
       res
-        .status(MA_HTTP[err.code] ?? 400)
+        .status(HTTP_STATUS[err.code] ?? 400)
         .json({ error: err.code, message: err.message });
       return;
     }
@@ -249,7 +249,7 @@ export class ShipmentController {
       return;
     }
 
-    console.error(`[ShipmentController] Lỗi khi ${viec}:`, err);
+    console.error(`[ShipmentController] Lỗi khi ${task}:`, err);
     res.status(500).json({ error: "INTERNAL_ERROR" });
   }
 }

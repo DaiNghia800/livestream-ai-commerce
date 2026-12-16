@@ -21,13 +21,13 @@ describe("config - nguồn biến môi trường", () => {
    * module rồi import lại mới thấy giá trị mới.
    */
   async function reloadConfig(env: Record<string, string | undefined>) {
-    const cu = { ...process.env };
+    const savedEnv = { ...process.env };
     Object.assign(process.env, env);
     vi.resetModules();
     try {
       return (await import("../../../src/config.js")).config;
     } finally {
-      process.env = cu;
+      process.env = savedEnv;
       vi.resetModules();
     }
   }
@@ -74,11 +74,11 @@ describe("config - giá trị mặc định khi không đặt biến môi trư�
    * file .env — họ phải chạy được ngay, không phải đi điền mười mấy
    * biến mới khởi động nổi service.
    */
-  async function reloadSach(giuLai: string[] = []) {
-    const cu = { ...process.env };
+  async function reloadClean(keep: string[] = []) {
+    const savedEnv = { ...process.env };
     for (const k of Object.keys(process.env)) {
       if (
-        !giuLai.includes(k) &&
+        !keep.includes(k) &&
         /^(VNPAY_|MOMO_|ZALOPAY_|MOCK_GATEWAY|PUBLIC_BASE_URL|WEB_BASE_URL|PAYMENT_GATEWAY|PAYMENT_TRUST|SHIPPING_QUOTE|SELF_DELIVERY|HOLD_|REVIEW_QTY|MAX_HELD|RISK_SCORE|OUTBOX_|EXPIRE_|REALTIME_|AI_WORKER_|API_PREFIX|PORT|AWS_REGION|S3_BUCKET|SQS_)/.test(k)
       ) {
         delete process.env[k];
@@ -90,13 +90,13 @@ describe("config - giá trị mặc định khi không đặt biến môi trư�
       return (await import("../../../src/config.js")).config;
     } finally {
       dotenvSpy.mockRestore();
-      process.env = cu;
+      process.env = savedEnv;
       vi.resetModules();
     }
   }
 
   it("CFG-005 - endpoint cổng thanh toán mặc định đều là sandbox", async () => {
-    const cfg = await reloadSach();
+    const cfg = await reloadClean();
 
     // Mặc định phải là sandbox. Một người quên đặt biến môi trường
     // không được vô tình chạy vào môi trường thật.
@@ -106,46 +106,46 @@ describe("config - giá trị mặc định khi không đặt biến môi trư�
   });
 
   it("CFG-006 - cổng mặc định là cổng giả chạy trong máy", async () => {
-    const cfg = await reloadSach();
+    const cfg = await reloadClean();
     expect(cfg.defaultGateway).toBe("mock");
     expect(cfg.publicBaseUrl).toBe("http://localhost:8000");
   });
 
   it("CFG-009 - web khách mặc định cổng 3000, bỏ dấu / cuối; cờ tin RETURN mặc định tắt", async () => {
-    const macDinh = await reloadSach();
-    expect(macDinh.webBaseUrl).toBe("http://localhost:3000");
-    expect(macDinh.paymentTrustSignedReturn).toBe(false);
+    const isDefault = await reloadClean();
+    expect(isDefault.webBaseUrl).toBe("http://localhost:3000");
+    expect(isDefault.paymentTrustSignedReturn).toBe(false);
 
     process.env.WEB_BASE_URL = "https://demo.example.com/";
     process.env.PAYMENT_TRUST_SIGNED_RETURN = "true";
-    const bat = await reloadSach(["WEB_BASE_URL", "PAYMENT_TRUST_SIGNED_RETURN"]);
-    expect(bat.webBaseUrl).toBe("https://demo.example.com");
-    expect(bat.paymentTrustSignedReturn).toBe(true);
+    const enabled = await reloadClean(["WEB_BASE_URL", "PAYMENT_TRUST_SIGNED_RETURN"]);
+    expect(enabled.webBaseUrl).toBe("https://demo.example.com");
+    expect(enabled.paymentTrustSignedReturn).toBe(true);
 
     // Production không bao giờ tin RETURN, kể cả khi ai đó để quên cờ.
     // Production còn đòi SECRET_KEY >= 32 ký tự (CI không có .env nên
     // phải tự đặt), và phải trả NODE_ENV về trong finally: nếu nạp
     // config ném lỗi mà NODE_ENV còn kẹt ở "production" thì mọi test
     // nạp lại config phía sau đổ theo.
-    const nodeEnvCu = process.env.NODE_ENV;
-    const secretKeyCu = process.env.SECRET_KEY;
+    const savedNodeEnv = process.env.NODE_ENV;
+    const savedSecretKey = process.env.SECRET_KEY;
     process.env.NODE_ENV = "production";
     process.env.SECRET_KEY = "khoa-gia-du-dai-cho-test-production-0123456789";
     try {
-      const prod = await reloadSach(["PAYMENT_TRUST_SIGNED_RETURN"]);
+      const prod = await reloadClean(["PAYMENT_TRUST_SIGNED_RETURN"]);
       expect(prod.paymentTrustSignedReturn).toBe(false);
     } finally {
-      if (nodeEnvCu === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = nodeEnvCu;
-      if (secretKeyCu === undefined) delete process.env.SECRET_KEY;
-      else process.env.SECRET_KEY = secretKeyCu;
+      if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = savedNodeEnv;
+      if (savedSecretKey === undefined) delete process.env.SECRET_KEY;
+      else process.env.SECRET_KEY = savedSecretKey;
       delete process.env.WEB_BASE_URL;
       delete process.env.PAYMENT_TRUST_SIGNED_RETURN;
     }
   });
 
   it("CFG-007 - đường dẫn callback dựng từ publicBaseUrl", async () => {
-    const cfg = await reloadSach();
+    const cfg = await reloadClean();
     expect(cfg.vnpay.returnUrl).toBe(
       "http://localhost:8000/api/payments/vnpay/return"
     );
@@ -156,7 +156,7 @@ describe("config - giá trị mặc định khi không đặt biến môi trư�
   });
 
   it("CFG-008 - khoá cổng để trống khi chưa đăng ký", async () => {
-    const cfg = await reloadSach();
+    const cfg = await reloadClean();
     // Để trống chứ không bịa giá trị: cổng tự báo thiếu khoá gì khi
     // ai đó thật sự chọn dùng nó.
     expect(cfg.vnpay.tmnCode).toBe("");
@@ -165,7 +165,7 @@ describe("config - giá trị mặc định khi không đặt biến môi trư�
   });
 
   it("CFG-009 - các ngưỡng nghiệp vụ có mặc định hợp lý", async () => {
-    const cfg = await reloadSach();
+    const cfg = await reloadClean();
     expect(cfg.holdSoftSeconds).toBe(300);
     expect(cfg.reviewQtyThreshold).toBe(10);
     expect(cfg.riskScoreThreshold).toBe(0.45);
@@ -182,13 +182,13 @@ describe("config - giá trị mặc định khi không đặt biến môi trư�
 
 describe("config - cấu hình vận chuyển", () => {
   async function reloadConfig(env: Record<string, string | undefined>) {
-    const cu = { ...process.env };
+    const savedEnv = { ...process.env };
     Object.assign(process.env, env);
     vi.resetModules();
     try {
       return (await import("../../../src/config.js")).config;
     } finally {
-      process.env = cu;
+      process.env = savedEnv;
       vi.resetModules();
     }
   }
@@ -288,22 +288,22 @@ describe("config - cấu hình vận chuyển", () => {
     // Cổng quản trị Goship chỉ có Event và Endpoint, không có ô khoá
     // webhook. Bắt khai thêm một biến không tồn tại là đẩy người dùng
     // vào chỗ tự bịa giá trị, rồi mọi gói tin bị từ chối 401.
-    const suyRa = await reloadConfig({
+    const derived = await reloadConfig({
       GOSHIP_CLIENT_SECRET: "secret-cua-client",
       GOSHIP_WEBHOOK_SECRET: undefined,
     });
-    expect(suyRa.goship.webhookSecret).toBe("secret-cua-client");
+    expect(derived.goship.webhookSecret).toBe("secret-cua-client");
 
     // Nhưng khai rõ thì vẫn ưu tiên, phòng khi Goship đổi cách ký.
-    const khaiRo = await reloadConfig({
+    const explicit = await reloadConfig({
       GOSHIP_CLIENT_SECRET: "secret-cua-client",
       GOSHIP_WEBHOOK_SECRET: "khoa-rieng",
     });
-    expect(khaiRo.goship.webhookSecret).toBe("khoa-rieng");
+    expect(explicit.goship.webhookSecret).toBe("khoa-rieng");
   });
 
   it("CFG-101 - không khai gì thì về mặc định an toàn", async () => {
-    const trong: Record<string, undefined> = {};
+    const blank: Record<string, undefined> = {};
     for (const k of [
       "SHIPPING_CARRIER", "MOCK_CARRIER_SECRET",
       "SHIP_FROM_NAME", "SHIP_FROM_PHONE", "SHIP_FROM_ADDRESS",
@@ -317,9 +317,9 @@ describe("config - cấu hình vận chuyển", () => {
       "GOSHIP_USERNAME", "GOSHIP_PASSWORD", "GOSHIP_CLIENT_ID",
       "GOSHIP_CLIENT_SECRET", "GOSHIP_BASE_URL", "GOSHIP_WEBHOOK_SECRET",
     ]) {
-      trong[k] = undefined;
+      blank[k] = undefined;
     }
-    const cfg = await reloadConfig(trong);
+    const cfg = await reloadConfig(blank);
 
     // Mặc định là hãng giả: kéo repo về là chạy được ngay.
     expect(cfg.defaultCarrier).toBe("mock");

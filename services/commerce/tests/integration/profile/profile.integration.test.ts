@@ -16,7 +16,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function dangKy(): Promise<{ token: string; email: string }> {
+async function register(): Promise<{ token: string; email: string }> {
   const email = `khach-${crypto.randomUUID()}@example.com`;
   const res = await request(app)
     .post("/api/auth/register")
@@ -32,7 +32,7 @@ describe("Hồ sơ cá nhân", () => {
   });
 
   it("xem hồ sơ: có tên, email, số điện thoại (ban đầu trống), không lộ mật khẩu", async () => {
-    const { token, email } = await dangKy();
+    const { token, email } = await register();
     const res = await request(app)
       .get("/api/me/profile")
       .set("Authorization", `Bearer ${token}`);
@@ -44,7 +44,7 @@ describe("Hồ sơ cá nhân", () => {
   });
 
   it("sửa họ tên và số điện thoại", async () => {
-    const { token } = await dangKy();
+    const { token } = await register();
     const res = await request(app)
       .patch("/api/me/profile")
       .set("Authorization", `Bearer ${token}`)
@@ -54,12 +54,12 @@ describe("Hồ sơ cá nhân", () => {
     expect(res.body.fullName).toBe("Tiến Lê");
     expect(res.body.phone).toBe("0989541246");
 
-    const lai = await request(app).get("/api/me/profile").set("Authorization", `Bearer ${token}`);
-    expect(lai.body.phone).toBe("0989541246");
+    const again = await request(app).get("/api/me/profile").set("Authorization", `Bearer ${token}`);
+    expect(again.body.phone).toBe("0989541246");
   });
 
   it("xoá số điện thoại bằng chuỗi rỗng", async () => {
-    const { token } = await dangKy();
+    const { token } = await register();
     const h = { Authorization: `Bearer ${token}` };
     await request(app).patch("/api/me/profile").set(h).send({ fullName: "Tiến Lê", phone: "0989541246" });
     const res = await request(app).patch("/api/me/profile").set(h).send({ fullName: "Tiến Lê", phone: "" });
@@ -68,7 +68,7 @@ describe("Hồ sơ cá nhân", () => {
   });
 
   it("số điện thoại sai định dạng thì 400", async () => {
-    const { token } = await dangKy();
+    const { token } = await register();
     const res = await request(app)
       .patch("/api/me/profile")
       .set("Authorization", `Bearer ${token}`)
@@ -78,7 +78,7 @@ describe("Hồ sơ cá nhân", () => {
   });
 
   it("KHÔNG cho đổi email hay vai trò qua đường này", async () => {
-    const { token, email } = await dangKy();
+    const { token, email } = await register();
     const res = await request(app)
       .patch("/api/me/profile")
       .set("Authorization", `Bearer ${token}`)
@@ -86,8 +86,8 @@ describe("Hồ sơ cá nhân", () => {
 
     // strict: trường lạ bị từ chối chứ không âm thầm bỏ qua.
     expect(res.status).toBe(400);
-    const lai = await request(app).get("/api/me/profile").set("Authorization", `Bearer ${token}`);
-    expect(lai.body.email).toBe(email);
-    expect(lai.body.role).toBe("customer");
+    const again = await request(app).get("/api/me/profile").set("Authorization", `Bearer ${token}`);
+    expect(again.body.email).toBe(email);
+    expect(again.body.role).toBe("customer");
   });
 });

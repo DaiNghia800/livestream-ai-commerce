@@ -1,7 +1,7 @@
 /* Ngăn kéo giỏ hàng — nổi bên phải, trang live vẫn chạy phía sau. */
 
-.lop { position: fixed; inset: 0; z-index: 50; }
-.phu {
+.layer { position: fixed; inset: 0; z-index: 50; }
+.scrim {
   position: absolute;
   inset: 0;
   border: 0;
@@ -9,7 +9,7 @@
   background: rgba(17, 20, 33, 0.45);
   cursor: pointer;
 }
-.ngan {
+.drawer {
   position: absolute;
   top: 0;
   right: 0;
@@ -26,16 +26,16 @@
   to { transform: translateX(0); }
 }
 
-.dau {
+.header {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 16px 18px;
   border-bottom: 1px solid var(--color-border);
 }
-.dau h2 { margin: 0; font-size: 1.1rem; flex: 1; }
-.iconDau { color: var(--color-primary); }
-.nutDong, .nutLui {
+.header h2 { margin: 0; font-size: 1.1rem; flex: 1; }
+.headerIcon { color: var(--color-primary); }
+.closeButton, .backButton {
   appearance: none;
   border: 0;
   background: none;
@@ -46,10 +46,10 @@
   cursor: pointer;
   border-radius: 8px;
 }
-.nutDong:hover, .nutLui:hover { background: var(--color-subtle); color: var(--color-text); }
+.closeButton:hover, .backButton:hover { background: var(--color-subtle); color: var(--color-text); }
 
 .than { padding: 16px 18px; overflow-y: auto; flex: 1; display: grid; gap: 14px; align-content: start; }
-.trong {
+.empty {
   flex: 1;
   display: grid;
   justify-items: center;
@@ -59,24 +59,24 @@
   text-align: center;
   color: var(--color-muted);
 }
-.trong p { margin: 0; }
+.empty p { margin: 0; }
 
 /* ── Bước 1 ── */
-.danhSach { list-style: none; margin: 0; padding: 0 18px; overflow-y: auto; flex: 1; }
-.mon {
+.list { list-style: none; margin: 0; padding: 0 18px; overflow-y: auto; flex: 1; }
+.lineItem {
   display: flex;
   gap: 12px;
   padding: 14px 0;
   border-bottom: 1px solid var(--color-border);
 }
-.anh, .anhTrong { width: 64px; height: 64px; flex: 0 0 64px; border-radius: 8px; object-fit: cover; background: var(--color-surface-container, #eaedff); }
-.monThan { display: grid; gap: 3px; min-width: 0; flex: 1; font-size: .9rem; }
-.gia { color: var(--color-muted); }
-.thanhTien { white-space: nowrap; align-self: flex-start; }
+.image, .imagePlaceholder { width: 64px; height: 64px; flex: 0 0 64px; border-radius: 8px; object-fit: cover; background: var(--color-surface-container, #eaedff); }
+.lineItemBody { display: grid; gap: 3px; min-width: 0; flex: 1; font-size: .9rem; }
+.price { color: var(--color-muted); }
+.lineTotal { white-space: nowrap; align-self: flex-start; }
 
-.soLuong { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
-.soLuong > span { min-width: 28px; text-align: center; font-weight: 600; }
-.soLuong button {
+.quantity { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+.quantity > span { min-width: 28px; text-align: center; font-weight: 600; }
+.quantity button {
   appearance: none;
   display: inline-grid;
   place-items: center;
@@ -89,35 +89,35 @@
   color: var(--color-text);
   cursor: pointer;
 }
-.soLuong button:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-primary); }
-.soLuong button:disabled { opacity: .45; cursor: not-allowed; }
-.nutXoa { width: auto !important; padding: 0 8px !important; margin-left: 8px; gap: 4px; display: inline-flex !important; font-size: .8rem; }
-.nutXoa:hover:not(:disabled) { border-color: var(--color-error) !important; color: var(--color-error) !important; }
+.quantity button:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-primary); }
+.quantity button:disabled { opacity: .45; cursor: not-allowed; }
+.removeButton { width: auto !important; padding: 0 8px !important; margin-left: 8px; gap: 4px; display: inline-flex !important; font-size: .8rem; }
+.removeButton:hover:not(:disabled) { border-color: var(--color-error) !important; color: var(--color-error) !important; }
 
-.chan {
+.footer {
   display: grid;
   gap: 10px;
   padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--color-border);
   background: var(--color-surface, #fff);
 }
-.chan p { margin: 0; font-size: .8rem; }
-.tong { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.tong strong { font-size: 1.15rem; color: var(--color-primary); }
-.nutChinh { width: 100%; justify-content: center; }
+.footer p { margin: 0; font-size: .8rem; }
+.total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.total strong { font-size: 1.15rem; color: var(--color-primary); }
+.primaryButton { width: 100%; justify-content: center; }
 
 /* ── Bước 2 ── */
-.formXacNhan { padding: 16px 18px; overflow-y: auto; flex: 1; display: grid; gap: 18px; align-content: start; }
-.khoi { display: grid; gap: 8px; }
-.khoi h3 { margin: 0; font-size: .95rem; }
-.khoi label { font-weight: 600; font-size: .95rem; }
-.khoi textarea { width: 100%; min-height: 72px; resize: vertical; border: 1px solid var(--color-outline, #c5c5d0); border-radius: 8px; padding: 10px 12px; background: #fff; font: inherit; }
-.cachTraDanhSach { display: grid; gap: 8px; }
-.tomTat { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .9rem; }
-.tomTat li { display: flex; justify-content: space-between; gap: 12px; }
+.confirmForm { padding: 16px 18px; overflow-y: auto; flex: 1; display: grid; gap: 18px; align-content: start; }
+.block { display: grid; gap: 8px; }
+.block h3 { margin: 0; font-size: .95rem; }
+.block label { font-weight: 600; font-size: .95rem; }
+.block textarea { width: 100%; min-height: 72px; resize: vertical; border: 1px solid var(--color-outline, #c5c5d0); border-radius: 8px; padding: 10px 12px; background: #fff; font: inherit; }
+.paymentMethodList { display: grid; gap: 8px; }
+.summary { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .9rem; }
+.summary li { display: flex; justify-content: space-between; gap: 12px; }
 
 /* ── Nút giỏ trên trang live (dùng từ customer-live-connected) ── */
-.nutGio {
+.cartButton {
   position: relative;
   margin-left: auto;
   display: inline-flex;
@@ -134,8 +134,8 @@
   text-decoration: none;
   cursor: pointer;
 }
-.nutGio:hover { border-color: var(--color-primary); color: var(--color-primary); }
-.huyHieu {
+.cartButton:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.badge {
   display: inline-grid;
   place-items: center;
   min-width: 20px;

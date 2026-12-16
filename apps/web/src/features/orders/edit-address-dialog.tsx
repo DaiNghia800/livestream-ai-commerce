@@ -45,66 +45,66 @@ export function EditAddressDialog({
 }: {
   order: OrderDetail;
   onClose: () => void;
-  onSaved: (donMoi: OrderDetail) => void;
+  onSaved: (updatedOrder: OrderDetail) => void;
 }) {
-  const { data: dsTinh } = useApi(() => shippingApi.provinces(), []);
+  const { data: provinces } = useApi(() => shippingApi.provinces(), []);
 
-  const [ten, setTen] = useState(order.recipientName ?? "");
-  const [sdt, setSdt] = useState(order.recipientPhone ?? "");
+  const [name, setName] = useState(order.recipientName ?? "");
+  const [phone, setPhone] = useState(order.recipientPhone ?? "");
   // Ba ô địa chỉ để TRỐNG, không điền sẵn bản tách hỏng. Điền sẵn
   // một kết quả sai là mời người dùng bấm Lưu mà không đọc.
-  const [tinh, setTinh] = useState("");
-  const [huyen, setHuyen] = useState("");
-  const [phuong, setPhuong] = useState("");
-  const [duong, setDuong] = useState("");
+  const [province, setProvince] = useState("");
+  const [district, setDistrict] = useState("");
+  const [ward, setWard] = useState("");
+  const [street, setStreet] = useState("");
   const [busy, setBusy] = useState(false);
-  const [loi, setLoi] = useState("");
+  const [error, setError] = useState("");
 
   // Danh mục của HÃNG, nạp dần theo lựa chọn. Rỗng = hãng chưa khai
   // khoá hoặc không tra được; lúc đó các ô lùi về gõ tay.
-  const { data: dsHuyen } = useApi(
-    () => (tinh ? shippingApi.districts(tinh) : Promise.resolve([])),
-    [tinh],
+  const { data: districts } = useApi(
+    () => (province ? shippingApi.districts(province) : Promise.resolve([])),
+    [province],
   );
-  const { data: dsPhuong } = useApi(
+  const { data: wards } = useApi(
     () =>
-      tinh && huyen ? shippingApi.wards(tinh, huyen) : Promise.resolve([]),
-    [tinh, huyen],
+      province && district ? shippingApi.wards(province, district) : Promise.resolve([]),
+    [province, district],
   );
 
-  const chonDuocHuyen = (dsHuyen ?? []).length > 0;
-  const chonDuocPhuong = (dsPhuong ?? []).length > 0;
+  const hasDistricts = (districts ?? []).length > 0;
+  const hasWards = (wards ?? []).length > 0;
 
-  const chan =
+  const footer =
     busy ||
-    ten.trim().length < 2 ||
-    sdt.trim() === "" ||
-    tinh === "" ||
-    phuong.trim() === "" ||
-    duong.trim().length < 3;
+    name.trim().length < 2 ||
+    phone.trim() === "" ||
+    province === "" ||
+    ward.trim() === "" ||
+    street.trim().length < 3;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (chan) return;
+    if (footer) return;
 
     setBusy(true);
-    setLoi("");
+    setError("");
     try {
-      const donMoi = await ordersApi.setAddress(order.id, {
-        recipientName: ten.trim(),
-        recipientPhone: sdt.trim(),
-        provinceName: tinh,
-        districtName: huyen.trim() || null,
-        wardName: phuong.trim(),
-        streetLine: duong.trim(),
+      const updatedOrder = await ordersApi.setAddress(order.id, {
+        recipientName: name.trim(),
+        recipientPhone: phone.trim(),
+        provinceName: province,
+        districtName: district.trim() || null,
+        wardName: ward.trim(),
+        streetLine: street.trim(),
       });
-      onSaved(donMoi);
+      onSaved(updatedOrder);
       onClose();
     } catch (err) {
       // Nguyên văn lời backend trả về. Khi tỉnh sai, câu đó kèm luôn
       // gợi ý tên đúng ("Có phải bạn muốn chọn Khánh Hòa?") — rút
       // gọn lại là mất đúng phần giúp được shop.
-      setLoi(err instanceof Error ? err.message : "Không lưu được địa chỉ");
+      setError(err instanceof Error ? err.message : "Không lưu được địa chỉ");
     } finally {
       setBusy(false);
     }
@@ -120,7 +120,7 @@ export function EditAddressDialog({
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Thoát
           </Button>
-          <Button onClick={submit} disabled={chan}>
+          <Button onClick={submit} disabled={footer}>
             {busy ? "Đang lưu…" : "Lưu địa chỉ"}
           </Button>
         </div>
@@ -128,9 +128,9 @@ export function EditAddressDialog({
     >
       <form onSubmit={submit}>
         {order.shippingAddress && (
-          <div className={styles.goc}>
-            <span className={styles.gocNhan}>Khách đã gõ</span>
-            <p className={styles.gocNoiDung}>{order.shippingAddress}</p>
+          <div className={styles.original}>
+            <span className={styles.originalLabel}>Khách đã gõ</span>
+            <p className={styles.originalContent}>{order.shippingAddress}</p>
           </div>
         )}
 
@@ -138,8 +138,8 @@ export function EditAddressDialog({
           <label htmlFor="addr-name">Người nhận</label>
           <input
             id="addr-name"
-            value={ten}
-            onChange={(e) => setTen(e.target.value)}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
           />
         </div>
 
@@ -148,8 +148,8 @@ export function EditAddressDialog({
           <input
             id="addr-phone"
             inputMode="tel"
-            value={sdt}
-            onChange={(e) => setSdt(e.target.value)}
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
           />
         </div>
 
@@ -157,11 +157,11 @@ export function EditAddressDialog({
           <label htmlFor="addr-province">Tỉnh / Thành phố</label>
           <select
             id="addr-province"
-            value={tinh}
-            onChange={(e) => setTinh(e.target.value)}
+            value={province}
+            onChange={(e) => setProvince(e.target.value)}
           >
             <option value="">— Chọn tỉnh/thành —</option>
-            {(dsTinh ?? []).map((t) => (
+            {(provinces ?? []).map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
@@ -176,18 +176,18 @@ export function EditAddressDialog({
 
         <div className="field">
           <label htmlFor="addr-district">Quận / Huyện</label>
-          {chonDuocHuyen ? (
+          {hasDistricts ? (
             <select
               id="addr-district"
-              value={huyen}
+              value={district}
               onChange={(e) => {
-                setHuyen(e.target.value);
+                setDistrict(e.target.value);
                 // Đổi huyện thì phường cũ không còn thuộc về đâu nữa.
-                setPhuong("");
+                setWard("");
               }}
             >
               <option value="">— Chọn quận/huyện —</option>
-              {(dsHuyen ?? []).map((h) => (
+              {(districts ?? []).map((h) => (
                 <option key={h} value={h}>
                   {h}
                 </option>
@@ -196,10 +196,10 @@ export function EditAddressDialog({
           ) : (
             <input
               id="addr-district"
-              value={huyen}
-              onChange={(e) => setHuyen(e.target.value)}
-              placeholder={tinh ? "Nhập tay" : "Chọn tỉnh/thành trước"}
-              disabled={!tinh}
+              value={district}
+              onChange={(e) => setDistrict(e.target.value)}
+              placeholder={province ? "Nhập tay" : "Chọn tỉnh/thành trước"}
+              disabled={!province}
             />
           )}
           <p className="muted">
@@ -210,14 +210,14 @@ export function EditAddressDialog({
 
         <div className="field">
           <label htmlFor="addr-ward">Phường / Xã</label>
-          {chonDuocPhuong ? (
+          {hasWards ? (
             <select
               id="addr-ward"
-              value={phuong}
-              onChange={(e) => setPhuong(e.target.value)}
+              value={ward}
+              onChange={(e) => setWard(e.target.value)}
             >
               <option value="">— Chọn phường/xã —</option>
-              {(dsPhuong ?? []).map((x) => (
+              {(wards ?? []).map((x) => (
                 <option key={x} value={x}>
                   {x}
                 </option>
@@ -226,10 +226,10 @@ export function EditAddressDialog({
           ) : (
             <input
               id="addr-ward"
-              value={phuong}
-              onChange={(e) => setPhuong(e.target.value)}
+              value={ward}
+              onChange={(e) => setWard(e.target.value)}
               placeholder={
-                chonDuocHuyen && !huyen ? "Chọn quận/huyện trước" : "Phường Lộc Thọ"
+                hasDistricts && !district ? "Chọn quận/huyện trước" : "Phường Lộc Thọ"
               }
             />
           )}
@@ -239,15 +239,15 @@ export function EditAddressDialog({
           <label htmlFor="addr-street">Số nhà, tên đường</label>
           <input
             id="addr-street"
-            value={duong}
-            onChange={(e) => setDuong(e.target.value)}
+            value={street}
+            onChange={(e) => setStreet(e.target.value)}
             placeholder="88 Trần Phú"
           />
         </div>
 
-        {loi && (
-          <p className={styles.loi} role="alert">
-            {loi}
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
           </p>
         )}
       </form>

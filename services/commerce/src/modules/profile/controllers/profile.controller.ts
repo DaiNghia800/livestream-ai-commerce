@@ -16,14 +16,14 @@ export class ProfileController {
   get = async (req: Request, res: Response): Promise<void> => {
     const client = await this.pool.connect();
     try {
-      const hoSo = await findProfile(client, req.auth!.userId);
-      if (!hoSo) {
+      const profile = await findProfile(client, req.auth!.userId);
+      if (!profile) {
         res.status(404).json({ error: "ProfileNotFound", message: "Không tìm thấy tài khoản." });
         return;
       }
-      res.json(hoSo);
+      res.json(profile);
     } catch (err) {
-      this.loi(err, res);
+      this.handleError(err, res);
     } finally {
       client.release();
     }
@@ -35,29 +35,29 @@ export class ProfileController {
     try {
       input = ProfileUpdateSchema.parse(req.body);
     } catch (err) {
-      this.loi(err, res);
+      this.handleError(err, res);
       return;
     }
 
     const client = await this.pool.connect();
     try {
-      const hoSo = await updateProfile(client, req.auth!.userId, {
+      const profile = await updateProfile(client, req.auth!.userId, {
         fullName: input.fullName,
         phone: input.phone ?? null,
       });
-      if (!hoSo) {
+      if (!profile) {
         res.status(404).json({ error: "ProfileNotFound", message: "Không tìm thấy tài khoản." });
         return;
       }
-      res.json(hoSo);
+      res.json(profile);
     } catch (err) {
-      this.loi(err, res);
+      this.handleError(err, res);
     } finally {
       client.release();
     }
   };
 
-  private loi(err: unknown, res: Response): void {
+  private handleError(err: unknown, res: Response): void {
     if (err instanceof ZodError) {
       res.status(400).json({
         error: "BadRequest",

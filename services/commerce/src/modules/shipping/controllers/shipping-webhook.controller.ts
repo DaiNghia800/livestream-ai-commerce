@@ -18,17 +18,17 @@ export class ShippingWebhookController {
    * nào có hỗ trợ.
    */
   receive = async (req: Request, res: Response): Promise<void> => {
-    const biMat =
+    const secret =
       (typeof req.query.s === "string" ? req.query.s : undefined) ??
       (req.headers["x-webhook-secret"] as string | undefined);
 
     try {
-      const kq = await this.service.handle(
+      const result = await this.service.handle(
         req.params.carrier,
         req.body,
         {
           ...(req.headers as Record<string, string | undefined>),
-          "x-webhook-secret": biMat,
+          "x-webhook-secret": secret,
         },
         // Thân nguyên bản do express.json() giữ lại. Hãng nào ký
         // theo thân gói tin thì bắt buộc dùng nó.
@@ -37,7 +37,7 @@ export class ShippingWebhookController {
 
       // 200 cho mọi kết quả đã xử lý xong, kể cả trùng hay mã lạ.
       // Trả khác đi là hãng gửi lại mãi một thứ ta đã nhận rồi.
-      res.status(200).json(kq);
+      res.status(200).json(result);
     } catch (err) {
       if (err instanceof WebhookAuthError) {
         // 401 là cố ý: người gửi KHÔNG phải hãng, nên không có lý do

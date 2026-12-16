@@ -160,8 +160,8 @@ export class DraftOrderService {
           throw new SkuNotFoundError(line.skuId);
         }
 
-        const ghi = Math.min(line.quantity, await readSellableQty(client, line.skuId));
-        if (ghi <= 0) {
+        const record = Math.min(line.quantity, await readSellableQty(client, line.skuId));
+        if (record <= 0) {
           rejected.push({ skuId: line.skuId, requested: line.quantity, sellable: 0 });
           continue;
         }
@@ -171,7 +171,7 @@ export class DraftOrderService {
         await upsertOrderItem(client, {
           orderId,
           skuId: line.skuId,
-          quantity: ghi,
+          quantity: record,
           requestedQty: line.quantity,
           unitPrice: sku.price,
         });

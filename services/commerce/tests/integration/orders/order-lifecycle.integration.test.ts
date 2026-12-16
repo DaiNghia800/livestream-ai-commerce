@@ -128,15 +128,15 @@ describe("Xác nhận đơn — ĐÂY mới là lúc giữ tồn", () => {
     // Tồn 1. Hai khách cùng chốt — cả hai đều có đơn nháp, vì nháp
     // không giữ gì. Người bấm xác nhận trước được hàng.
     const sku = await createSkuWithStock(pool, 1);
-    const truoc = await createDraft(sku, 1);
-    const sau = await createDraft(sku, 1);
+    const before = await createDraft(sku, 1);
+    const after = await createDraft(sku, 1);
 
     expect(
-      (await request(app).post(`/api/orders/confirm/${truoc.confirmToken}`).send(shipping)).status
+      (await request(app).post(`/api/orders/confirm/${before.confirmToken}`).send(shipping)).status
     ).toBe(200);
 
     const res = await request(app)
-      .post(`/api/orders/confirm/${sau.confirmToken}`)
+      .post(`/api/orders/confirm/${after.confirmToken}`)
       .send(shipping);
 
     expect(res.status).toBe(409);
@@ -146,10 +146,10 @@ describe("Xác nhận đơn — ĐÂY mới là lúc giữ tồn", () => {
 
     // ROLLBACK trả lại cả trạng thái lẫn địa chỉ vừa lưu: đơn y như
     // trước khi bấm, không có lượt giữ mồ côi.
-    const order = await readOrder(sau.id);
+    const order = await readOrder(after.id);
     expect(order.status).toBe("DRAFT");
     expect(order.recipient_name).toBeNull();
-    expect(await readReservationStatuses(sau.id)).toEqual([]);
+    expect(await readReservationStatuses(after.id)).toEqual([]);
     expect(await readStock(pool, sku)).toEqual({ onHand: 1, held: 1, sellable: 0 });
   });
 
@@ -168,18 +168,18 @@ describe("Xác nhận đơn — ĐÂY mới là lúc giữ tồn", () => {
 
     // holdStock có điều kiện "còn đủ hàng" ngay trong câu UPDATE, nên
     // tám transaction xếp hàng ở khoá dòng inventory và chỉ một qua.
-    const thang = results.filter((r) => r.status === 200);
-    const thua = results.filter((r) => r.status === 409);
-    expect(thang).toHaveLength(1);
-    expect(thua).toHaveLength(7);
-    expect(thua.every((r) => r.body.error === "OutOfStock")).toBe(true);
+    const winners = results.filter((r) => r.status === 200);
+    const losers = results.filter((r) => r.status === 409);
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(7);
+    expect(losers.every((r) => r.body.error === "OutOfStock")).toBe(true);
 
     expect(await readStock(pool, sku)).toEqual({ onHand: 1, held: 1, sellable: 0 });
-    const daXacNhan = await pool.query<{ n: number }>(
+    const confirmedCount = await pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM orders WHERE id = ANY($1) AND status = 'CONFIRMED'`,
       [drafts.map((d) => d.id)]
     );
-    expect(daXacNhan.rows[0].n).toBe(1);
+    expect(confirmedCount.rows[0].n).toBe(1);
   });
 
   it("để link bao lâu cũng xác nhận được — không có hạn", async () => {
@@ -403,7 +403,7 @@ describe("Huỷ đơn", () => {
 });
 
 describe("Hoàn tất giao hàng", () => {
-  const giaoHang = {
+  const shipping = {
     recipientName: "Trần Minh Hoàng",
     recipientPhone: "0912458331",
     shippingAddress: "45 Nguyễn Văn Cừ, phường 1, quận 5, TP.HCM",
@@ -412,7 +412,7 @@ describe("Hoàn tất giao hàng", () => {
   it("trừ cả tồn thực tế lẫn tồn giữ chỗ", async () => {
     const sku = await createSkuWithStock(pool, 10);
     const draft = await createDraft(sku, 3);
-    await request(app).post(`/api/orders/confirm/${draft.confirmToken}`).send(giaoHang);
+    await request(app).post(`/api/orders/confirm/${draft.confirmToken}`).send(shipping);
 
     const res = await request(app).post(`/api/orders/${draft.id}/complete`).send();
 
@@ -436,7 +436,7 @@ describe("Hoàn tất giao hàng", () => {
   it("đi qua bước PROCESSING rồi hoàn tất vẫn đúng", async () => {
     const sku = await createSkuWithStock(pool, 10);
     const draft = await createDraft(sku, 2);
-    await request(app).post(`/api/orders/confirm/${draft.confirmToken}`).send(giaoHang);
+    await request(app).post(`/api/orders/confirm/${draft.confirmToken}`).send(shipping);
 
     expect((await request(app).post(`/api/orders/${draft.id}/processing`).send()).status).toBe(200);
     expect((await request(app).post(`/api/orders/${draft.id}/complete`).send()).status).toBe(200);
@@ -447,7 +447,7 @@ describe("Hoàn tất giao hàng", () => {
   it("vận đơn đang hoạt động chặn huỷ và hoàn tất thủ công", async () => {
     const sku = await createSkuWithStock(pool, 10);
     const draft = await createDraft(sku, 2);
-    await request(app).post(`/api/orders/confirm/${draft.confirmToken}`).send(giaoHang);
+    await request(app).post(`/api/orders/confirm/${draft.confirmToken}`).send(shipping);
     await request(app).post(`/api/orders/${draft.id}/processing`).send();
     await pool.query(
       `INSERT INTO shipments (order_id, carrier, client_order_code, status, weight_gram)
@@ -511,7 +511,7 @@ describe("Nhật ký và sự kiện", () => {
     const sku = await createSkuWithStock(pool, 10);
     const draft = await createDraft(sku, 2);
 
-    const lyDo = async () => {
+    const reason = async () => {
       const r = await pool.query<{ reason: string }>(
         `SELECT payload->>'reason' AS reason FROM outbox_events
           WHERE aggregate_type = 'inventory' AND aggregate_id = $1::text
@@ -522,12 +522,12 @@ describe("Nhật ký và sự kiện", () => {
     };
 
     // Tạo nháp: tồn chưa đổi, màn hình shop không có gì để cập nhật.
-    expect(await lyDo()).toEqual([]);
+    expect(await reason()).toEqual([]);
 
     await request(app).post(`/api/orders/confirm/${draft.confirmToken}`).send(shipping);
-    expect(await lyDo()).toEqual(["ORDER_CONFIRMED"]);
+    expect(await reason()).toEqual(["ORDER_CONFIRMED"]);
 
     await request(app).post(`/api/orders/${draft.id}/cancel`).send({ reason: "OTHER" });
-    expect(await lyDo()).toEqual(["ORDER_CONFIRMED", "OTHER"]);
+    expect(await reason()).toEqual(["ORDER_CONFIRMED", "OTHER"]);
   });
 });

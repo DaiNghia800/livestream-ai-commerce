@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TINH_THANH, traTinh } from "../../shipping/address/vietnam-provinces.js";
+import { PROVINCES, lookupProvince } from "../../shipping/address/vietnam-provinces.js";
 import { findCurrentWard } from "../../shipping/address/current-wards.js";
 
 const OrderLineSchema = z
@@ -110,7 +110,7 @@ const ConfirmLegacyAddressSchema = z.object({
 
 const ConfirmSelectedAddressSchema = z.object({
   ...ConfirmBase,
-  provinceName: z.enum(TINH_THANH),
+  provinceName: z.enum(PROVINCES),
   wardCode: z.string().regex(/^\d{5}$/, { message: "wardCode is invalid" }),
   streetLine: z.string().trim().min(3).max(200),
 }).strict().superRefine((value, ctx) => {
@@ -127,14 +127,14 @@ const ConfirmSelectedAddressSchema = z.object({
  * đã chọn (cùng dạng với lúc xác nhận) và cách trả, vì COD làm phí
  * của vài hãng khác đi.
  */
-const DiaChiBaoGiaSchema = z.object({
-  provinceName: z.enum(TINH_THANH),
+const QuoteAddressSchema = z.object({
+  provinceName: z.enum(PROVINCES),
   wardCode: z.string().regex(/^\d{5}$/, { message: "wardCode is invalid" }),
   streetLine: z.string().trim().min(3).max(200),
   paymentMethod: z.enum(["COD", "ONLINE"]).optional(),
 });
 
-function phuongPhaiThuocTinh(
+function wardMustBelongToProvince(
   value: { provinceName: string; wardCode: string },
   ctx: z.RefinementCtx
 ): void {
@@ -146,8 +146,8 @@ function phuongPhaiThuocTinh(
   });
 }
 
-export const ShippingOptionsRequestSchema = DiaChiBaoGiaSchema.strict().superRefine(
-  phuongPhaiThuocTinh
+export const ShippingOptionsRequestSchema = QuoteAddressSchema.strict().superRefine(
+  wardMustBelongToProvince
 );
 
 export type ShippingOptionsInput = z.infer<typeof ShippingOptionsRequestSchema>;
@@ -158,7 +158,7 @@ export type ShippingOptionsInput = z.infer<typeof ShippingOptionsRequestSchema>;
  * để server ước khối lượng và tiền thu hộ y như lúc xác nhận; lệch với
  * đơn thật thì bước xác nhận vẫn báo giá lại và từ chối nếu phí khác.
  */
-export const CartShippingOptionsRequestSchema = DiaChiBaoGiaSchema.extend({
+export const CartShippingOptionsRequestSchema = QuoteAddressSchema.extend({
   itemCount: z
     .number()
     .int({ message: "itemCount must be an integer" })
@@ -169,7 +169,7 @@ export const CartShippingOptionsRequestSchema = DiaChiBaoGiaSchema.extend({
     .regex(/^\d+(\.\d{1,2})?$/, { message: "goodsAmount must be a money string" }),
 })
   .strict()
-  .superRefine(phuongPhaiThuocTinh);
+  .superRefine(wardMustBelongToProvince);
 
 export type CartShippingOptionsInput = z.infer<typeof CartShippingOptionsRequestSchema>;
 
@@ -236,15 +236,15 @@ export const SetOrderAddressRequestSchema = z
   .superRefine((val, ctx) => {
     // Tỉnh phải khớp ĐÚNG danh mục 34 đơn vị. Lưu tên hãng không tra
     // ra thì đơn chỉ hỏng muộn hơn, lúc bấm tạo vận đơn.
-    const kq = traTinh(val.provinceName);
-    if (kq.tinh) return;
+    const result = lookupProvince(val.provinceName);
+    if (result.province) return;
 
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["provinceName"],
-      message: kq.goiY
+      message: result.suggestion
         ? `"${val.provinceName}" không phải tỉnh/thành hiện hành. ` +
-          `Có phải bạn muốn chọn "${kq.goiY}"?`
+          `Có phải bạn muốn chọn "${result.suggestion}"?`
         : `"${val.provinceName}" không nằm trong danh mục 34 tỉnh/thành ` +
           `hiện hành.`,
     });

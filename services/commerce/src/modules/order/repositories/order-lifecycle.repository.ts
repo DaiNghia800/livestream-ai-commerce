@@ -25,9 +25,9 @@
  */
 
 import {
-  SQL_DIA_CHI_GIAO,
-  SQL_SDT_NGUOI_NHAN,
-  SQL_TEN_NGUOI_NHAN,
+  SQL_DELIVERY_ADDRESS,
+  SQL_RECIPIENT_PHONE,
+  SQL_RECIPIENT_NAME,
 } from "../../shipping/repositories/shipment.repository.js";
 import type { PoolClient } from "pg";
 import type { OrderStatus } from "../types/order.types.js";
@@ -394,8 +394,8 @@ export async function listOrders(
             o.source,
             o.total_amount     AS "totalAmount",
             o.held_until       AS "heldUntil",
-            ${SQL_TEN_NGUOI_NHAN}  AS "recipientName",
-            ${SQL_SDT_NGUOI_NHAN}  AS "recipientPhone",
+            ${SQL_RECIPIENT_NAME}  AS "recipientName",
+            ${SQL_RECIPIENT_PHONE}  AS "recipientPhone",
             o.livestream_id    AS "livestreamId",
             o.cod_blocked      AS "codBlocked",
             o.created_at       AS "createdAt",
@@ -439,9 +439,9 @@ export async function findOrderDetailByCode(
             o.merchant_id     AS "merchantId",
             o.total_amount    AS "totalAmount",
             o.held_until      AS "heldUntil",
-            ${SQL_TEN_NGUOI_NHAN}  AS "recipientName",
-            ${SQL_SDT_NGUOI_NHAN}  AS "recipientPhone",
-            ${SQL_DIA_CHI_GIAO}    AS "shippingAddress",
+            ${SQL_RECIPIENT_NAME}  AS "recipientName",
+            ${SQL_RECIPIENT_PHONE}  AS "recipientPhone",
+            ${SQL_DELIVERY_ADDRESS}    AS "shippingAddress",
             o.note,
             o.cod_blocked     AS "codBlocked",
             o.shipping_carrier      AS "shippingCarrier",
