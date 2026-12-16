@@ -43,8 +43,6 @@ _SIZE_CHAIN = r"\s*(?:[,/]|\s(?:hoặc|hoac|hay|và|va)\s)\s*"
 
 def _has_several_sizes(content: str, known_sizes: list[str]) -> bool:
     """Two different sizes with no choice made ("size M hay XL", "M, L")."""
-    if not known_sizes:
-        return False
     pattern = "|".join(
         re.escape(s) for s in sorted(known_sizes, key=len, reverse=True)
     )
