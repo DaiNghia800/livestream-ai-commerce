@@ -90,7 +90,9 @@ def extract_quantity(content: str, product_code: str | None) -> QuantityResult:
             num = ma_match.group(1)
             pattern = rf"(?:mã|ma)(?:\s*(?:số|so))?\s*[:#-]?\s*{num}"
         compact = re.fullmatch(
-            r"\s*(?:chốt|mua|order|đặt|lấy)\s+(?:cho\s+(?:em|mình|tôi|anh|chị)\s+)?" + pattern
+            # Có dấu và không dấu như STRONG/WEAK_KEYWORDS ở parse_intent (D-11).
+            r"\s*(?:chốt|chot|mua|order|đặt|dat|lấy|lay)\s+"
+            r"(?:cho\s+(?:em|mình|minh|tôi|toi|anh|chị|chi)\s+)?" + pattern
             + r"\s+(?P<quantity>" + _NUMBER + r")\s*[.!]?\s*", text
         )
         if compact:

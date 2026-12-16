@@ -116,7 +116,7 @@ Cách xếp mức:
 
 | File | Mức | Thu thập | Skip / xfail |
 |---|---|---|---|
-| `test_accent_free.py` | unit | 24 | 1 |
+| `test_accent_free.py` | unit | 44 | 0 |
 | `test_ai_evidence.py` | unit | 53 | 0 |
 | `test_ai_first.py` | unit | 23 | 0 |
 | `test_ai_provider.py` | unit | 7 | 0 |
@@ -149,11 +149,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 705 | 1 |
+| unit | 725 | 0 |
 | integration | 141 | 0 |
 | package | 8 | 0 |
 | doc | 8 | 0 |
-| **Tổng** | **862** | **1** |
+| **Tổng** | **882** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật tay khi thêm test.
 
