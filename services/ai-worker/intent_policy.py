@@ -104,6 +104,11 @@ def guard_comment(
     }
 
 
+# Commerce rejects intent.quantity > 100 at its schema boundary
+# (consume-ai-results.job.ts) and the message is redelivered forever (D-16).
+MAX_ORDER_QUANTITY = 100
+
+
 def apply_decision(intent: dict, quantity_issue: str | None = None) -> dict:
     """Apply the same completeness gate to regex and AI extraction results.
 
@@ -124,7 +129,9 @@ def apply_decision(intent: dict, quantity_issue: str | None = None) -> dict:
         quantity = result.get("quantity")
         if quantity is None and quantity_issue is None:
             reasons.append("missing_quantity")
-        elif quantity_issue is None and (type(quantity) is not int or quantity <= 0):
+        elif quantity_issue is None and (
+            type(quantity) is not int or quantity <= 0 or quantity > MAX_ORDER_QUANTITY
+        ):
             reasons.append("invalid_quantity")
         if result.get("confidence") != "high" and quantity_issue is None:
             reasons.append("uncertain_intent")

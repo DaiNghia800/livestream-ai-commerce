@@ -145,7 +145,11 @@ def test_numeric_boundaries_preserve_supported_quantity_semantics(content, value
         result = parse_purchase_intent(content)
     ai.assert_not_called()
     assert result["quantity"] == value
+    # Parser vẫn đọc đúng số; cổng quyết định chặn > 100 theo schema Commerce (D-16).
+    over_limit = issue is None and value is not None and value > 100
     assert result["decision"] == (
-        "needs_clarification" if issue else "purchase_candidate"
+        "needs_clarification" if issue or over_limit else "purchase_candidate"
     )
-    assert result["reason_codes"] == ([issue] if issue else [])
+    assert result["reason_codes"] == (
+        [issue] if issue else ["invalid_quantity"] if over_limit else []
+    )
