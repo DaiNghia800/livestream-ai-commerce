@@ -62,6 +62,10 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 ### M9. Tối ưu chi phí và tải AWS **[cần duyệt]**
 - [ ] M9.1 Đề xuất reserved concurrency / rate limit chung (TD-12), DLQ + alarm (TD-13). Xong khi: có đề xuất kèm ước tính chi phí; thay đổi `infra/**` chỉ làm sau khi được duyệt.
 
+### M10. Danh sách mã của phiên đi kèm `comment.created` v2 (ADR-04) **[cần duyệt]**
+- [ ] M10.1 Chủ service Commerce duyệt ADR-04 (contract v2, trường `catalog_codes`, trần số mã). Xong khi: có ghi duyệt trong Nhật ký. Không tự sửa code Commerce hay `contracts/` trước khi duyệt.
+- [ ] M10.2 Worker: `process_comment` nhận cả v1 và v2; khi có `catalog_codes` thì nhận dạng mã bằng đối chiếu danh sách. Xong khi: test v1/v2 pass; mã bịa đúng dạng ra `needs_clarification` ở v2; TD-10, TD-11 đóng.
+
 ## Nhật ký
 | Ngày | Task | Số liệu test |
 |---|---|---|
@@ -80,3 +84,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | Sửa D-10 (`a985a73`) + D-12 (`87b7622`); bỏ skip 20 test (`698ef77`); viết lại 8 test guard-first (`672cf35`); D-11 thành xfail strict (`c021321`); ADR-03; ghi D-13; M2 xong | 861 passed, 1 xfailed, 0 skipped |
 | 2026-12-16 | Leader: merge PR #97 (`a52a48d`), gỡ chặn deploy; D-13 lên mức Cao, làm M3.0 | CI PR #97 xanh |
 | 2026-12-16 | M3.0 bước a (chỉ đọc): Commerce đối chiếu mã AI với `products.code` / `product_skus.sku_code` / `ai_code` của phiên, khớp chính xác không phân biệt hoa thường, phải ra đúng 1 SKU, không thì `SKU_NOT_FOUND`; validate mã chỉ là chuỗi trim 1–50 (zod `product.schema.ts`, `VARCHAR(50)`), không có regex. Dừng ở bước b: không có ngữ pháp ký tự để "lấy từ validation thật", chờ leader | 861 passed, 1 xfailed |
+| 2026-12-16 | Leader chọn phương án 3 cho D-13. M3.0 bước 1 (chỉ đọc): `SKU_NOT_FOUND` → Commerce ghi purchase request `REJECTED`, trang khách hiện "Không nhận ra mã sản phẩm…" → có đường hỏi lại. Ghi ADR-04 (ĐỀ XUẤT), thêm mốc M10 | — |
