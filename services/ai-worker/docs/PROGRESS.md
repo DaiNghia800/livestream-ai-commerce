@@ -4,13 +4,13 @@
 Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
 
 ## Trạng thái hiện tại
-- Mốc đang làm: **M3 (hộp đen)**, nhánh `feat/ai-worker-m3-blackbox`. M2 đã merge vào `dev` qua PR #97 (`a52a48d`).
-- M0 merge qua PR #90, M1 qua PR #94. Đã gỡ chặn deploy sau D-10; deploy Lambda vẫn thuộc M6 (cần duyệt).
-- Test (2026-12-16, nhánh `feat/ai-worker-m3-blackbox`): `985 passed, 5 xfailed` (xfail strict = D-14, D-15), 0 skip.
+- Mốc đang làm: **M3 (hộp đen) xong**, nhánh `feat/ai-worker-m3-blackbox`, chờ PR vào `dev`. M2 đã merge qua PR #97 (`a52a48d`).
+- M0 merge qua PR #90, M1 qua PR #94. Deploy Lambda thuộc M6 (cần duyệt).
+- Test (2026-12-16, nhánh `feat/ai-worker-m3-blackbox`): `987 passed, 5 xfailed` (xfail strict = D-14, D-15), 0 skip.
 
 ## Task tiếp theo
-- **M3.5**: ma trận truy vết yêu cầu ↔ test.
-- Chờ leader: D-14 (nhiều size/màu), D-15 (màu không dấu).
+- **M4.1**: đo branch coverage (cần thêm `pytest-cov` vào dependency dev đúng quy trình).
+- Chờ leader: D-14 (nhiều size/màu, Cao), D-15 (màu không dấu); ADR-04 / M10 chờ chủ Commerce.
 
 ## Checklist
 
@@ -40,7 +40,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M3.2 Phân vùng tương đương cho `parse_intent` (mã SP, màu, size, số lượng, có/không dấu). Xong khi: bảng lớp tương đương trong TEST_PLAN.md và mỗi lớp có ít nhất 1 test.
 - [x] M3.3 Giá trị biên: số lượng (0, 1, max, âm, chữ), độ dài comment, ngưỡng confidence. Xong khi: test biên pass, giá trị biên ghi trong TEST_PLAN.md.
 - [x] M3.4 Bảng quyết định cho `intent_policy.apply_decision`. Xong khi: mỗi cột của bảng có đúng 1 test parametrize, tất cả pass.
-- [ ] M3.5 Ma trận truy vết yêu cầu ↔ test. Xong khi: mọi yêu cầu (business rule trong CLAUDE.md, contract) có ít nhất 1 test; yêu cầu thiếu test được ghi rõ.
+- [x] M3.5 Ma trận truy vết yêu cầu ↔ test. Xong khi: mọi yêu cầu (business rule trong CLAUDE.md, contract) có ít nhất 1 test; yêu cầu thiếu test được ghi rõ.
 
 ### M4. Kiểm thử hộp trắng
 - [ ] M4.1 Đo branch coverage (`pytest --cov --cov-branch`). Xong khi: số liệu thật cho từng module ghi vào Nhật ký. Thêm dependency dev phải qua npm/pip đúng quy trình, không sửa lockfile tay.
@@ -91,3 +91,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | M3.2 phân vùng tương đương: 32 lớp (mã, số lượng, từ mua, màu, size), `test_equivalence_classes.py`; ghi D-14 (Cao), D-15 | 950 passed, 5 xfailed |
 | 2026-12-16 | M3.3 giá trị biên (số lượng theo schema Commerce, độ dài comment, độ dài mã, ngưỡng confidence); sửa D-16 (`4728727`); ghi TD-17 | 971 passed, 5 xfailed |
 | 2026-12-16 | M3.4 bảng quyết định `apply_decision`: 13 cột, mỗi cột một ca parametrize | 985 passed, 5 xfailed |
+| 2026-12-16 | M3.5 ma trận truy vết 25 yêu cầu (CLAUDE, contract, ADR, Commerce), 3 yêu cầu chưa có test tự động; thêm test kiểm tham chiếu ma trận. M3 xong | 987 passed, 5 xfailed |

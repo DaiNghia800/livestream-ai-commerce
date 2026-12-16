@@ -32,3 +32,22 @@ def test_inventory_rows_use_known_levels_and_sane_counts():
     for name, level, collected, skipped in rows:
         assert level in LEVELS, name
         assert 0 <= int(skipped) <= int(collected), name
+
+
+def test_traceability_references_exist():
+    text = TEST_PLAN.read_text(encoding="utf-8")
+    section = text.split("### D. Ma trận truy vết", 1)[1]
+    refs = re.findall(r"`(test_\w+\.py)::(test_\w+)`", section)
+    assert len(refs) >= 25
+    for file_name, test_name in refs:
+        source = (SERVICE_DIR / "tests" / file_name).read_text(encoding="utf-8")
+        assert re.search(rf"def {test_name}\(", source), f"{file_name}::{test_name}"
+
+
+def test_every_requirement_has_a_test():
+    text = TEST_PLAN.read_text(encoding="utf-8")
+    section = text.split("### D. Ma trận truy vết", 1)[1]
+    rows = re.findall(r"^\| (REQ-\d+) \|.*\| ([^|]*) \|$", section, re.MULTILINE)
+    assert rows
+    for req, tests in rows:
+        assert "::" in tests, req

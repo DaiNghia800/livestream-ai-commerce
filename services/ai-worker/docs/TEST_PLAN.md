@@ -106,7 +106,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (M3.4). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **990 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (đóng M3). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **992 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -146,7 +146,7 @@ Cách xếp mức:
 | `test_quantity_validation.py` | unit | 78 | 0 |
 | `test_regex_confidence.py` | unit | 4 | 0 |
 | `test_sqs_worker.py` | unit | 3 | 0 |
-| `test_test_plan_doc.py` | doc | 2 | 0 |
+| `test_test_plan_doc.py` | doc | 4 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
 
 Tổng theo mức:
@@ -156,8 +156,8 @@ Tổng theo mức:
 | unit | 832 | 2 |
 | integration | 142 | 0 |
 | package | 8 | 0 |
-| doc | 8 | 0 |
-| **Tổng** | **990** | **2** |
+| doc | 10 | 0 |
+| **Tổng** | **992** | **2** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -296,3 +296,39 @@ Biên lấy từ validation thật của Commerce, không tự đặt. Test: `te
 | **reason_codes** | `no_purchase_intent` | — | `missing_product_code` | `missing_product_code` | `missing_quantity` | `invalid_quantity` | `invalid_quantity` | `invalid_quantity` | `uncertain_intent` | `ambiguous_quantity` | `invalid_quantity` | `ambiguous_quantity`, `missing_product_code` | `missing_product_code`, `missing_quantity`, `uncertain_intent` |
 
 (clarify = `needs_clarification`.) Quy tắc rút ra: có `quantity_issue` thì không thêm `missing_quantity` hay `uncertain_intent`; chỉ R2 ra đơn (`test_only_one_column_allows_an_order`).
+
+### D. Ma trận truy vết yêu cầu ↔ test (M3.5)
+Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract `contracts/examples/*.v1.json` (CT), ADR trong [ARCHITECTURE.md](ARCHITECTURE.md), và giới hạn đối chiếu với Commerce (CM). Mỗi ô test có dạng `file::test`; `tests/test_test_plan_doc.py::test_traceability_references_exist` kiểm các tham chiếu này còn tồn tại.
+
+| Mã | Yêu cầu | Nguồn | Test |
+|---|---|---|---|
+| REQ-01 | Input phải là `comment.created` | CLAUDE, CT | `test_process_comment.py::test_wrong_event_type_returns_error`, `test_process_comment.py::test_missing_event_type_returns_error` |
+| REQ-02 | Chỉ nhận `schema_version` 1 (số nguyên thật) | CLAUDE, CT | `test_process_comment.py::test_unsupported_schema_version`, `test_process_comment.py::test_bool_true_fails_schema_version` |
+| REQ-03 | ID bắt buộc là chuỗi, đủ trường | CLAUDE, CT | `test_process_comment.py::test_missing_required_field_returns_error`, `test_process_comment.py::test_valid_event_passes_through_ids` |
+| REQ-04 | `occurred_at` ISO-8601 có múi giờ | CLAUDE, CT | `test_process_comment.py::test_missing_timezone_returns_error`, `test_process_comment.py::test_z_timezone_passes` |
+| REQ-05 | Chuẩn hoá NFC / casefold trước khi xét | CLAUDE | `test_intent_decision.py::test_decomposed_unicode_negation_is_recognized`, `test_parse_intent.py::test_decomposed_unicode_purchase_keyword_is_detected` |
+| REQ-06 | Guard chặn phủ định, câu hỏi, điều kiện, nhiều mã, không gọi AI | CLAUDE, ADR-03 | `test_intent_decision.py::test_guarded_language_never_calls_ai`, `test_ai_first.py::test_guarded_comments_never_reach_the_ai` |
+| REQ-07 | AI chỉ được gọi khi regex confidence `low` và được phép dùng AI | CLAUDE | `test_intent_decision.py::test_offline_low_confidence_is_not_a_purchase_candidate`, `test_ai_first.py::test_low_confidence_goes_to_the_ai_with_the_catalogue`, `test_ai_first.py::test_clear_order_never_pays_for_ai` |
+| REQ-08 | `decision` ∈ {`no_purchase`, `needs_clarification`, `purchase_candidate`} kèm `reason_codes`; chỉ đủ mã + số lượng + confidence cao mới ra đơn | CLAUDE | `test_decision_table.py::test_apply_decision_table`, `test_decision_table.py::test_only_one_column_allows_an_order` |
+| REQ-09 | Kết quả AI qua cùng cổng quyết định, không thêm dữ liệu không có bằng chứng | CLAUDE | `test_intent_decision.py::test_gemini_result_uses_same_decision_policy`, `test_ai_evidence.py::test_conflicting_ai_fields_cannot_replace_comment_evidence` |
+| REQ-10 | Lỗi AI (SDK) giữ `status=error` + `error_type`, không hạ thành hỏi lại | CLAUDE | `test_gemini_budget.py::test_processor_timeout_preserves_context_without_sensitive_logs`, `test_ai_unavailable.py::test_configuration_errors_still_raise` |
+| REQ-11 | `gemini_rest` lỗi tạm thời → fallback regex, không bao giờ `purchase_candidate` | ADR-01 | `test_ai_unavailable.py::test_fallback_error_is_never_purchase_candidate` |
+| REQ-12 | `GEMINI_MAX_RETRIES` chỉ nhận 0/1/2, sai thì `ai_configuration` trước khi gọi HTTP | CLAUDE | `test_gemini_retry_config.py::test_invalid_retry_configuration_fails_before_http`, `test_gemini_retry_config.py::test_retry_environment_controls_http_attempts` |
+| REQ-13 | Ngân sách thời gian Gemini: timeout HTTP hữu hạn, backoff không vượt ngân sách | CLAUDE | `test_gemini_budget.py::test_sdk_timeout_is_finite_milliseconds_and_retries_disabled`, `test_gemini_budget.py::test_backoff_cannot_consume_or_exceed_remaining_budget` |
+| REQ-14 | Lambda mặc định `use_ai=False`, bật bằng `AI_WORKER_USE_AI` | CLAUDE | `test_lambda_handler.py::test_handler_passes_use_ai_true_when_configured`, `test_lambda_handler.py::test_use_ai_enabled_invalid_fails_safely` |
+| REQ-15 | `batchItemFailures` theo `messageId` thật, lỗi một record không làm hỏng cả batch | CLAUDE | `test_lambda_handler.py::test_mixed_batch_reports_only_failures_and_continues`, `test_lambda_handler.py::test_missing_body_is_failed_without_fabricating_an_id` |
+| REQ-16 | Publish `ai-worker.intent-result` v1 khi có `COMMERCE_RESULT_QUEUE_URL`; lỗi publish → record lỗi | CLAUDE | `test_lambda_handler.py::test_configured_result_queue_receives_versioned_result_with_exact_content`, `test_lambda_handler.py::test_result_publish_failure_fails_only_that_record` |
+| REQ-17 | Kết quả `comment.analyzed` v1 giữ nguyên ID; xoá input chỉ sau khi gửi kết quả | CT | `test_sqs_worker.py::test_build_result_preserves_ids_and_intent`, `test_sqs_worker.py::test_input_is_deleted_only_after_result_send` |
+| REQ-18 | Không bao giờ log nội dung comment | CLAUDE, D-10 | `test_log_privacy.py::test_parser_ai_paths_never_log_comment`, `test_log_privacy.py::test_processor_ai_paths_never_log_comment` |
+| REQ-19 | ID trong log bị ẩn nếu không khớp bộ ký tự ID mờ | CLAUDE, D-12 | `test_lambda_handler.py::test_unsafe_log_identifiers_are_redacted`, `test_log_privacy.py::test_catalogue_failure_logs_only_opaque_session_ids` |
+| REQ-20 | Lambda ZIP chỉ gồm `MODULES`, chạy không cần site-packages; AI bật thì đi `gemini_rest` | CLAUDE, ADR-01 | `test_lambda_package.py::test_zip_contains_only_required_source_with_linux_read_permissions`, `test_lambda_package.py::test_zip_import_and_execution_without_site_packages_or_network`, `test_lambda_package.py::test_isolated_zip_with_ai_enabled_routes_to_gemini_rest` |
+| REQ-21 | CLI demo và smoke mặc định offline; chỉ `--allow-ai` mới gọi AI | CLAUDE | `test_local_cli.py::test_offline_mode_never_calls_ai_with_key_present`, `test_gemini_smoke.py::test_default_and_dry_run_never_enable_ai` |
+| REQ-22 | Luật mã sản phẩm: 1–50 ký tự `[A-Za-z0-9-]`, có số hoặc `-`; mã thật của Commerce nhận ra được | D-13, ADR-03 | `test_product_code_rule.py::test_real_seed_codes_are_recognized_without_ai`, `test_product_code_rule.py::test_rule_boundaries` |
+| REQ-23 | Số lượng trong 1..100 theo schema Commerce | CM, D-16 | `test_boundaries.py::test_quantity_boundaries`, `test_boundaries.py::test_ai_path_gate_enforces_the_same_quantity_limit` |
+| REQ-24 | Comment không dấu xử lý như bản có dấu | D-11 | `test_accent_free.py::test_compact_form_decision_matches_accented_twin`, `test_accent_free.py::test_unaccented_clear_orders_take_the_regex_path` |
+| REQ-25 | Không tự chọn một giá trị khi khách nêu nhiều size/màu | ADR-01 (không tạo đơn sai), D-14 | `test_equivalence_classes.py::test_several_attribute_values_must_not_pick_one` (**`xfail`**: lỗi D-14 còn mở) |
+
+Yêu cầu chưa có test tự động:
+- **Docker image chỉ chạy offline và từ chối `--allow-ai`** (CLAUDE): `Dockerfile` không được dựng trong pytest hay CI; hành vi từ chối dựa vào CLI và đã có `test_local_cli.py`, nhưng image thì chưa có test. Cần quyết định có dựng image trong CI không (đụng workflow → cần duyệt).
+- **Commerce khử trùng theo `event_id`** (CLAUDE): thuộc phía Commerce, ngoài phạm vi pytest ai-worker.
+- **Candidate còn phải qua SKU, giá, tồn kho ở Commerce** (CLAUDE): phía Commerce; worker chỉ có test mã bịa đúng dạng đi tiếp (`test_product_code_rule.py::test_invented_codes_in_the_right_format_go_on_to_commerce`).
