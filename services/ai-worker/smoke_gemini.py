@@ -19,7 +19,7 @@ AI_ERRORS = {"ai_timeout", "ai_network", "ai_rate_limit", "ai_transient",
              "ai_authentication", "ai_configuration", "ai_invalid_response"}
 REASONS = {"missing_product_code", "missing_quantity", "invalid_quantity",
            "ambiguous_quantity", "uncertain_intent", "multiple_products",
-           "ambiguous_color", "question", "ambiguous_question", "explicit_negation",
+           "ambiguous_color", "missing_size", "question", "ambiguous_question", "explicit_negation",
            "ambiguous_negation", "conditional_purchase", "no_purchase_intent"}
 
 

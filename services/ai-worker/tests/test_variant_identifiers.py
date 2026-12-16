@@ -119,7 +119,8 @@ def test_a1_alternative_color_guard_still_precedes_variant_extraction(content):
 
 @pytest.mark.parametrize("content,color", [
     ("Chốt CAM-12 hoặc đỏ 2 cái", "đỏ"),
-    ("Chốt SKU-123-CAM hay be 2 cái", "be"),
+    # "be" trần là dạng dễ nhầm (bé), chỉ là màu khi có nhãn "màu" (D-15).
+    ("Chốt SKU-123-CAM hay màu be 2 cái", "be"),
 ])
 def test_identifier_color_is_not_an_alternative_to_an_external_color(content, color):
     with patch("parse_intent._try_gemini", side_effect=AssertionError("AI forbidden")) as ai:
