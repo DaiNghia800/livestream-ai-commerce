@@ -1,0 +1,6 @@
+# Dev-only tools (coverage, mutation testing). Not shipped: the Lambda ZIP
+# packs only MODULES from scripts/build_lambda_zip.py, the Docker image copies
+# its files explicitly, and CI installs requirements.txt only.
+-r requirements.txt
+pytest-cov>=7.1.0,<8
+mutmut>=3.10.0,<4
