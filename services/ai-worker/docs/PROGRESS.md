@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-16, sau merge #97): `861 passed, 1 xfailed` (xfail strict = D-11), 0 skip.
 
 ## Task tiếp theo
-- **M3.0** (D-13, mức Cao): đọc cách Commerce validate mã sản phẩm và có đối chiếu kết quả AI với danh mục không; nếu có thì sửa luật nhận dạng mã ở worker theo đúng validation của Commerce.
+- **M3.0** (D-13, mức Cao): bước a xong; bước b chờ leader chọn cách nhận dạng mã (xem Nhật ký 2026-12-16).
 
 ## Checklist
 
@@ -79,3 +79,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | Leader trả lời: sửa D-10 ngay; Q1 giữ guard-first (ADR-03); Q2 kiểm mã thật; D-11 sang M3.1; bỏ skip 21 test | — |
 | 2026-12-16 | Sửa D-10 (`a985a73`) + D-12 (`87b7622`); bỏ skip 20 test (`698ef77`); viết lại 8 test guard-first (`672cf35`); D-11 thành xfail strict (`c021321`); ADR-03; ghi D-13; M2 xong | 861 passed, 1 xfailed, 0 skipped |
 | 2026-12-16 | Leader: merge PR #97 (`a52a48d`), gỡ chặn deploy; D-13 lên mức Cao, làm M3.0 | CI PR #97 xanh |
+| 2026-12-16 | M3.0 bước a (chỉ đọc): Commerce đối chiếu mã AI với `products.code` / `product_skus.sku_code` / `ai_code` của phiên, khớp chính xác không phân biệt hoa thường, phải ra đúng 1 SKU, không thì `SKU_NOT_FOUND`; validate mã chỉ là chuỗi trim 1–50 (zod `product.schema.ts`, `VARCHAR(50)`), không có regex. Dừng ở bước b: không có ngữ pháp ký tự để "lấy từ validation thật", chờ leader | 861 passed, 1 xfailed |
