@@ -106,7 +106,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (M3.3). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **976 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (M3.4). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **990 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -124,6 +124,7 @@ Cách xếp mức:
 | `test_architecture_doc.py` | doc | 6 | 0 |
 | `test_boundaries.py` | unit | 21 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
+| `test_decision_table.py` | unit | 14 | 0 |
 | `test_equivalence_classes.py` | unit | 33 | 2 |
 | `test_gemini_budget.py` | integration | 29 | 0 |
 | `test_gemini_client.py` | unit | 25 | 0 |
@@ -152,11 +153,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 818 | 2 |
+| unit | 832 | 2 |
 | integration | 142 | 0 |
 | package | 8 | 0 |
 | doc | 8 | 0 |
-| **Tổng** | **976** | **2** |
+| **Tổng** | **990** | **2** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -282,4 +283,16 @@ Biên lấy từ validation thật của Commerce, không tự đặt. Test: `te
 | | | không từ mua | `None` |
 
 #### C.4 Bảng quyết định `apply_decision` (M3.4)
-Điền ở M3.4.
+`apply_decision` là cổng chung cho kết quả regex và AI. Mỗi cột có đúng một ca trong `tests/test_decision_table.py::test_apply_decision_table` (id = mã cột). "—" là không ảnh hưởng. Số lượng "hợp lệ" là `int` trong 1..100 (D-16); `bool` không tính là `int`.
+
+| Điều kiện / Kết quả | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8 | R9 | R10 | R11 | R12 | R13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `has_intent` | F | T | T | T | T | T | T | T | T | T | T | T | T |
+| Mã | — | có | `None` | rỗng | có | có | có | có | có | có | có | `None` | `None` |
+| Số lượng | — | 2 | 2 | 2 | `None` | 0 | 101 | `True` | 2 | `None` | `None` | `None` | `None` |
+| `confidence` | — | high | high | high | high | high | high | high | low | high | low | high | low |
+| `quantity_issue` | — | — | — | — | — | — | — | — | — | ambiguous | invalid | ambiguous | — |
+| **decision** | no_purchase | **purchase_candidate** | clarify | clarify | clarify | clarify | clarify | clarify | clarify | clarify | clarify | clarify | clarify |
+| **reason_codes** | `no_purchase_intent` | — | `missing_product_code` | `missing_product_code` | `missing_quantity` | `invalid_quantity` | `invalid_quantity` | `invalid_quantity` | `uncertain_intent` | `ambiguous_quantity` | `invalid_quantity` | `ambiguous_quantity`, `missing_product_code` | `missing_product_code`, `missing_quantity`, `uncertain_intent` |
+
+(clarify = `needs_clarification`.) Quy tắc rút ra: có `quantity_issue` thì không thêm `missing_quantity` hay `uncertain_intent`; chỉ R2 ra đơn (`test_only_one_column_allows_an_order`).
