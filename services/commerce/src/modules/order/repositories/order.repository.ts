@@ -393,6 +393,30 @@ export async function applyBestPrice(
 }
 
 /**
+ * Số món và tiền hàng của đơn NẾU áp giá tốt nhất ngay bây giờ.
+ *
+ * Chỉ đọc, cùng công thức LEAST với applyBestPrice. Dùng để báo giá
+ * vận chuyển TRƯỚC khi mở transaction xác nhận: gọi hãng mất tới vài
+ * giây, không được ôm kết nối và khoá dòng đơn trong lúc chờ. Trong
+ * transaction, applyBestPrice chạy thật rồi đối chiếu lại với số này.
+ */
+export async function previewGoodsAtBestPrice(
+  client: PoolClient,
+  orderId: string
+): Promise<{ itemCount: number; goodsAmount: string }> {
+  const result = await client.query<{ itemCount: number; goodsAmount: string }>(
+    `SELECT COALESCE(SUM(oi.quantity), 0)::int AS "itemCount",
+            COALESCE(SUM(oi.quantity * LEAST(oi.unit_price, COALESCE(s.price, oi.unit_price))), 0)::text
+              AS "goodsAmount"
+       FROM order_items oi
+       LEFT JOIN product_skus s ON s.id = oi.sku_id
+      WHERE oi.order_id = $1`,
+    [orderId]
+  );
+  return result.rows[0];
+}
+
+/**
  * BẪY-10: tìm thứ khách đang chốt dở trong phiên để huỷ theo ý họ.
  *
  * Khách gõ "thôi k lấy nữa" thì đóng đơn nháp của họ ngay, và trả tồn
