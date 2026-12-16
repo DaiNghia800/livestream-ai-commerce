@@ -41,11 +41,10 @@ def test_identifier_punctuation_and_case_preserve_the_full_code(token, expected)
 
 @pytest.mark.parametrize("token", [
     "A12_B05", "A12--B05", "A12/RED", "A12.RED", "đA12", "A12đ",
-    "AO01TFORMRONG", "AO-SM-LUA", "A" * 48 + "123",
+    "AO01TFORMRONG", "A" * 48 + "123",
     "SP-POLO-012XYZ", "SP-LINEN-001/RED", "SP-LINEN-001_OLD",
     "_A12_", "A12+RED",
 ])
-@pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
 def test_unsupported_identifiers_are_not_truncated_or_repaired(token):
     content = f"Chốt {token} 2 cái"
     with patch("parse_intent._try_gemini", side_effect=AssertionError("AI forbidden")) as ai:
@@ -55,6 +54,22 @@ def test_unsupported_identifiers_are_not_truncated_or_repaired(token):
     assert result["product_code"] is None
     assert "missing_product_code" in result["reason_codes"]
     assert result["raw"] == content
+
+
+@pytest.mark.parametrize("code", [
+    # Mã sản phẩm / SKU thật trong services/commerce/scripts/seed-livestream-data.ts.
+    "AO-SM-LUA", "VAY-MAXI-HOA", "SM-LUA-TRANG-M",
+])
+def test_real_codes_without_digits_are_not_blocked_before_the_ai(code):
+    # Leader 2026-12-16 (Q2): mã thật kiểu này có trong seed Commerce nên không
+    # được chặn trước AI. Kết quả cuối hiện vẫn bị ngữ pháp mã MVP loại (D-13),
+    # nên test này chỉ khẳng định đường tới AI, không khẳng định quyết định.
+    reply = {"has_intent": True, "confidence": "high", "source": "gemini",
+             "product_code": code, "color": None, "size": None, "quantity": 2, "raw": ""}
+    with patch("parse_intent._try_ai", return_value=reply) as ai:
+        result = parse_purchase_intent(f"Chốt {code} 2 cái")
+    ai.assert_called_once()
+    assert result["raw"] == f"Chốt {code} 2 cái"
 
 
 @pytest.mark.parametrize("unsupported", [

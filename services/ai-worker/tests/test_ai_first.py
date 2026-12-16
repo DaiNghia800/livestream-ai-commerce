@@ -53,7 +53,6 @@ class TestAvailability:
 
 
 class TestRouting:
-    @pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
     @patch("parse_intent.fetch_catalogue", return_value=CATALOGUE)
     @patch("parse_intent._try_ai")
     def test_clear_order_never_pays_for_ai(self, mock_ai, _cat):
@@ -62,7 +61,6 @@ class TestRouting:
         assert result["decision"] == "purchase_candidate"
         assert result["source"] == "regex"
 
-    @pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
     @patch("parse_intent.fetch_catalogue", return_value=CATALOGUE)
     @patch("parse_intent._try_ai")
     def test_pure_chatter_is_dropped_without_ai(self, mock_ai, _cat):
