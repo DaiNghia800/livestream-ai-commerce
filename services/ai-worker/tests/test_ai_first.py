@@ -1,6 +1,9 @@
 """
-AI-first flow: with an AI key configured the AI decides everything the regex
-fast path cannot settle, and it receives the livestream's product list.
+AI routing with a key configured, under the guard-first rule (ADR-03):
+guard_comment and the regex fast path settle what they can without the AI;
+only low-confidence comments reach the AI, with the livestream's product
+list when a session is known. (File name kept from the earlier AI-first
+design for history.)
 
 Providers are mocked at parse_intent._try_ai; the catalogue fetch is mocked
 at catalogue.urllib.request.urlopen.
@@ -68,35 +71,49 @@ class TestRouting:
         mock_ai.assert_not_called()
         assert result["decision"] == "no_purchase"
 
-    @pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
-    @pytest.mark.parametrize("content", [
-        # Lưới regex cũ chặn: "hoi" (hơi), nhiều mã, câu hỏi, phủ định mập mờ.
-        "shop co ve ban do ngon nhi, tao muon mua hoi nhieu ti, 100 cai SHIPDEMO-mve51bb3-M va 100 cai A12-DEN-M",
-        "Chốt A12 2 cái và B05 3 cái",
-        "mua A12 2 cái được không?",
-        "Không lấy A12, lấy B05 2 cái",
-        # Không có từ mua nhưng có số / mã.
-        "SHIPDEMO-mve51bb3-M 5 cái nữa",
-        "a nham 10 cai",
-        # Tên sản phẩm thay vì mã.
-        "ok the cho 5 cai ao thun demo de",
+    # ADR-03 (leader 2026-12-16): guard-first. Những câu guard hoặc regex đã
+    # quyết thì không bao giờ tới AI, kể cả khi có key và có danh mục.
+    @pytest.mark.parametrize("content,decision,reason", [
+        # Câu hỏi.
+        ("mua A12 2 cái được không?", "needs_clarification", "ambiguous_question"),
+        # Câu phủ định.
+        ("Không lấy A12, lấy B05 2 cái", "needs_clarification", "ambiguous_negation"),
+        # Câu nhiều mã.
+        ("Chốt A12 2 cái và B05 3 cái", "needs_clarification", "multiple_products"),
+        ("shop co ve ban do ngon nhi, tao muon mua hoi nhieu ti, 100 cai SHIPDEMO-mve51bb3-M va 100 cai A12-DEN-M",
+         "needs_clarification", "missing_product_code"),
+        # Mã lạ (ngoài ngữ pháp mã MVP, xem D-13) hoặc không có từ mua.
+        ("SHIPDEMO-mve51bb3-M 5 cái nữa", "no_purchase", "no_purchase_intent"),
+        ("a nham 10 cai", "no_purchase", "no_purchase_intent"),
     ])
     @patch("parse_intent.fetch_catalogue", return_value=CATALOGUE)
     @patch("parse_intent._try_ai")
-    def test_everything_else_goes_to_the_ai_with_the_catalogue(self, mock_ai, mock_cat, content):
-        mock_ai.return_value = ai_says("purchase", [{"product_code": "A12-DEN-M", "quantity": 2}])
+    def test_guarded_comments_never_reach_the_ai(self, mock_ai, mock_cat, content, decision, reason):
+        result = parse_purchase_intent(content, session_id=SESSION)
+        mock_ai.assert_not_called()
+        mock_cat.assert_not_called()
+        assert result["decision"] == decision
+        assert reason in result["reason_codes"]
+        assert result["raw"] == content
+
+    @patch("parse_intent.fetch_catalogue", return_value=CATALOGUE)
+    @patch("parse_intent._try_ai")
+    def test_low_confidence_goes_to_the_ai_with_the_catalogue(self, mock_ai, mock_cat):
+        # Tên sản phẩm thay vì mã: guard cho qua, regex không chắc → AI kèm danh mục.
+        content = "ok the cho 5 cai ao thun demo de"
+        mock_ai.return_value = ai_says("purchase", [{"product_code": "A12-DEN-M", "quantity": 5}])
         parse_purchase_intent(content, session_id=SESSION)
-        mock_ai.assert_called_once()
-        assert mock_ai.call_args.args[0] == content
-        assert mock_ai.call_args.args[1] == CATALOGUE
+        mock_ai.assert_called_once_with(content, CATALOGUE)
         mock_cat.assert_called_once_with(SESSION)
 
-    @pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
+    @patch("parse_intent.fetch_catalogue")
     @patch("parse_intent._try_ai")
-    def test_without_session_the_ai_gets_an_empty_catalogue(self, mock_ai):
+    def test_without_session_the_catalogue_is_not_fetched(self, mock_ai, mock_cat):
+        # Không có phiên thì không gọi Commerce; AI chỉ nhận nội dung comment.
         mock_ai.return_value = ai_says("purchase", [{"product_code": "A12", "quantity": 1}])
         parse_purchase_intent("lấy a12 1 cái")
-        assert mock_ai.call_args.args[1] == []
+        mock_cat.assert_not_called()
+        mock_ai.assert_called_once_with("lấy a12 1 cái")
 
 
 class TestDecisions:
