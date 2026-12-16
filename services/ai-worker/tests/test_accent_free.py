@@ -28,7 +28,6 @@ def test_unaccented_units_and_labels_count(content, expected):
     assert extract_quantity(content, None).value == expected
 
 
-@pytest.mark.xfail(strict=True, reason="D-11: unaccented '<mua> <mã> <số>' yields missing_quantity; fix in M3.1")
 def test_unaccented_compact_form_counts():
     # '<mua> <mã> <số>' không dấu, giống "Chốt A12 2".
     assert extract_quantity("chot a12 2", "A12").value == 2
@@ -99,3 +98,37 @@ def test_dung_and_cha_are_not_negations():
     with patch("parse_intent._try_ai", side_effect=AssertionError("AI must not be called")):
         result = parse_purchase_intent("Chot A12 2 cai de dung cho cha")
     assert result["decision"] == "purchase_candidate"
+
+
+# M3.1 / D-11: phân vùng tương đương có dấu ↔ không dấu cho dạng gọn
+# '<từ mua> [cho <người>] <mã> <số>'. Mỗi cặp phải cho cùng số lượng và cùng
+# quyết định; lớp "có dấu" là chuẩn đã đúng từ trước.
+COMPACT_PAIRS = [
+    ("chốt a12 2", "chot a12 2"),
+    ("đặt a12 2", "dat a12 2"),
+    ("lấy a12 2", "lay a12 2"),
+    ("mua a12 2", "mua a12 2"),
+    ("chốt cho em a12 2", "chot cho em a12 2"),
+    ("chốt cho mình a12 2", "chot cho minh a12 2"),
+    ("chốt cho tôi a12 2", "chot cho toi a12 2"),
+    ("chốt cho chị a12 2", "chot cho chi a12 2"),
+    ("đặt cho anh a12 2", "dat cho anh a12 2"),
+    ("chốt mã 5 2", "chot ma 5 2"),
+]
+
+
+@pytest.mark.parametrize("accented,unaccented", COMPACT_PAIRS)
+def test_compact_form_quantity_matches_accented_twin(accented, unaccented):
+    code = "MÃ 5" if "mã" in accented else "A12"
+    assert extract_quantity(accented, code).value == 2
+    assert extract_quantity(unaccented, code) == extract_quantity(accented, code)
+
+
+@pytest.mark.parametrize("accented,unaccented", COMPACT_PAIRS)
+def test_compact_form_decision_matches_accented_twin(accented, unaccented):
+    with patch("parse_intent._try_ai", side_effect=AssertionError("AI must not be called")):
+        twin = parse_purchase_intent(accented, use_ai=False)
+        result = parse_purchase_intent(unaccented, use_ai=False)
+    assert result["decision"] == twin["decision"]
+    assert result["quantity"] == twin["quantity"]
+    assert result["reason_codes"] == twin["reason_codes"]

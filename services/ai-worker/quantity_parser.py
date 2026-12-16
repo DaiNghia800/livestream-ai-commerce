@@ -50,7 +50,13 @@ def extract_quantity(content: str, product_code: str | None) -> QuantityResult:
     numbers are never used as an arbitrary first/last-number fallback.
     """
     text = unicodedata.normalize("NFC", content).casefold()
-    masked = _PRODUCT_TOKEN.sub(lambda match: " " * len(match.group()), text)
+    masked = text
+    if product_code and not product_code.casefold().startswith("mã"):
+        # Che đúng mã đã nhận ra trước (luật D-13 rộng hơn _PRODUCT_TOKEN,
+        # vd. SP-POLO-012XYZ, A12--B05); _PRODUCT_TOKEN lo các mã còn lại.
+        code_span = re.compile(r"(?<![\w-])" + re.escape(product_code.casefold()) + r"(?![\w-])")
+        masked = code_span.sub(lambda match: " " * len(match.group()), masked)
+    masked = _PRODUCT_TOKEN.sub(lambda match: " " * len(match.group()), masked)
     numbers = list(re.finditer(r"(?<![\w.,/])" + _NUMBER, masked))
     candidates = []
     unrelated = []
@@ -90,7 +96,9 @@ def extract_quantity(content: str, product_code: str | None) -> QuantityResult:
             num = ma_match.group(1)
             pattern = rf"(?:mã|ma)(?:\s*(?:số|so))?\s*[:#-]?\s*{num}"
         compact = re.fullmatch(
-            r"\s*(?:chốt|mua|order|đặt|lấy)\s+(?:cho\s+(?:em|mình|tôi|anh|chị)\s+)?" + pattern
+            # Có dấu và không dấu như STRONG/WEAK_KEYWORDS ở parse_intent (D-11).
+            r"\s*(?:chốt|chot|mua|order|đặt|dat|lấy|lay)\s+"
+            r"(?:cho\s+(?:em|mình|minh|tôi|toi|anh|chị|chi)\s+)?" + pattern
             + r"\s+(?P<quantity>" + _NUMBER + r")\s*[.!]?\s*", text
         )
         if compact:

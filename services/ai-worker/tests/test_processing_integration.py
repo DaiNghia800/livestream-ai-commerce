@@ -310,7 +310,8 @@ def test_partial_numeric_tokens_preserve_context_without_ai(monkeypatch, content
     ("Chốt AT99-DEN-HE2023 2 cái", "purchase_candidate", "AT99-DEN-HE2023", None),
     ("Chốt SP-POLO-012 XX-POLO-012 2 cái", "needs_clarification", None, "multiple_products"),
     ("Cho SP-POLO-012 XX-POLO-012 2 cái", "needs_clarification", None, "multiple_products"),
-    ("Chốt AO01TFORMRONG 2 cái", "needs_clarification", None, "missing_product_code"),
+    ("Chốt AO01TFORMRONG 2 cái", "purchase_candidate", "AO01TFORMRONG", None),  # mã thật (D-13)
+    ("Chốt A12/RED 2 cái", "needs_clarification", None, "missing_product_code"),
 ])
 def test_complete_product_identifiers_preserve_context_without_ai(
     monkeypatch, content, decision, code, reason

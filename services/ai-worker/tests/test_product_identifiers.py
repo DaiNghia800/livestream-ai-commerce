@@ -40,9 +40,11 @@ def test_identifier_punctuation_and_case_preserve_the_full_code(token, expected)
 
 
 @pytest.mark.parametrize("token", [
-    "A12_B05", "A12--B05", "A12/RED", "A12.RED", "đA12", "A12đ",
-    "AO01TFORMRONG", "A" * 48 + "123",
-    "SP-POLO-012XYZ", "SP-LINEN-001/RED", "SP-LINEN-001_OLD",
+    # Ngoài luật mã D-13. A12--B05, AO01TFORMRONG, SP-POLO-012XYZ đã thành
+    # hợp lệ: xem test_product_code_rule.py.
+    "A12_B05", "A12/RED", "A12.RED", "đA12", "A12đ",
+    "A" * 48 + "123",
+    "SP-LINEN-001/RED", "SP-LINEN-001_OLD",
     "_A12_", "A12+RED",
 ])
 def test_unsupported_identifiers_are_not_truncated_or_repaired(token):
@@ -56,24 +58,27 @@ def test_unsupported_identifiers_are_not_truncated_or_repaired(token):
     assert result["raw"] == content
 
 
-@pytest.mark.parametrize("code", [
-    # Mã sản phẩm / SKU thật trong services/commerce/scripts/seed-livestream-data.ts.
-    "AO-SM-LUA", "VAY-MAXI-HOA", "SM-LUA-TRANG-M",
+@pytest.mark.parametrize("content", [
+    "Chốt A12 ship-nhanh 2 cái",
+    "Chốt A12 web-cam 2 cái",
+    "CHỐT A12 SHIP-NHANH 2 CÁI",
 ])
-def test_real_codes_without_digits_are_not_blocked_before_the_ai(code):
-    # Leader 2026-12-16 (Q2): mã thật kiểu này có trong seed Commerce nên không
-    # được chặn trước AI. Kết quả cuối hiện vẫn bị ngữ pháp mã MVP loại (D-13),
-    # nên test này chỉ khẳng định đường tới AI, không khẳng định quyết định.
-    reply = {"has_intent": True, "confidence": "high", "source": "gemini",
-             "product_code": code, "color": None, "size": None, "quantity": 2, "raw": ""}
-    with patch("parse_intent._try_ai", return_value=reply) as ai:
-        result = parse_purchase_intent(f"Chốt {code} 2 cái")
-    ai.assert_called_once()
-    assert result["raw"] == f"Chốt {code} 2 cái"
+def test_unaccented_hyphenated_words_are_read_as_codes(content):
+    """Characterization test cho hành vi hiện tại (leader 2026-12-16, D-13).
+
+    Giới hạn đã chấp nhận: tới khi có ADR-04, từ có gạch nối không dấu được coi
+    là mã; hướng sai an toàn (hỏi lại / SKU_NOT_FOUND), không tạo đơn sai.
+    """
+    with patch("parse_intent._try_gemini", side_effect=AssertionError("AI forbidden")) as ai:
+        result = parse_purchase_intent(content)
+    ai.assert_not_called()
+    assert result["decision"] == "needs_clarification"
+    assert result["reason_codes"] == ["multiple_products"]
+    assert result["product_code"] is None
 
 
 @pytest.mark.parametrize("unsupported", [
-    "AO01TFORMRONG", "SP-POLO-012XYZ", "A12/RED",
+    "A12_B05", "đA12", "A12/RED",
 ])
 def test_a_supported_code_does_not_hide_an_unsupported_identifier(unsupported):
     with patch("parse_intent._try_gemini", side_effect=AssertionError("AI forbidden")) as ai:
@@ -157,10 +162,7 @@ def test_complete_identifiers_preserve_a1_a2_guards(tail, reason):
 
 
 @pytest.mark.parametrize("content", [
-    "Chốt A12 ship-nhanh 2 cái",
     "Chốt A12 giao-hàng 2 cái",
-    "Chốt A12 web-cam 2 cái",
-    "CHỐT A12 SHIP-NHANH 2 CÁI",
     "Chốt A12 2 cái, cảm ơn shop",
     "Chốt A12 giá 200k, 2 cái",
     "Chốt A12 +2cái",
