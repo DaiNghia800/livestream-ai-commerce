@@ -4,14 +4,12 @@
 Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
 
 ## Trạng thái hiện tại
-- Mốc đang làm: **M2 (TEST_PLAN) xong**, nhánh `feat/ai-worker-m2-test-plan`, chờ PR vào `dev`. M1 đã merge qua PR #94 (`5c89ff8`).
-- M0 xong, merge qua PR #90; ngoại lệ fallback `gemini_rest` được leader duyệt 2026-12-12.
-- **Chặn deploy Lambda cho tới khi PR M2 merge** (D-10, leader 2026-12-16).
-- Test (2026-12-16, nhánh `feat/ai-worker-m2-test-plan`): `861 passed, 1 xfailed` (xfail strict = D-11), 0 skip.
+- Mốc đang làm: **M3 (hộp đen)**, nhánh `feat/ai-worker-m3-blackbox`. M2 đã merge vào `dev` qua PR #97 (`a52a48d`).
+- M0 merge qua PR #90, M1 qua PR #94. Đã gỡ chặn deploy sau D-10; deploy Lambda vẫn thuộc M6 (cần duyệt).
+- Test (2026-12-16, sau merge #97): `861 passed, 1 xfailed` (xfail strict = D-11), 0 skip.
 
 ## Task tiếp theo
-- **M3.1**: sửa D-11 (phân vùng có dấu / không dấu), gỡ `xfail` của `test_unaccented_compact_form_counts`.
-- Chờ leader: D-13 (ngữ pháp mã không khớp mã thật của Commerce).
+- **M3.0** (D-13, mức Cao): đọc cách Commerce validate mã sản phẩm và có đối chiếu kết quả AI với danh mục không; nếu có thì sửa luật nhận dạng mã ở worker theo đúng validation của Commerce.
 
 ## Checklist
 
@@ -36,6 +34,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M2.3 (TD-14) Phân loại 33 test skip (ban đầu 34, M2.0 gỡ 1): xoá / sửa cho chạy / `xfail(strict=True, reason="TD-14: ...")`. Xong khi: có bảng 33 dòng trong TEST_PLAN.md, mỗi dòng có quyết định + lý do. Quyết định nghiệp vụ chưa rõ thì dừng hỏi. Xong 2026-12-16 sau khi leader trả lời Q1/Q2; đã áp dụng luôn (suite không còn skip), nên M3.1 chỉ còn sửa D-11.
 
 ### M3. Kiểm thử hộp đen
+- [ ] M3.0 (D-13, leader 2026-12-16) Bước a, chỉ đọc: Commerce validate mã sản phẩm ở đâu (zod, ràng buộc DB, seed) và có đối chiếu mã trong kết quả AI với danh mục thật không. Bước b, nếu có đối chiếu: sửa luật nhận dạng mã ở worker theo đúng định dạng Commerce cho phép; test dùng mã thật trong seed (`AO-SM-LUA`, `VAY-MAXI-HOA`, `AO01TFORMRONG`, `SHIPDEMO-…-M` phải nhận ra được), mã bịa vẫn ra `needs_clarification`; định nghĩa lại "mã lạ" trong guard theo luật mới, cập nhật ADR-03 và TD-11. Bước c, nếu không đối chiếu: DỪNG, báo leader.
 - [ ] M3.1 (TD-14, D-11) Áp dụng phân loại ở M2.3 (phần lớn đã làm ở M2 theo quyết định leader 2026-12-16; còn sửa D-11 theo phân vùng có dấu / không dấu). Xong khi: `pytest` báo 0 test `skip` không có mã TD (`grep -rn "mark.skip" tests/` rỗng hoặc chỉ có mã TD).
 - [ ] M3.2 Phân vùng tương đương cho `parse_intent` (mã SP, màu, size, số lượng, có/không dấu). Xong khi: bảng lớp tương đương trong TEST_PLAN.md và mỗi lớp có ít nhất 1 test.
 - [ ] M3.3 Giá trị biên: số lượng (0, 1, max, âm, chữ), độ dài comment, ngưỡng confidence. Xong khi: test biên pass, giá trị biên ghi trong TEST_PLAN.md.
@@ -79,3 +78,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | M2.3 (chưa xong) phân loại 33 skip: bỏ skip 21, sửa code 2, chờ leader 10 (Q1, Q2); ghi D-10, D-11 | 799 passed, 33 skipped |
 | 2026-12-16 | Leader trả lời: sửa D-10 ngay; Q1 giữ guard-first (ADR-03); Q2 kiểm mã thật; D-11 sang M3.1; bỏ skip 21 test | — |
 | 2026-12-16 | Sửa D-10 (`a985a73`) + D-12 (`87b7622`); bỏ skip 20 test (`698ef77`); viết lại 8 test guard-first (`672cf35`); D-11 thành xfail strict (`c021321`); ADR-03; ghi D-13; M2 xong | 861 passed, 1 xfailed, 0 skipped |
+| 2026-12-16 | Leader: merge PR #97 (`a52a48d`), gỡ chặn deploy; D-13 lên mức Cao, làm M3.0 | CI PR #97 xanh |
