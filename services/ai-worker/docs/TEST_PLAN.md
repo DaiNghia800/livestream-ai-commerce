@@ -83,6 +83,8 @@ Danh sách task và tiêu chí xong nằm ở PROGRESS.md, mốc M2–M9. Thứ 
 - Local: Python 3.11+ (CI dùng 3.13), `pip install -r services/ai-worker/requirements.txt`, chạy từ Git root: `python -B -m pytest services/ai-worker/tests -q --tb=short -p no:cacheprovider --basetemp=<thư mục mới ngoài repo>`.
 - CI: job `ai-worker-test` trong `.github/workflows/ci.yml` (`pytest -v --tb=short`).
 - Không cần mạng, AWS hay API key.
+- Công cụ đo (chỉ dev, M4): `pip install -r services/ai-worker/requirements-dev.txt` (`pytest-cov`, `mutmut`). CI, Lambda ZIP và Docker không dùng file này.
+- Docker image: CI không dựng image. Logic offline có unit test (`test_docker_offline.py`); kiểm tra thủ công khi đổi `Dockerfile`: `docker build -f services/ai-worker/Dockerfile -t aiw-demo .`, `docker run --rm aiw-demo` (exit 0), `docker run --rm aiw-demo --allow-ai` (exit 2).
 
 ## 11. Trách nhiệm
 - Người phát triển AI Worker: viết test, chạy pytest, ghi DEFECTS.md và PROGRESS.md, mở PR vào `dev`.
@@ -106,7 +108,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-M4.0 D-14/D-15 Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1034 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+M4.2 Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1037 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -150,16 +152,17 @@ Cách xếp mức:
 | `test_test_plan_doc.py` | doc | 4 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
+| `test_white_box_branches.py` | unit | 3 | 0 |
 
 Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 874 | 0 |
+| unit | 877 | 0 |
 | integration | 142 | 0 |
 | package | 8 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **1034** | **0** |
+| **Tổng** | **1037** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -335,3 +338,38 @@ Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract
 Yêu cầu chưa có test tự động:
 - **Commerce khử trùng theo `event_id`** (CLAUDE): thuộc phía Commerce, ngoài phạm vi pytest ai-worker.
 - **Candidate còn phải qua SKU, giá, tồn kho ở Commerce** (CLAUDE): phía Commerce; worker chỉ có test mã bịa đúng dạng đi tiếp (`test_product_code_rule.py::test_invented_codes_in_the_right_format_go_on_to_commerce`).
+
+### E. Branch coverage (M4.1–M4.2)
+Lệnh (từ Git root, công cụ trong `requirements-dev.txt`):
+`python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp> --cov=services/ai-worker --cov-branch --cov-report=term-missing`
+(đặt `COVERAGE_FILE` ra ngoài repo để không để lại file `.coverage`).
+
+Số liệu 2026-12-16, nhánh `feat/ai-worker-m4-whitebox`, sau M4.2 (1037 test):
+
+| Module | Lệnh | Nhánh | % nhánh |
+|---|---|---|---|
+| `intent_policy.py` | 115/115 | 60/60 | 100.0% |
+| `parse_intent.py` | 157/160 | 52/54 | 96.3% |
+| `catalog.py` | 57/57 | 14/14 | 100.0% |
+| `product_codes.py` | 42/42 | 14/14 | 100.0% |
+| `quantity_parser.py` | 63/63 | 32/32 | 100.0% |
+| `process_comment.py` | 59/59 | 31/32 | 96.9% |
+| `lambda_handler.py` | 99/103 | 42/44 | 95.5% |
+| `gemini_client.py` | 90/92 | 31/32 | 96.9% |
+| `openai_client.py` | 68/71 | 19/22 | 86.4% |
+| `smoke_gemini.py` | 99/108 | 29/36 | 80.6% |
+| `scripts/build_lambda_zip.py` | 20/31 | 3/4 | 75.0% |
+| `gemini_rest.py` | 81/97 | 12/20 | 60.0% |
+| `prompt_text.py` | 49/70 | 22/38 | 57.9% |
+| `sqs_worker.py` | 26/40 | 4/10 | 40.0% |
+| `ai_errors.py`, `ai_prompt.py`, `catalogue.py`, `read_example.py` | đủ | đủ | 100.0% |
+
+Trước M4.2: `intent_policy.py` 59/62 (95.2%), `parse_intent.py` 51/54 (94.4%). M4.2 thêm `test_white_box_branches.py` (3 nhánh) và bỏ một kiểm tra thừa trong `_has_several_sizes` (nơi gọi đã kiểm `known_sizes`).
+
+Nhánh còn thiếu trong 2 module đích, không thể phủ trong cùng process:
+- `parse_intent.py:30-31` (`except ImportError` khi thiếu `catalogue.py`): chỉ xảy ra trong Lambda ZIP. Đã chạy thật trong subprocess của `test_lambda_package.py`, nhưng coverage không đo subprocess.
+- `parse_intent.py:106` (`confidence != "low"` sau khi đã loại `high`): `_regex_parse` chỉ trả `has_intent=True` với `high` hoặc `low`, nên nhánh này là code phòng thủ không tới được.
+- `parse_intent.py:382->384` (`raw_size` không có trong `size_map`): pattern dựng từ chính `known_sizes` và so khớp không phân biệt hoa thường, nên chuỗi khớp viết hoa luôn có trong `size_map`.
+
+Các module ngoài đích có số thấp (`sqs_worker.py`, `prompt_text.py`, `gemini_rest.py`): ghi nhận, chưa thuộc phạm vi M4.2.
+

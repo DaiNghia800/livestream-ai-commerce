@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-16, nhánh `feat/ai-worker-m4-whitebox`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- **M4.1**: đo branch coverage bằng `requirements-dev.txt`.
+- **M4.3**: mutation testing (`mutmut`) cho `parse_intent.py`, `intent_policy.py`.
 - Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18.
 
 ## Checklist
@@ -44,8 +44,8 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 
 ### M4. Kiểm thử hộp trắng
 - [x] M4.0 (leader 2026-12-16, task đầu M4) Sửa D-14 (nhiều size/màu → hỏi lại, dùng reason có sẵn `missing_size`/`ambiguous_color`, không tách đơn) và D-15 (màu không dấu; dạng dễ nhầm chỉ nhận sau `màu`/`mau`); Docker `--allow-ai`: unit test logic, không sửa workflow. Xong khi: gỡ hết `xfail` D-14/D-15, `test_variant_choice.py` và `test_docker_offline.py` pass.
-- [ ] M4.1 Đo branch coverage (`pytest --cov --cov-branch`). Xong khi: số liệu thật cho từng module ghi vào Nhật ký. Thêm dependency dev phải qua npm/pip đúng quy trình, không sửa lockfile tay.
-- [ ] M4.2 Bổ sung test cho nhánh chưa phủ trong `parse_intent.py`, `intent_policy.py`. Xong khi: branch coverage 2 module này ≥ 90% (hoặc ghi lý do nhánh không thể phủ).
+- [x] M4.1 Đo branch coverage (`pytest --cov --cov-branch`). Xong khi: số liệu thật cho từng module ghi vào Nhật ký. Thêm dependency dev phải qua npm/pip đúng quy trình, không sửa lockfile tay.
+- [x] M4.2 Bổ sung test cho nhánh chưa phủ trong `parse_intent.py`, `intent_policy.py`. Xong khi: branch coverage 2 module này ≥ 90% (hoặc ghi lý do nhánh không thể phủ).
 - [ ] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương).
 
 ### M5. Contract test + test ZIP
@@ -94,3 +94,5 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | M3.4 bảng quyết định `apply_decision`: 13 cột, mỗi cột một ca parametrize | 985 passed, 5 xfailed |
 | 2026-12-16 | M3.5 ma trận truy vết 25 yêu cầu (CLAUDE, contract, ADR, Commerce), 3 yêu cầu chưa có test tự động; thêm test kiểm tham chiếu ma trận. M3 xong | 987 passed, 5 xfailed |
 | 2026-12-16 | Leader: merge PR #98 (`484bad3`, CI xanh, diff không đụng commerce/realtime/workflows). M4.0: sửa D-14, D-15; test Docker offline; ghi TD-18 (Commerce self-heal) | 1034 passed, 0 xfail, 0 skip |
+| 2026-12-16 | M4.1 thêm `requirements-dev.txt` (`pytest-cov` 7.1.0, `mutmut` 3.10.0; không sửa `requirements.txt`/Dockerfile/workflow; ZIP vẫn 10 module, 67 096 byte chưa nén). Branch coverage: `intent_policy` 59/62 (95.2%), `parse_intent` 51/54 (94.4%), `catalog` 14/14, `product_codes` 14/14, `quantity_parser` 32/32, `process_comment` 31/32, `lambda_handler` 42/44, `gemini_client` 31/32, `openai_client` 19/22, `smoke_gemini` 29/36, `build_lambda_zip` 3/4, `gemini_rest` 12/20, `prompt_text` 22/38, `sqs_worker` 4/10 | 1034 passed |
+| 2026-12-16 | M4.2 `test_white_box_branches.py` (3 nhánh), bỏ kiểm tra thừa trong `_has_several_sizes`; `intent_policy` 60/60 (100%), `parse_intent` 52/54 (96.3%), 2 nhánh không tới được ghi ở TEST_PLAN phụ lục E | 1037 passed |
