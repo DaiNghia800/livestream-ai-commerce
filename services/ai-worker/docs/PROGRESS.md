@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-16, nhánh `feat/ai-worker-m2-test-plan`): `797 passed, 33 skipped` (33 skip là TD-14).
 
 ## Task tiếp theo
-- **M2.1**: hoàn thiện TEST_PLAN.md.
+- **M2.2**: kiểm kê test theo file và mức.
 
 ## Checklist
 
@@ -29,7 +29,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 
 ### M2. TEST_PLAN
 - [x] M2.0 (D-07, leader yêu cầu làm đầu tiên) Hồi sinh `test_ai_provider.py::test_low_confidence_goes_to_openai_when_key_is_set` (đang skip, TD-14) → chạy để chứng minh nó fail vì D-07 → sửa `parse_intent._ai_result` dùng đúng tham số `source`. Xong khi: test đó chạy (không skip) và pass, D-07 chuyển "Đã sửa" kèm commit, số skip giảm 1. Commit `cf8a13f`.
-- [ ] M2.1 Hoàn thiện [TEST_PLAN.md](TEST_PLAN.md): phạm vi, hạng mục test, tiêu chí đạt/dừng. Xong khi: mọi mục IEEE 829 rút gọn có nội dung, không còn "TODO".
+- [x] M2.1 Hoàn thiện [TEST_PLAN.md](TEST_PLAN.md): phạm vi, hạng mục test, tiêu chí đạt/dừng. Xong khi: mọi mục IEEE 829 rút gọn có nội dung, không còn "TODO". Commit: xem Nhật ký 2026-12-16.
 - [ ] M2.2 Kiểm kê test hiện có theo file và theo mức (unit/integration/package). Xong khi: tổng trong bảng khớp `pytest --collect-only -q`.
 - [ ] M2.3 (TD-14) Phân loại 34 test skip: xoá / sửa cho chạy / `xfail(strict=True, reason="TD-14: ...")`. Xong khi: có bảng 34 dòng trong TEST_PLAN.md, mỗi dòng có quyết định + lý do. Quyết định nghiệp vụ chưa rõ thì dừng hỏi.
 
@@ -72,3 +72,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-14 | M1.4 ADR-01, ADR-02; M1 xong | 796 passed, 34 skipped |
 | 2026-12-14 | Leader: merge PR #94; thêm M2.0 (D-07) làm task đầu M2 | 796 passed, 34 skipped (CI PR #94 xanh) |
 | 2026-12-16 | M2.0 sửa D-07, gỡ skip `test_low_confidence_goes_to_openai_when_key_is_set` | 797 passed, 33 skipped |
+| 2026-12-16 | M2.1 TEST_PLAN.md đủ 14 mục IEEE 829 rút gọn | 797 passed, 33 skipped |
