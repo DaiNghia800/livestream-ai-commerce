@@ -104,13 +104,23 @@ def process_comment_event(
         error_result["comment_id"] = event["comment_id"]
         return error_result
 
-    return {
+    clean_intent = intent
+    ai_unavailable = False
+    if isinstance(intent, dict) and "error_type" in intent:
+        clean_intent = dict(intent)
+        if clean_intent.pop("error_type", None) == "ai_unavailable":
+            ai_unavailable = True
+
+    res = {
         "status": "ok",
         "event_id": event["event_id"],
         "comment_id": event["comment_id"],
         "session_id": event["session_id"],
         "customer_id": event["customer_id"],
         "content": content,
-        "intent": intent,
+        "intent": clean_intent,
         "message": f"Processed: {content}",
     }
+    if ai_unavailable:
+        res["error_type"] = "ai_unavailable"
+    return res
