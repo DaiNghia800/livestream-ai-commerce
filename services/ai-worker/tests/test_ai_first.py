@@ -1,14 +1,18 @@
 """
-AI-first flow: with an AI key configured the AI decides everything the regex
-fast path cannot settle, and it receives the livestream's product list.
+AI routing with a key configured, under the guard-first rule (ADR-03):
+guard_comment and the regex fast path settle what they can without the AI;
+only low-confidence comments reach the AI, with the livestream's product
+list when a session is known. (File name kept from the earlier AI-first
+design for history.)
 
 Providers are mocked at parse_intent._try_ai; the catalogue fetch is mocked
-at catalogue.httpx.get.
+at catalogue.urllib.request.urlopen.
 """
 
+import json
+import urllib.error
 from unittest.mock import MagicMock, patch
 
-import httpx
 import pytest
 
 import catalogue
@@ -52,7 +56,6 @@ class TestAvailability:
 
 
 class TestRouting:
-    @pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
     @patch("parse_intent.fetch_catalogue", return_value=CATALOGUE)
     @patch("parse_intent._try_ai")
     def test_clear_order_never_pays_for_ai(self, mock_ai, _cat):
@@ -61,7 +64,6 @@ class TestRouting:
         assert result["decision"] == "purchase_candidate"
         assert result["source"] == "regex"
 
-    @pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
     @patch("parse_intent.fetch_catalogue", return_value=CATALOGUE)
     @patch("parse_intent._try_ai")
     def test_pure_chatter_is_dropped_without_ai(self, mock_ai, _cat):
@@ -69,35 +71,49 @@ class TestRouting:
         mock_ai.assert_not_called()
         assert result["decision"] == "no_purchase"
 
-    @pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
-    @pytest.mark.parametrize("content", [
-        # Lưới regex cũ chặn: "hoi" (hơi), nhiều mã, câu hỏi, phủ định mập mờ.
-        "shop co ve ban do ngon nhi, tao muon mua hoi nhieu ti, 100 cai SHIPDEMO-mve51bb3-M va 100 cai A12-DEN-M",
-        "Chốt A12 2 cái và B05 3 cái",
-        "mua A12 2 cái được không?",
-        "Không lấy A12, lấy B05 2 cái",
-        # Không có từ mua nhưng có số / mã.
-        "SHIPDEMO-mve51bb3-M 5 cái nữa",
-        "a nham 10 cai",
-        # Tên sản phẩm thay vì mã.
-        "ok the cho 5 cai ao thun demo de",
+    # ADR-03 (leader 2026-12-16): guard-first. Những câu guard hoặc regex đã
+    # quyết thì không bao giờ tới AI, kể cả khi có key và có danh mục.
+    @pytest.mark.parametrize("content,decision,reason", [
+        # Câu hỏi.
+        ("mua A12 2 cái được không?", "needs_clarification", "ambiguous_question"),
+        # Câu phủ định.
+        ("Không lấy A12, lấy B05 2 cái", "needs_clarification", "ambiguous_negation"),
+        # Câu nhiều mã.
+        ("Chốt A12 2 cái và B05 3 cái", "needs_clarification", "multiple_products"),
+        ("shop co ve ban do ngon nhi, tao muon mua hoi nhieu ti, 100 cai SHIPDEMO-mve51bb3-M va 100 cai A12-DEN-M",
+         "needs_clarification", "missing_product_code"),
+        # Mã lạ (ngoài ngữ pháp mã MVP, xem D-13) hoặc không có từ mua.
+        ("SHIPDEMO-mve51bb3-M 5 cái nữa", "no_purchase", "no_purchase_intent"),
+        ("a nham 10 cai", "no_purchase", "no_purchase_intent"),
     ])
     @patch("parse_intent.fetch_catalogue", return_value=CATALOGUE)
     @patch("parse_intent._try_ai")
-    def test_everything_else_goes_to_the_ai_with_the_catalogue(self, mock_ai, mock_cat, content):
-        mock_ai.return_value = ai_says("purchase", [{"product_code": "A12-DEN-M", "quantity": 2}])
+    def test_guarded_comments_never_reach_the_ai(self, mock_ai, mock_cat, content, decision, reason):
+        result = parse_purchase_intent(content, session_id=SESSION)
+        mock_ai.assert_not_called()
+        mock_cat.assert_not_called()
+        assert result["decision"] == decision
+        assert reason in result["reason_codes"]
+        assert result["raw"] == content
+
+    @patch("parse_intent.fetch_catalogue", return_value=CATALOGUE)
+    @patch("parse_intent._try_ai")
+    def test_low_confidence_goes_to_the_ai_with_the_catalogue(self, mock_ai, mock_cat):
+        # Tên sản phẩm thay vì mã: guard cho qua, regex không chắc → AI kèm danh mục.
+        content = "ok the cho 5 cai ao thun demo de"
+        mock_ai.return_value = ai_says("purchase", [{"product_code": "A12-DEN-M", "quantity": 5}])
         parse_purchase_intent(content, session_id=SESSION)
-        mock_ai.assert_called_once()
-        assert mock_ai.call_args.args[0] == content
-        assert mock_ai.call_args.args[1] == CATALOGUE
+        mock_ai.assert_called_once_with(content, CATALOGUE)
         mock_cat.assert_called_once_with(SESSION)
 
-    @pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
+    @patch("parse_intent.fetch_catalogue")
     @patch("parse_intent._try_ai")
-    def test_without_session_the_ai_gets_an_empty_catalogue(self, mock_ai):
+    def test_without_session_the_catalogue_is_not_fetched(self, mock_ai, mock_cat):
+        # Không có phiên thì không gọi Commerce; AI chỉ nhận nội dung comment.
         mock_ai.return_value = ai_says("purchase", [{"product_code": "A12", "quantity": 1}])
         parse_purchase_intent("lấy a12 1 cái")
-        assert mock_ai.call_args.args[1] == []
+        mock_cat.assert_not_called()
+        mock_ai.assert_called_once_with("lấy a12 1 cái")
 
 
 class TestDecisions:
@@ -154,22 +170,24 @@ class TestDecisions:
 
 
 class TestCatalogue:
-    @patch("catalogue.httpx.get")
-    def test_fetches_products_from_commerce_and_caches(self, mock_get, monkeypatch):
+    @patch("catalogue.urllib.request.urlopen")
+    def test_fetches_products_from_commerce_and_caches(self, mock_urlopen, monkeypatch):
         monkeypatch.setenv("COMMERCE_API_URL", "http://commerce.test/")
-        mock_get.return_value = MagicMock(json=lambda: {"data": CATALOGUE}, raise_for_status=lambda: None)
-        assert fetch_catalogue(SESSION) == CATALOGUE
-        assert fetch_catalogue(SESSION) == CATALOGUE
-        mock_get.assert_called_once()
-        assert mock_get.call_args.args[0] == f"http://commerce.test/api/livestreams/{SESSION}/products"
+        resp = MagicMock()
+        resp.read.return_value = json.dumps({"data": CATALOGUE}).encode("utf-8")
+        resp.__enter__.return_value = resp
+        mock_urlopen.return_value = resp
 
-    @patch("catalogue.httpx.get", side_effect=httpx.ConnectError("down"))
+        assert fetch_catalogue(SESSION) == CATALOGUE
+        assert fetch_catalogue(SESSION) == CATALOGUE
+        mock_urlopen.assert_called_once()
+        req = mock_urlopen.call_args.args[0]
+        assert req.full_url == f"http://commerce.test/api/livestreams/{SESSION}/products"
+
+    @patch("catalogue.urllib.request.urlopen", side_effect=Exception("down"))
     def test_unreachable_commerce_means_empty_catalogue(self, _get):
         assert fetch_catalogue(SESSION) == []
 
-    @patch("catalogue.httpx.get")
-    def test_http_error_means_empty_catalogue(self, mock_get):
-        def boom():
-            raise httpx.HTTPStatusError("500", request=MagicMock(), response=MagicMock())
-        mock_get.return_value = MagicMock(raise_for_status=boom)
+    @patch("catalogue.urllib.request.urlopen", side_effect=urllib.error.HTTPError("http://commerce.test", 500, "Server Error", {}, None))
+    def test_http_error_means_empty_catalogue(self, mock_urlopen):
         assert fetch_catalogue(SESSION) == []

@@ -1,0 +1,190 @@
+# Kiến trúc AI Worker
+
+Trạng thái: **hoàn thiện M1** (2026-12-14, xem [PROGRESS.md](PROGRESS.md)). Test `tests/test_architecture_doc.py` giữ tài liệu khớp với code. Tóm tắt ngắn nằm ở [CLAUDE.md](../../../CLAUDE.md) gốc, mục "AI Worker".
+
+## 1. Bối cảnh
+AI Worker không có DB. Nhận `comment.created` qua SQS, trả kết quả intent cho Commerce qua SQS. Commerce là nguồn sự thật; kết quả AI không tự cho phép tạo đơn.
+
+## 2. Thành phần (M1.1)
+Cột "ZIP" đối chiếu với `MODULES` trong [scripts/build_lambda_zip.py](../scripts/build_lambda_zip.py) (10 module, không có thư viện bên thứ ba). "stdlib" nghĩa là chỉ dùng thư viện chuẩn Python.
+
+| Module | Vai trò | Phụ thuộc | ZIP |
+|---|---|---|---|
+| `lambda_handler.py` | Transport Lambda: đọc `Records[].body` của batch SQS, gọi processor, publish kết quả, trả `batchItemFailures` | `process_comment`; `boto3` import lười (Lambda runtime có sẵn) | Có |
+| `sqs_worker.py` | Transport chạy local: long-poll queue input, gửi `comment.analyzed` sang queue kết quả rồi mới xoá input | `process_comment`, `dotenv`, `boto3` | Không |
+| `read_example.py` | CLI demo: đọc 1 file JSON event, in kết quả; mặc định offline | `process_comment` | Không |
+| `smoke_gemini.py` | Chạy các ca smoke trong `examples/gemini-smoke-cases.json` qua `read_example.py`; dry-run trừ khi có `--allow-ai` | subprocess tới `read_example.py` | Không |
+| `process_comment.py` | Lõi domain: validate contract `comment.created` v1, gọi `parse_purchase_intent`, đổi `AIParsingError` thành `status=error`; không biết transport | `parse_intent`, `catalog`, `ai_errors` | Có |
+| `parse_intent.py` | Điều phối: guard → regex → AI (khi cần) → quyết định; chọn provider AI, fallback khi `gemini_rest` lỗi tạm thời | `intent_policy`, `quantity_parser`, `product_codes`, `catalog`; lười: `openai_client`, `gemini_client` hoặc `gemini_rest`, `catalogue` | Có |
+| `intent_policy.py` | Luật nghiệp vụ thuần, không I/O: `guard_comment` (phủ định, câu hỏi, điều kiện, mã không hỗ trợ), `apply_decision` (cổng đầy đủ mã + số lượng + confidence), `apply_ai_decision` (cho kết quả dạng `kind` + `items`, hiện chỉ test gọi — TD-14) | `product_codes` | Có |
+| `quantity_parser.py` | Trích số lượng từ bằng chứng số rõ ràng; trả `issue` (`invalid_quantity`, `ambiguous_quantity`) thay vì đoán | stdlib | Có |
+| `product_codes.py` | Nhận diện mã sản phẩm theo ngữ pháp MVP (`A12`, `AO-12`, `mã 5`); che mã khỏi text trước khi tìm màu/size | stdlib | Có |
+| `catalog.py` | `CatalogProvider` (Protocol) + `StaticCatalog` mặc định: danh sách màu và size đã biết | stdlib | Có |
+| `catalogue.py` | Lấy danh sách sản phẩm của phiên từ Commerce (`GET /api/livestreams/{id}/products`), cache 60 s, lỗi thì trả rỗng. Hiện không bao giờ được gọi (TD-11) | stdlib (`urllib`) | Không (TD-10) |
+| `ai_errors.py` | `AIParsingError(error_type, message)`: lỗi AI có phân loại, xem mục 5 | stdlib | Có |
+| `prompt_text.py` | `SYSTEM_PROMPT`, `build_user_prompt`, kiểm tra tay schema JSON trả về (`validate_intent_dict`, `to_result`) | stdlib | Có |
+| `ai_prompt.py` | Bọc `prompt_text` + schema pydantic (`PurchaseIntentSchema`) cho các client dùng SDK | `pydantic`, `prompt_text` | Không |
+| `gemini_rest.py` | Client Gemini bằng `urllib` (chạy được trong ZIP); rate limit trong process (`GEMINI_MIN_INTERVAL_SECONDS`), không cache (ADR-02) | `ai_errors`, `prompt_text` | Có |
+| `gemini_client.py` | Client Gemini bằng SDK `google-genai`, retry có ngân sách thời gian (`GEMINI_MAX_RETRIES`) | `google-genai`, `httpx`, `pydantic`, `dotenv`, `ai_prompt`, `ai_errors` | Không |
+| `openai_client.py` | Client OpenAI, cùng hợp đồng kết quả và `error_type` với Gemini | `openai`, `pydantic`, `dotenv`, `ai_prompt`, `ai_errors` | Không |
+
+Chọn provider (`parse_intent.ai_provider`): có `OPENAI_API_KEY` thì dùng OpenAI, không thì Gemini. Với Gemini, `_try_gemini` thử import `gemini_client` trước; nếu `ImportError` (trường hợp Lambda ZIP) thì dùng `gemini_rest`. Hệ quả: cùng một lỗi AI, chạy local có SDK thì ném lỗi, còn trên Lambda thì có thể fallback (mục 5).
+
+## 3. Luồng xử lý (M1.1)
+Hàm vào duy nhất: `process_comment.process_comment_event(event, *, use_ai=True, catalog=None)`.
+
+```text
+event (dict)
+  │
+  ▼
+[1] Validate contract (process_comment.py)
+    event là object → event_type == "comment.created" → đủ REQUIRED_FIELDS
+    → schema_version là int và == 1 → 4 ID là chuỗi khác rỗng
+    → occurred_at ISO-8601 có múi giờ → content là chuỗi, strip() khác rỗng
+    sai ở bước nào → {status: "error", error_type: <mã input>}   (dừng)
+  │
+  ▼
+[2] intent_policy.guard_comment(content)          NFC + casefold, không I/O
+    câu hỏi / phủ định / điều kiện / mã không hỗ trợ
+    → trả luôn no_purchase hoặc needs_clarification     (dừng)
+  │ None
+  ▼
+[3] parse_intent._regex_parse(content)
+    không có từ mua mạnh/yếu → no_purchase              (apply_decision)
+    quantity_issue (số lượng sai/mơ hồ) → needs_clarification, KHÔNG hỏi AI
+    confidence "high" (từ mua mạnh + mã + ≥1 trường khác) → apply_decision
+    confidence "low" và use_ai=False → apply_decision (→ needs_clarification, uncertain_intent)
+  │ confidence "low" và use_ai=True
+  ▼
+[4] AI (_try_ai → OpenAI | gemini_client | gemini_rest)
+    thành công → _ground_ai_result: chỉ giữ mã/số lượng/màu/size AI trả về
+                 nếu khớp bằng chứng regex; lệch số lượng → invalid_quantity
+    AIParsingError → process_comment trả {status: "error", error_type}
+    gemini_rest lỗi tạm thời → AIRestFallbackError → regex, hạ
+                 purchase_candidate xuống needs_clarification, gắn ai_unavailable
+  │
+  ▼
+[5] intent_policy.apply_decision(result, quantity_issue)
+    has_intent=False → no_purchase
+    thiếu mã / thiếu hoặc sai số lượng / confidence ≠ high → needs_clarification + reason_codes
+    đủ hết → purchase_candidate
+  │
+  ▼
+{status: "ok", event_id, comment_id, session_id, customer_id, content,
+ intent: {decision, reason_codes, product_code, quantity, color, size, source, ...},
+ error_type: "ai_unavailable" (chỉ khi fallback)}
+```
+
+Ghi chú:
+- `status="ok"` chỉ nghĩa là xử lý không lỗi kỹ thuật, không phải "đã tạo đơn". `purchase_candidate` vẫn phải qua Commerce kiểm SKU, giá, tồn kho.
+- AI không bao giờ tự thêm dữ liệu: mọi trường AI trả về phải có bằng chứng trong comment (bước 4), và AI vắng mặt không bao giờ dẫn tới `purchase_candidate` (ADR-01).
+- Danh mục sản phẩm (`catalogue.py`) chỉ được lấy khi `parse_purchase_intent` nhận `session_id`, nhưng `process_comment` không truyền tham số này, nên AI hiện không thấy danh mục (TD-11).
+
+## 4. Transport (M1.2)
+Hai transport dùng chung lõi `process_comment_event` nhưng khác nhau về envelope kết quả, biến môi trường và cách xác nhận message. Đối chiếu với [lambda_handler.py](../lambda_handler.py) và [sqs_worker.py](../sqs_worker.py); test `tests/test_architecture_doc.py` kiểm các tên dưới đây có thật trong code.
+
+### 4.1 Lambda (`lambda_handler.handler`)
+```text
+SQS queue comment.created ──(batch Records[])──► Lambda handler(event, context)
+  │
+  ├─ Kiểm tra toàn batch TRƯỚC khi xử lý:
+  │    event không có Records list, hoặc record thiếu messageId,
+  │    hoặc `AI_WORKER_USE_AI` khác true/false/rỗng
+  │    → raise ValueError → CẢ batch thất bại, SQS giao lại toàn bộ
+  │
+  └─ Với từng record:
+       body thiếu / không phải chuỗi / JSON sai (kể cả NaN, Infinity)
+         → error_type input → failure_kind "invalid_input"
+       process_comment_event(comment, use_ai=`AI_WORKER_USE_AI`)
+         status=error → failure_kind theo bảng mục 5
+         status=ok    → decision phải thuộc 3 giá trị hợp lệ
+              │
+              ├─ có `COMMERCE_RESULT_QUEUE_URL`
+              │     → send_message envelope `ai-worker.intent-result` v1
+              │       ──► SQS queue kết quả ──► Commerce (ConsumeAiResultsJob)
+              │     lỗi publish → failure_kind "technical"
+              ├─ không có URL và đang chạy trên Lambda (`AWS_LAMBDA_FUNCTION_NAME`)
+              │     → failure_kind "technical" (không xác nhận khi kết quả không có chỗ đi)
+              └─ không có URL, chạy local → xác nhận, không publish
+       exception bất ngờ → failure_kind "unexpected"
+       ghi 1 dòng log JSON (ID đã che nếu không đúng charset, không log content)
+       failure_kind khác None → thêm {`itemIdentifier`: messageId}
+
+return {`batchItemFailures`: [...]}   SQS chỉ giao lại các message trong danh sách
+```
+
+Điểm cần nhớ:
+- Envelope `ai-worker.intent-result` gồm `schema_name`, `schema_version`, `event_id`, `comment_id`, `session_id`, `customer_id`, `source_schema_version`, `occurred_at`, `content`, `intent`. Không có `error_type`, nên Commerce không phân biệt được kết quả fallback `ai_unavailable` (chỉ thấy `needs_clarification` + `uncertain_intent`).
+- Publish trước, xác nhận sau: nếu Lambda chết sau khi publish thì message được giao lại và publish lần nữa. Đây là at-least-once, Commerce phải dedupe theo `event_id`.
+- Lỗi input (`invalid_input`) cũng nằm trong `batchItemFailures`, nên message hỏng sẽ được giao lại tới khi hết `maxReceiveCount`; có tới DLQ hay không phụ thuộc cấu hình queue ở `infra/` (TD-13).
+- `ai_unavailable` là lỗi "thông tin": kết quả vẫn được publish và message được xác nhận.
+
+### 4.2 Worker local (`sqs_worker.py`)
+```text
+`SQS_QUEUE_URL` ──receive_message(Max=1, Wait=20 s, Visibility=120 s)──► run_once
+  json.loads(Body) → build_result → process_comment_event(event)   (use_ai mặc định True)
+     status ≠ ok → ValueError → log, KHÔNG xoá message (SQS giao lại sau 120 s)
+  send_message envelope `comment.analyzed` ──► `AI_WORKER_RESULT_QUEUE_URL`
+  delete_message input   (chỉ sau khi gửi kết quả thành công)
+```
+
+Khác với Lambda:
+- Envelope `comment.analyzed` (`schema_version`, `event_type`, 4 ID, `status`, `intent`), không có `content`/`occurred_at`.
+- Đọc queue kết quả từ biến `AI_WORKER_RESULT_QUEUE_URL`, không phải `COMMERCE_RESULT_QUEUE_URL`; từ chối chạy nếu queue vào và ra trùng nhau.
+- Không đọc `AI_WORKER_USE_AI`: luôn cho phép AI nếu có key.
+- Commerce hiện có hai consumer cho hai envelope này (TD-07).
+
+## 5. Xử lý lỗi (M1.3)
+Lỗi AI đi qua `ai_errors.AIParsingError(error_type, message)`. Lỗi input do `process_comment.py` (và phần đọc body của `lambda_handler.py`) trả về dưới dạng `{status: "error", error_type}`. Tập mã hợp lệ là `_ERROR_TYPES` trong `lambda_handler.py`; mã lạ bị đổi thành `None` và xếp `unexpected`. Test `test_error_table_covers_every_error_type` bắt mã mới chưa có trong bảng.
+
+Hành vi lỗi AI phụ thuộc client (mục 2):
+- **SDK** (`gemini_client.py`, `openai_client.py`, chỉ chạy local): mọi `AIParsingError` được ném lên → `status=error`. Riêng lỗi tạm thời được retry trong client trước (Gemini: `GEMINI_MAX_RETRIES`, ngân sách 30 s; OpenAI: `MAX_RETRIES` = 2).
+- **REST** (`gemini_rest.py`, client duy nhất trong Lambda ZIP): đúng 1 request, không retry. `parse_intent._try_gemini` quyết định ném lên hay fallback regex (ADR-01).
+
+| error_type | Sinh ra ở đâu | Client SDK | `gemini_rest` | Kết quả processor | `failure_kind` Lambda → SQS |
+|---|---|---|---|---|---|
+| `invalid_event` | event không phải object | — | — | `status=error` | `invalid_input` → giao lại |
+| `wrong_event_type` | `event_type` ≠ `comment.created` | — | — | `status=error` | `invalid_input` → giao lại |
+| `missing_field` | thiếu field bắt buộc; record SQS thiếu `body` | — | — | `status=error` | `invalid_input` → giao lại |
+| `invalid_type` | sai kiểu `schema_version`/ID/`occurred_at`/`content`; `body` không phải chuỗi | — | — | `status=error` | `invalid_input` → giao lại |
+| `unsupported_schema` | `schema_version` ≠ 1 | — | — | `status=error` | `invalid_input` → giao lại |
+| `invalid_format` | `occurred_at` không phải ISO-8601 có múi giờ; `body` không phải JSON | — | — | `status=error` | `invalid_input` → giao lại |
+| `empty_content` | `content` rỗng sau `strip()` | — | — | `status=error` | `invalid_input` → giao lại |
+| `ai_timeout` | hết thời gian chờ / hết ngân sách retry | ném lên | fallback regex | SDK: `status=error`; REST: `ai_unavailable` | `transient` → giao lại (chỉ xảy ra với SDK) |
+| `ai_network` | lỗi kết nối, lỗi giao tiếp lạ | ném lên | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
+| `ai_rate_limit` | HTTP 429 / `RESOURCE_EXHAUSTED`; với REST còn do bộ giới hạn trong process (`GEMINI_MIN_INTERVAL_SECONDS`, TD-12) | ném lên (sau retry) | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
+| `ai_transient` | HTTP 408 / 5xx | ném lên (sau retry) | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
+| `ai_invalid_response` | JSON/schema AI trả về sai | ném lên | fallback regex | như trên | `technical` → giao lại (chỉ SDK) |
+| `ai_authentication` | HTTP 401 / 403 | ném lên | **ném lên** | `status=error` | `technical` → giao lại (TD-13) |
+| `ai_configuration` | thiếu key, `GEMINI_MAX_RETRIES` sai, HTTP 4xx khác (vd. sai model) | ném lên | **ném lên** | `status=error` | `technical` → giao lại (TD-13) |
+| `ai_unavailable` | `parse_intent._fallback_ai_unavailable` sau khi `gemini_rest` fallback | — | — | `status=ok`, decision không bao giờ là `purchase_candidate`, gắn `error_type` | `None` → xác nhận, vẫn publish |
+
+Ngoài bảng:
+- Lỗi cấp batch (thiếu `Records`, record thiếu `messageId`, `AI_WORKER_USE_AI` sai giá trị) → `handler` raise, cả batch được giao lại (mục 4.1).
+- Lỗi publish kết quả hoặc không có `COMMERCE_RESULT_QUEUE_URL` khi chạy trên Lambda → `technical`.
+- Exception không thuộc `AIParsingError` (bug) → `unexpected`; log không chứa nội dung exception.
+- `failure_kind` chỉ để chẩn đoán trong log: mọi giá trị khác `None` đều dẫn tới cùng một hành vi là đưa vào `batchItemFailures`.
+
+## 6. Quyết định đã duyệt (M1.4)
+Chỉ ghi quyết định đã có người duyệt hoặc đã merge. Quyết định mới thêm `### ADR-NN`, đủ ba mục và dẫn tới commit/PR (test `test_every_adr_links_to_a_commit_or_pr`).
+
+### ADR-01. `gemini_rest` lỗi tạm thời thì fallback regex, không bao giờ ra `purchase_candidate`
+- **Trạng thái:** đã duyệt (leader, 2026-12-12). Code: `73ab382` (client REST + fallback), `5d73e77` (hạ mức), merge vào `dev` qua PR #90. Ghi nhận duyệt: `5815c3e` (nhánh `chore/claude-md-split`, chưa merge vào `dev`).
+- **Bối cảnh:** Lambda ZIP không có SDK nên chỉ chạy được `gemini_rest` (D-01). Client này chỉ gọi 1 lần, không retry. Retry khi 429 làm tăng chi phí và độ trễ, còn DLQ chưa được kiểm chứng (TD-13), nên ném lỗi tạm thời ra để SQS giao lại là rủi ro.
+- **Quyết định:** với `gemini_rest`, `ai_timeout`, `ai_network`, `ai_rate_limit`, `ai_transient`, `ai_invalid_response` chuyển thành `AIRestFallbackError`; `parse_intent` dùng kết quả regex, hạ `purchase_candidate` xuống `needs_clarification` (+ `uncertain_intent`) và gắn `error_type="ai_unavailable"`. `ai_configuration`, `ai_authentication` vẫn ném lên. Client SDK giữ hành vi cũ (ném mọi lỗi).
+- **Hệ quả:** comment được trả lời nhanh, không tạo đơn sai khi AI vắng mặt (D-04), nhưng khách có thể bị hỏi lại thay vì chốt được. Hành vi local (SDK) và Lambda (REST) khác nhau với cùng một lỗi (mục 5). Envelope kết quả chưa mang `ai_unavailable` sang Commerce (mục 4.1). Test: `tests/test_ai_unavailable.py`.
+
+### ADR-02. Bỏ cache kết quả trong `gemini_rest`
+- **Trạng thái:** đã merge, commit `941c89f`, PR #90.
+- **Bối cảnh:** cache được thiết kế theo khoá `(session_id, content)` nhưng caller không truyền `session_id`, nên hai phiên live (hai danh mục khác nhau) dùng chung kết quả (D-03).
+- **Quyết định:** bỏ hẳn cache; mọi lời gọi đều ra mạng. Tên `clear_cache()` vẫn giữ cho caller cũ, nhưng giờ chỉ reset bộ đếm rate limit.
+- **Hệ quả:** tăng số request Gemini, dễ chạm rate limit hơn (TD-12). Chỉ bật lại cache khi `session_id` được truyền từ `process_comment` xuống (cùng thay đổi với TD-11) và khoá cache có `session_id`. Test: `tests/test_gemini_rest.py::test_two_sessions_same_comment_do_not_share_result`.
+
+### ADR-03. Guard-first: `guard_comment` và regex quyết trước, AI chỉ nhận phần còn lại
+- **Trạng thái:** đã duyệt (leader, 2026-12-16, câu hỏi Q1 ở M2.3). Test viết lại theo quyết định: `672cf35`.
+- **Bối cảnh:** commit `2d60c64` thêm 8 test mô tả luồng "AI-first" (AI quyết cả câu hỏi, phủ định, nhiều mã, mã lạ, câu không có từ mua, và luôn nhận danh mục). Code không bao giờ đi theo luồng đó; `f1d7437` skip các test này (TD-14) nên hai thiết kế cùng tồn tại mà không ai chọn.
+- **Quyết định:** giữ thứ tự ở mục 2: `guard_comment` → regex → AI chỉ khi regex confidence `low` và được phép dùng AI. Câu hỏi, phủ định, nhiều mã, mã ngoài ngữ pháp MVP và câu không có từ mua không bao giờ tới AI. Danh mục chỉ lấy khi có `session_id`. Mã thật không có chữ số (vd. `AO-SM-LUA` trong seed Commerce) không bị chặn trước AI (Q2), nhưng vẫn bị ngữ pháp mã loại ở bước grounding (D-13).
+- **Hệ quả:** rẻ hơn (không tốn lượt AI cho câu guard đã chặn), dễ đoán, khớp `CLAUDE.md`. Đổi lại, comment hợp lệ nhưng diễn đạt lạ sẽ bị hỏi lại thay vì được AI đọc. Muốn chuyển sang AI-first phải mở mốc riêng để thiết kế lại guard. Test: `tests/test_ai_first.py::TestRouting`, `tests/test_regex_confidence.py::test_unsupported_long_sku_code_is_not_handed_to_the_ai`, `tests/test_product_identifiers.py::test_real_codes_without_digits_are_not_blocked_before_the_ai`.
+
+## 7. Hạn chế đã biết
+TD-10, TD-11, TD-12, TD-13, TD-14 trong [docs/TECH_DEBT.md](../../../docs/TECH_DEBT.md).
