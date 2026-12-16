@@ -122,7 +122,7 @@ Cách xếp mức:
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
-| `test_gemini_budget.py` | integration | 29 | 1 |
+| `test_gemini_budget.py` | integration | 29 | 0 |
 | `test_gemini_client.py` | unit | 25 | 0 |
 | `test_gemini_rest.py` | unit | 9 | 0 |
 | `test_gemini_retry_config.py` | integration | 19 | 0 |
@@ -131,6 +131,7 @@ Cách xếp mức:
 | `test_lambda_handler.py` | unit | 74 | 0 |
 | `test_lambda_package.py` | package | 8 | 0 |
 | `test_local_cli.py` | integration | 45 | 0 |
+| `test_log_privacy.py` | unit | 27 | 0 |
 | `test_openai_client.py` | unit | 13 | 0 |
 | `test_parse_intent.py` | unit | 71 | 0 |
 | `test_process_comment.py` | unit | 50 | 0 |
@@ -147,11 +148,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip |
 |---|---|---|
-| unit | 674 | 26 |
-| integration | 142 | 7 |
+| unit | 701 | 26 |
+| integration | 142 | 6 |
 | package | 8 | 0 |
 | doc | 8 | 0 |
-| **Tổng** | **832** | **33** |
+| **Tổng** | **859** | **32** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật tay khi thêm test.
 

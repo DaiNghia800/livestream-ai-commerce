@@ -230,7 +230,8 @@ class AIRestFallbackError(Exception):
 def _try_ai(content: str, catalogue: list[dict] | None = None) -> dict:
     """Route a comment to the configured AI provider."""
     provider = ai_provider()
-    logger.info(f"Calling {provider} for: {content}")
+    # Never log the comment text itself (D-10): it is customer content.
+    logger.info("Calling AI provider %s", provider)
     if catalogue is None:
         # Giữ chữ ký một tham số cho đường cũ và test cũ.
         return _try_openai(content) if provider == "openai" else _try_gemini(content)
