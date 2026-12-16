@@ -86,3 +86,20 @@ def test_processor_ai_paths_never_log_comment(provider, outcome, monkeypatch, ca
     event = json.loads((root / "contracts/examples/comment-created.v1.json").read_text(encoding="utf-8"))
     event["content"] = COMMENT
     _assert_no_comment(_run(lambda: process_comment_event(event), provider, outcome, monkeypatch, caplog))
+
+
+@pytest.mark.parametrize("session_id,logged", [
+    (SESSION, True),                              # opaque ID: kept for correlation
+    (f"live {MARKER} xin chào", False),          # anything else: redacted (D-12)
+])
+def test_catalogue_failure_logs_only_opaque_session_ids(session_id, logged, caplog):
+    import catalogue
+
+    catalogue.clear_cache()
+    with patch("catalogue.urllib.request.urlopen", side_effect=OSError("down")):
+        with caplog.at_level(logging.DEBUG):
+            assert catalogue.fetch_catalogue(session_id) == []
+    catalogue.clear_cache()
+    assert "Catalogue unavailable" in caplog.text
+    assert (session_id in caplog.text) is logged
+    assert MARKER not in caplog.text
