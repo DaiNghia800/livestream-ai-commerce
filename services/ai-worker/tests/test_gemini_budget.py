@@ -244,7 +244,7 @@ def test_processor_timeout_preserves_context_without_sensitive_logs(offline_sdk,
     clock, handler, _ = offline_sdk
     root = Path(__file__).resolve().parents[3]
     source = json.loads((root / "contracts/examples/comment-created.v1.json").read_text(encoding="utf-8"))
-    source["content"] = "Lấy A12 2 cái private-customer-detail"
+    source["content"] = "Lấy A12 2 cái privatecustomerdetail"
 
     def respond(request):
         clock.now += 30
@@ -260,5 +260,5 @@ def test_processor_timeout_preserves_context_without_sensitive_logs(offline_sdk,
     assert "intent" not in result
     assert handler.call_count == 1
     assert clock.sleeps == []
-    for secret in (source["content"], "private-customer-detail", "fake-key-for-offline-tests", "private remote detail"):
+    for secret in (source["content"], "privatecustomerdetail", "fake-key-for-offline-tests", "private remote detail"):
         assert secret not in caplog.text

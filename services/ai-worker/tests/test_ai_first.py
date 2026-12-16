@@ -81,8 +81,9 @@ class TestRouting:
         # Câu nhiều mã.
         ("Chốt A12 2 cái và B05 3 cái", "needs_clarification", "multiple_products"),
         ("shop co ve ban do ngon nhi, tao muon mua hoi nhieu ti, 100 cai SHIPDEMO-mve51bb3-M va 100 cai A12-DEN-M",
-         "needs_clarification", "missing_product_code"),
-        # Mã lạ (ngoài ngữ pháp mã MVP, xem D-13) hoặc không có từ mua.
+         "needs_clarification", "multiple_products"),
+        # Mã lạ (ngoài luật mã D-13) hoặc không có từ mua.
+        ("Chốt SP-LINEN-001/RED 2 cái", "needs_clarification", "missing_product_code"),
         ("SHIPDEMO-mve51bb3-M 5 cái nữa", "no_purchase", "no_purchase_intent"),
         ("a nham 10 cai", "no_purchase", "no_purchase_intent"),
     ])

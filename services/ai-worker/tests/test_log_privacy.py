@@ -17,7 +17,8 @@ from ai_errors import AIParsingError
 from parse_intent import parse_purchase_intent
 from process_comment import process_comment_event
 
-MARKER = "zz-private-customer-note"
+# Không có gạch nối: từ có gạch nối giờ được đọc là mã (D-13) và sẽ đổi luồng.
+MARKER = "zzprivatecustomernote"
 # Weak buy word + code + quantity: regex confidence is "low", so the AI is asked.
 COMMENT = f"lấy A12 2 cái {MARKER}"
 AI_REPLY = {"has_intent": True, "product_code": "A12", "color": None, "size": None, "quantity": 2}

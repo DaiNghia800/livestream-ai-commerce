@@ -106,7 +106,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-Số liệu cập nhật khi đóng M2 (2026-12-16), nhánh `feat/ai-worker-m2-test-plan`, lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **862 tests collected**; lần chạy đầy đủ cùng ngày: 861 passed, 1 xfailed, 0 skipped. Cột "Thu thập" đếm cả từng tham số của `parametrize`. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (M3.0). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **922 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -118,7 +118,7 @@ Cách xếp mức:
 |---|---|---|---|
 | `test_accent_free.py` | unit | 44 | 0 |
 | `test_ai_evidence.py` | unit | 53 | 0 |
-| `test_ai_first.py` | unit | 23 | 0 |
+| `test_ai_first.py` | unit | 24 | 0 |
 | `test_ai_provider.py` | unit | 7 | 0 |
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
@@ -136,11 +136,12 @@ Cách xếp mức:
 | `test_openai_client.py` | unit | 13 | 0 |
 | `test_parse_intent.py` | unit | 71 | 0 |
 | `test_process_comment.py` | unit | 50 | 0 |
-| `test_processing_integration.py` | integration | 48 | 0 |
-| `test_product_identifiers.py` | unit | 80 | 0 |
+| `test_processing_integration.py` | integration | 49 | 0 |
+| `test_product_code_rule.py` | unit | 45 | 0 |
+| `test_product_identifiers.py` | unit | 74 | 0 |
 | `test_prompt_text.py` | unit | 2 | 0 |
 | `test_quantity_validation.py` | unit | 78 | 0 |
-| `test_regex_confidence.py` | unit | 5 | 0 |
+| `test_regex_confidence.py` | unit | 4 | 0 |
 | `test_sqs_worker.py` | unit | 3 | 0 |
 | `test_test_plan_doc.py` | doc | 2 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
@@ -149,13 +150,13 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 725 | 0 |
-| integration | 141 | 0 |
+| unit | 764 | 0 |
+| integration | 142 | 0 |
 | package | 8 | 0 |
 | doc | 8 | 0 |
-| **Tổng** | **882** | **0** |
+| **Tổng** | **922** | **0** |
 
-`tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật tay khi thêm test.
+`tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
 ### B. Phân loại test skip (M2.3)
 Cách làm (2026-12-16): tạm gỡ toàn bộ skip có lý do cũ "guard_comment design refactor", chạy 6 file liên quan, ghi kết quả, rồi hoàn tác (không commit thay đổi test). Kết quả: 21 pass, 11 fail, 1 không có thân test (thân gốc lấy lại từ git: fail).

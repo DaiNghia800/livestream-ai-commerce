@@ -141,7 +141,8 @@ def test_grounding_preserves_original_unicode_raw_and_does_not_mutate_ai_reply()
     ("Lấy CAM-12 đỏ hoặc đen 2 cái", "needs_clarification", "ambiguous_color"),
     ("Lấy CAM-12 đỏ hay đen 2 cái", "needs_clarification", "ambiguous_color"),
     ("Lấy SKU-123-XL size M hay XL 2 cái?", "needs_clarification", "ambiguous_question"),
-    ("Lấy AO01TFORMRONG 2 cái", "needs_clarification", "missing_product_code"),
+    # AO01TFORMRONG giờ là mã hợp lệ (D-13); mã ngoài luật vẫn bị guard chặn.
+    ("Lấy A12/RED 2 cái", "needs_clarification", "missing_product_code"),
 ])
 def test_existing_guards_precede_ai_evidence_validation(content, decision, reason):
     with patch("parse_intent._try_gemini", side_effect=AssertionError("AI forbidden")) as ai:
