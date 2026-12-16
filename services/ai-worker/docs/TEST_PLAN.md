@@ -94,7 +94,7 @@ Mỗi task ≤ 1 buổi; mỗi mốc một nhánh và một PR vào `dev`. Ngày
 ## 13. Rủi ro và giảm thiểu
 | Rủi ro | Giảm thiểu |
 |---|---|
-| 33 test bị skip (TD-14) làm số liệu pass bị thổi phồng | Phân loại ở M2.3, áp dụng ở M3.1 |
+| 33 test bị skip (TD-14) làm số liệu pass bị thổi phồng; trong đó có 2 lỗi thật (D-10, D-11) bị skip che | Phân loại ở M2.3 (phụ lục B), áp dụng ở M3.1 |
 | Rate limit chỉ trong một process (TD-12) | Đề xuất ở M9 [cần duyệt] |
 | DLQ chưa xác minh (TD-13) | Đề xuất ở M9 [cần duyệt] |
 | Test khớp code thay vì khớp môi trường thật (bài học D-05) | Mô phỏng đúng lỗi của môi trường (`ModuleNotFoundError`), test ZIP trong interpreter cô lập |
@@ -156,7 +156,54 @@ Tổng theo mức:
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật tay khi thêm test.
 
 ### B. Phân loại test skip (M2.3)
-Điền ở M2.3.
+Cách làm (2026-12-16): tạm gỡ toàn bộ lý do skip `"TODO: guard_comment design refactor - skip for now"`, chạy 6 file liên quan, ghi kết quả, rồi hoàn tác (không commit thay đổi test). Kết quả: 21 pass, 11 fail, 1 không có thân test (thân gốc lấy lại từ git: fail).
+
+Quyết định:
+- **Bỏ skip**: test pass ngay trên code hiện tại và khớp luật trong `CLAUDE.md` (guard chạy trước AI).
+- **Sửa code**: test fail vì lỗi thật; sửa code, giữ test.
+- **Chờ leader (Q1)**: test mô tả luồng "AI-first" (AI quyết cả những comment mà `guard_comment` đang chặn, và nhận danh mục sản phẩm). Luồng hiện tại và `CLAUDE.md` là "guard-first". Chọn bên nào là quyết định nghiệp vụ.
+
+| # | Test | Khi gỡ skip | Quyết định | Lý do |
+|---|---|---|---|---|
+| 1 | `test_accent_free.py::test_unaccented_compact_form_counts` | thân gốc (`assert extract_quantity("chot a12 2", "A12").value == 2`) bị thay bằng `pytest.skip` ở `f1d7437`; chạy lại thân gốc: fail, trả `missing_quantity` | Sửa code (D-11) | Bản có dấu `"chốt a12 2"` trả 2; luật của file là không dấu phải giống có dấu. Khôi phục thân gốc |
+| 2 | `test_ai_first.py::TestRouting::test_clear_order_never_pays_for_ai` | pass | Bỏ skip | Đường nhanh regex, khớp luật hiện tại |
+| 3 | `test_ai_first.py::TestRouting::test_pure_chatter_is_dropped_without_ai` | pass | Bỏ skip | Câu không có ý mua không gọi AI |
+| 4 | `test_ai_first.py::…catalogue[shop co ve … SHIPDEMO-mve51bb3-M va 100 cai A12-DEN-M]` | fail: AI không được gọi (guard → `needs_clarification`) | Chờ leader (Q1) | Test đòi AI xử lý câu nhiều mã |
+| 5 | `test_ai_first.py::…catalogue[Chốt A12 2 cái và B05 3 cái]` | fail: guard `multiple_products` | Chờ leader (Q1) | Như #4 |
+| 6 | `test_ai_first.py::…catalogue[mua A12 2 cái được không?]` | fail: guard `ambiguous_question` | Chờ leader (Q1) | Test đòi AI xử lý câu hỏi |
+| 7 | `test_ai_first.py::…catalogue[Không lấy A12, lấy B05 2 cái]` | fail: guard `ambiguous_negation` | Chờ leader (Q1) | Test đòi AI xử lý phủ định |
+| 8 | `test_ai_first.py::…catalogue[SHIPDEMO-mve51bb3-M 5 cái nữa]` | fail: regex `no_purchase_intent`, không gọi AI | Chờ leader (Q1) | Test đòi gọi AI khi không có từ mua |
+| 9 | `test_ai_first.py::…catalogue[a nham 10 cai]` | fail: `no_purchase_intent` | Chờ leader (Q1) | Như #8 |
+| 10 | `test_ai_first.py::…catalogue[ok the cho 5 cai ao thun demo de]` | pass | Bỏ skip | Có từ mua yếu + số lượng → đã gọi AI kèm danh mục theo luồng hiện tại |
+| 11 | `test_ai_first.py::TestRouting::test_without_session_the_ai_gets_an_empty_catalogue` | fail: `IndexError`, `_try_ai` được gọi 1 tham số | Chờ leader (Q1) | Đòi đổi chữ ký gọi AI thành luôn truyền danh mục (rỗng khi không có phiên); thuộc thiết kế AI-first |
+| 12 | `test_gemini_budget.py::test_processor_timeout_preserves_context_without_sensitive_logs` | fail: log chứa nội dung comment | Sửa code (D-10) | Vi phạm luật không log comment; test đúng |
+| 13 | `test_processing_integration.py::…[Chốt SP-POLO-012 2 cái-purchase_candidate-SP-POLO-012-None]` | pass | Bỏ skip | Mã nhiều đoạn được giữ nguyên |
+| 14 | `test_processing_integration.py::…[Chốt AT99-DEN-HE2023 2 cái-purchase_candidate-AT99-DEN-HE2023-None]` | pass | Bỏ skip | Như #13 |
+| 15 | `test_processing_integration.py::…[Chốt SP-POLO-012 XX-POLO-012 2 cái-needs_clarification-None-multiple_products]` | pass | Bỏ skip | Guard nhiều mã |
+| 16 | `test_processing_integration.py::…[Cho SP-POLO-012 XX-POLO-012 2 cái-needs_clarification-None-multiple_products]` | pass | Bỏ skip | Như #15 |
+| 17 | `test_processing_integration.py::…[Chốt AO01TFORMRONG 2 cái-needs_clarification-None-missing_product_code]` | pass | Bỏ skip | Mã không hỗ trợ → hỏi lại, không gọi AI |
+| 18 | `test_processing_integration.py::…[Chốt AO-SM-LUA 2 cái-needs_clarification-None-missing_product_code]` | fail: AI được gọi (kết quả cuối vẫn `needs_clarification`) | Chờ leader (Q2) | Xem Q2 |
+| 19 | `test_product_identifiers.py::…[A12_B05]` | pass | Bỏ skip | Mã không hỗ trợ không bị cắt/sửa |
+| 20 | `test_product_identifiers.py::…[A12--B05]` | pass | Bỏ skip | Như #19 |
+| 21 | `test_product_identifiers.py::…[A12/RED]` | pass | Bỏ skip | Như #19 |
+| 22 | `test_product_identifiers.py::…[A12.RED]` | pass | Bỏ skip | Như #19 |
+| 23 | `test_product_identifiers.py::…[đA12]` | pass | Bỏ skip | Như #19 |
+| 24 | `test_product_identifiers.py::…[A12đ]` | pass | Bỏ skip | Như #19 |
+| 25 | `test_product_identifiers.py::…[AO01TFORMRONG]` | pass | Bỏ skip | Như #19 |
+| 26 | `test_product_identifiers.py::…[AO-SM-LUA]` | fail: AI được gọi | Chờ leader (Q2) | Xem Q2 |
+| 27 | `test_product_identifiers.py::…[AAAA…A123]` (48 chữ A) | pass | Bỏ skip | Như #19 |
+| 28 | `test_product_identifiers.py::…[SP-POLO-012XYZ]` | pass | Bỏ skip | Như #19 |
+| 29 | `test_product_identifiers.py::…[SP-LINEN-001/RED]` | pass | Bỏ skip | Như #19 |
+| 30 | `test_product_identifiers.py::…[SP-LINEN-001_OLD]` | pass | Bỏ skip | Như #19 |
+| 31 | `test_product_identifiers.py::…[_A12_]` | pass | Bỏ skip | Như #19 |
+| 32 | `test_product_identifiers.py::…[A12+RED]` | pass | Bỏ skip | Như #19 |
+| 33 | `test_regex_confidence.py::test_long_sku_code_is_handed_to_the_ai` | fail: guard `missing_product_code`, không gọi AI | Chờ leader (Q1) | Test đòi AI đọc mã SKU dài mà regex không biết |
+
+Tổng: Bỏ skip 21, Sửa code 2 (D-10, D-11), Chờ leader 10 (Q1: 8, Q2: 2).
+
+Câu hỏi cho leader:
+- **Q1. Guard-first hay AI-first?** Hiện tại `guard_comment` chặn câu hỏi, phủ định, nhiều mã, mã không hỗ trợ trước khi tới AI (đúng như `CLAUDE.md`). 8 test #4–9, #11, #33 mô tả luồng ngược lại. Đề xuất: giữ guard-first (rẻ hơn, an toàn hơn, khớp tài liệu); xoá 8 test này hoặc viết lại để khẳng định AI **không** được gọi. Nếu chọn AI-first thì cần một mốc riêng để thiết kế lại guard, không làm trong M3.1.
+- **Q2. `AO-SM-LUA`**: comment "Chốt AO-SM-LUA 2 cái" hiện vẫn gọi AI (vì regex không nhận mã nhưng có từ mua + số lượng → confidence `low`), trong khi `AO01TFORMRONG` thì không. Kết quả cuối đều là `needs_clarification` nên không sai nghiệp vụ, chỉ tốn một lượt AI. Đề xuất: nếu Q1 chọn guard-first thì sửa code để mã không hỗ trợ dạng có gạch nối cũng bị chặn trước AI, rồi bỏ skip #18, #26.
 
 ### C. Lớp tương đương, giá trị biên, bảng quyết định (M3.2–M3.4)
 Điền ở M3.

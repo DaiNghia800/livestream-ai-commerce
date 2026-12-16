@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-16, nhánh `feat/ai-worker-m2-test-plan`): `799 passed, 33 skipped` (33 skip là TD-14).
 
 ## Task tiếp theo
-- **M2.3**: phân loại 33 test skip (TD-14).
+- **M2.3** (đang chờ leader): bảng phân loại 33 test đã có trong TEST_PLAN.md phụ lục B; còn 10 dòng chờ trả lời Q1 (guard-first hay AI-first) và Q2 (`AO-SM-LUA` có được gọi AI không).
 
 ## Checklist
 
@@ -74,3 +74,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | M2.0 sửa D-07, gỡ skip `test_low_confidence_goes_to_openai_when_key_is_set` | 797 passed, 33 skipped |
 | 2026-12-16 | M2.1 TEST_PLAN.md đủ 14 mục IEEE 829 rút gọn | 797 passed, 33 skipped |
 | 2026-12-16 | M2.2 kiểm kê 27 file, 832 test (unit 674, integration 142, package 8, doc 8); thêm `test_test_plan_doc.py` | 799 passed, 33 skipped |
+| 2026-12-16 | M2.3 (chưa xong) phân loại 33 skip: bỏ skip 21, sửa code 2, chờ leader 10 (Q1, Q2); ghi D-10, D-11 | 799 passed, 33 skipped |
