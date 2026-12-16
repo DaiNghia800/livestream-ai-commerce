@@ -230,7 +230,8 @@ class AIRestFallbackError(Exception):
 def _try_ai(content: str, catalogue: list[dict] | None = None) -> dict:
     """Route a comment to the configured AI provider."""
     provider = ai_provider()
-    logger.info(f"Calling {provider} for: {content}")
+    # Never log the comment text itself (D-10): it is customer content.
+    logger.info("Calling AI provider %s", provider)
     if catalogue is None:
         # Giữ chữ ký một tham số cho đường cũ và test cũ.
         return _try_openai(content) if provider == "openai" else _try_gemini(content)
@@ -286,7 +287,7 @@ def _ai_result(ai_response: dict, source: str, content: str) -> dict:
     return {
         "has_intent": ai_response["has_intent"],
         "confidence": "high",  # Intent classification still requires field evidence.
-        "source": "gemini",
+        "source": source,
         "product_code": ai_response.get("product_code"),
         "color": ai_response.get("color"),
         "size": ai_response.get("size"),

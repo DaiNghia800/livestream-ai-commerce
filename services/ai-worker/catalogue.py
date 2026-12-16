@@ -10,6 +10,7 @@ empty list: the AI still runs, just without the name → code mapping.
 import json
 import logging
 import os
+import re
 import time
 from typing import Any
 import urllib.error
@@ -23,6 +24,14 @@ CACHE_TTL_SECONDS = 60.0
 REQUEST_TIMEOUT_SECONDS = 3.0
 
 _cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+
+# Same opaque-ID rule as lambda_handler._LOG_ID: anything else is redacted
+# from logs because session_id comes straight from the event (D-12).
+_LOG_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+
+
+def _safe_id(value: Any) -> str | None:
+    return value if isinstance(value, str) and _LOG_ID.fullmatch(value) else None
 
 
 def commerce_api_url() -> str:
@@ -47,7 +56,7 @@ def fetch_catalogue(session_id: str) -> list[dict[str, Any]]:
     except Exception as e:  # mạng, 4xx/5xx, JSON hỏng: AI vẫn chạy, chỉ thiếu danh mục
         logger.warning(
             "Catalogue unavailable for %s (%s); AI runs without it",
-            session_id,
+            _safe_id(session_id),
             type(e).__name__,
         )
         items = []

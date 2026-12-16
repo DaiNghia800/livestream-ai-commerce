@@ -2,8 +2,8 @@
 Regex confidence must never be "high" without a product code.
 
 Quantity + size alone cannot become an order, so such comments go to the
-AI, which can read product codes the regex does not know (long SKU codes
-such as SHIPDEMO-mve51bb3-M).
+AI. Identifiers outside the MVP code grammar (long SKU codes such as
+SHIPDEMO-mve51bb3-M) are stopped by guard_comment first (ADR-03, D-13).
 """
 
 from unittest.mock import patch
@@ -28,18 +28,14 @@ def test_no_product_code_is_never_high_confidence(content):
 
 
 @patch("parse_intent._try_ai")
-@pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
-def test_long_sku_code_is_handed_to_the_ai(mock_ai):
-    mock_ai.return_value = {
-        "has_intent": True, "confidence": "high", "source": "openai",
-        "product_code": "SHIPDEMO-mve51bb3-M", "color": None, "size": "M", "quantity": 5,
-        "raw": "tao se vi em ma mua 5 cai SHIPDEMO-mve51bb3-M",
-    }
-    result = parse_purchase_intent("tao se vi em ma mua 5 cai SHIPDEMO-mve51bb3-M")
-    mock_ai.assert_called_once()
-    assert result["decision"] == "purchase_candidate"
-    assert result["product_code"] == "SHIPDEMO-mve51bb3-M"
-    assert result["quantity"] == 5
+def test_unsupported_long_sku_code_is_not_handed_to_the_ai(mock_ai):
+    # ADR-03 guard-first: mã ngoài ngữ pháp MVP bị guard chặn trước AI (D-13).
+    content = "tao se vi em ma mua 5 cai SHIPDEMO-mve51bb3-M"
+    result = parse_purchase_intent(content)
+    mock_ai.assert_not_called()
+    assert result["decision"] == "needs_clarification"
+    assert result["product_code"] is None
+    assert "missing_product_code" in result["reason_codes"]
 
 
 def test_code_plus_quantity_with_buy_keyword_stays_high():

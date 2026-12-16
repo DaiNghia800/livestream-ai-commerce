@@ -70,6 +70,7 @@ Danh sách các điểm lệch giữa code, tài liệu và cấu hình được
   - Nhánh `feat/ai-worker-gemini-urllib` thêm lời gọi `fetch_catalogue(session_id)`, nhưng vì `session_id` luôn là `None` nên lời gọi này vẫn không chạy.
 - **Rủi ro:** AI chỉ thấy dòng "(no product list available for this livestream)", nên không map được tên/mô tả sản phẩm ("áo thun đen size M") sang mã. Prompt và test catalogue tạo cảm giác tính năng đang hoạt động trong khi thực tế không.
 - **Đề xuất:** truyền `session_id` từ `process_comment` vào `parse_purchase_intent`, đóng gói `catalogue.py` vào ZIP (cập nhật `test_lambda_package.py`), và thêm test end-to-end chứng minh danh mục có mặt trong prompt. Khi bật lại cache kết quả AI, khoá cache phải có `session_id`.
+- **Cập nhật 2026-12-16 (M2.3, Q2):** dù danh mục có tới AI thì vẫn chưa đủ để chốt đơn với mã thật của Commerce: `_ground_ai_result` chỉ nhận mã AI trả về khi mã đó qua ngữ pháp MVP và trùng mã regex tìm được, mà ngữ pháp MVP loại mã không có chữ số (`AO-SM-LUA`) và `aiCode` dạng `AO01TFORMRONG` (D-13). Theo ADR-03 (guard-first), mã thật không có chữ số không bị chặn trước AI (test `test_real_codes_without_digits_are_not_blocked_before_the_ai`), còn mã có chữ số nhưng sai ngữ pháp (`SHIPDEMO-…-M`) vẫn bị guard chặn. Sửa TD-11 phải đi cùng quyết định về D-13.
 
 ## TD-12. Rate limit Gemini chỉ tính trong một process
 - **Mô tả:** `gemini_rest._check_rate_limit` giữ khoảng cách `GEMINI_MIN_INTERVAL_SECONDS` (mặc định 8 s, khoảng 7,5 request/phút) bằng biến toàn cục trong process. Mỗi Lambda instance có bộ đếm riêng.
@@ -97,6 +98,7 @@ Danh sách các điểm lệch giữa code, tài liệu và cấu hình được
 
 - **Rủi ro:** con số pass (hơn 800) tạo cảm giác test phủ kín, nhưng các hành vi trong những test này (nhận diện mã sản phẩm, luồng AI-first, guard comment) thực tế không được kiểm tra; lỗi hồi quy ở đó sẽ lọt qua CI.
 - **Đề xuất:** rà từng test và xếp vào một trong ba nhóm: xoá (hành vi đã bỏ có chủ ý), sửa cho chạy lại (hành vi vẫn đúng), hoặc chuyển sang `pytest.mark.xfail(strict=True, reason="TD-14: ...")` để test tự báo khi đã được sửa. Không dùng `skip` không có mã TD.
+- **Cập nhật 2026-12-16 (M2):** đã xử lý hết 34 test. 1 test gỡ skip khi sửa D-07; 21 test bỏ skip vì pass trên code hiện tại (1 trong đó viết lại cùng nhóm Q1); 1 test gỡ skip khi sửa D-10; 8 test AI-first viết lại thành test guard-first (ADR-03); 2 ca `AO-SM-LUA` đổi thành test "không chặn trước AI" (Q2); 1 test khôi phục thân gốc dạng `xfail(strict=True)` cho D-11. Suite ai-worker không còn `skip`. Bảng chi tiết: `services/ai-worker/docs/TEST_PLAN.md` phụ lục B.
 
 ## TD-15. `.env.example` dùng DB `liveorder` thay vì `commerce_db`
 - **Mô tả:** `.env.example` đặt `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/liveorder` và `POSTGRES_DB=liveorder`, trong khi `infra/postgres/init.sql` chỉ tạo `commerce_db` và `realtime_db`. `RUN_LOCAL.md` và CLAUDE.md ở root đều ghi Commerce dùng `commerce_db`.

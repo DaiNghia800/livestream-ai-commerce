@@ -1,51 +1,211 @@
 # Kế hoạch kiểm thử AI Worker (IEEE 829 rút gọn)
 
-Trạng thái: **khung**, hoàn thiện ở M2 (xem [PROGRESS.md](PROGRESS.md)).
+Trạng thái: **đã hoàn thiện phần kế hoạch ở M2.1**. Các phụ lục được điền dần theo mốc trong [PROGRESS.md](PROGRESS.md).
 
 ## 1. Định danh
-- Mã: TP-AIW-01. Phiên bản 0.1 (2026-12-12).
-- Đối tượng: `services/ai-worker` (Python, không DB), nhánh gốc `feat/ai-worker-gemini-urllib`.
+- Mã: TP-AIW-01. Phiên bản 0.2 (2026-12-16). Bản 0.1 (2026-12-12) chỉ có khung.
+- Đối tượng: `services/ai-worker` (Python, không DB, không gọi Commerce trực tiếp trừ `catalogue.py`).
+- Nhánh: kế hoạch áp dụng cho code trên `dev` từ PR #94 trở đi; mỗi mốc làm trên nhánh `feat/ai-worker-m<N>-*`.
 
-## 2. Hạng mục được kiểm thử
-- `parse_intent.py` (regex + gọi AI + fallback), `intent_policy.py` (`guard_comment`, `apply_decision`).
-- `gemini_rest.py` (client stdlib, rate limit, phân loại lỗi), `ai_errors.py`.
-- `process_comment.py` (validate contract, điều phối), `lambda_handler.py` (SQS batch, `batchItemFailures`), `sqs_worker.py`.
-- Gói Lambda ZIP (`scripts/build_lambda_zip.py`, hằng `MODULES`).
+## 2. Giới thiệu và tham chiếu
+Mục tiêu: chứng minh AI Worker phân loại comment livestream đúng luật nghiệp vụ, không bao giờ tạo `purchase_candidate` khi thiếu bằng chứng hoặc khi AI không khả dụng, và gói Lambda chạy được không cần site-packages.
 
-## 3. Tính năng kiểm thử / không kiểm thử
-- Kiểm thử: phân loại `no_purchase` / `needs_clarification` / `purchase_candidate`, `reason_codes`, fallback khi AI không khả dụng, contract `comment.created` và kết quả intent.
-- Không kiểm thử trong pytest: gọi Gemini/OpenAI thật (`--allow-ai`), hạ tầng AWS thật. Hai phần này thuộc M6/M8 và cần leader duyệt.
+Tham chiếu:
+- [ARCHITECTURE.md](ARCHITECTURE.md): thành phần, luồng xử lý, bảng `error_type` → hành vi, ADR.
+- [DEFECTS.md](DEFECTS.md): sổ lỗi. [docs/TECH_DEBT.md](../../../docs/TECH_DEBT.md): nợ kỹ thuật (TD-12, TD-13, TD-14).
+- Contract: `contracts/examples/comment-created.v1.json` (input), `contracts/examples/comment-analyzed.v1.json` (output liên quan).
+- `CLAUDE.md` gốc, mục "AI Worker": luật nghiệp vụ dùng cho ma trận truy vết (M3.5).
 
-## 4. Cách tiếp cận
+## 3. Hạng mục được kiểm thử
+| Module | Nội dung |
+|---|---|
+| `parse_intent.py` | regex, chọn provider, gọi AI, fallback, `_ground_ai_result` |
+| `intent_policy.py` | `guard_comment`, `apply_decision`, `apply_ai_decision` |
+| `product_codes.py`, `quantity_parser.py`, `catalog.py` | nhận diện mã, số lượng, màu/size |
+| `gemini_client.py`, `gemini_rest.py`, `openai_client.py`, `ai_errors.py` | client AI, retry, rate limit, phân loại lỗi |
+| `prompt_text.py`, `ai_prompt.py` | nội dung prompt |
+| `catalogue.py` | lấy danh sách sản phẩm từ Commerce (mock HTTP) |
+| `process_comment.py` | validate contract `comment.created`, điều phối |
+| `lambda_handler.py`, `sqs_worker.py` | SQS batch, `batchItemFailures`, publish kết quả |
+| `read_example.py`, `smoke_gemini.py` | CLI demo offline, smoke opt-in |
+| Lambda ZIP | `scripts/build_lambda_zip.py`, hằng `MODULES` |
+
+## 4. Tính năng kiểm thử / không kiểm thử
+Kiểm thử:
+- Phân loại `no_purchase` / `needs_clarification` / `purchase_candidate` và `reason_codes`.
+- Fallback khi AI lỗi: lỗi cấu hình/xác thực thì ném lỗi; lỗi tạm thời qua `gemini_rest` thì về regex nhưng không bao giờ ra `purchase_candidate` (ADR-01).
+- Contract input `comment.created` v1 và kết quả intent; `batchItemFailures` theo `messageId`.
+- Không log nội dung comment; ID chỉ log khi khớp bộ ký tự ID mờ.
+- Gói ZIP: đủ module trong `MODULES`, import được trong interpreter cô lập.
+
+Không kiểm thử trong pytest:
+- Gọi Gemini/OpenAI thật (`--allow-ai`) và hạ tầng AWS thật (SQS, Lambda, IAM): thuộc M6/M8, cần leader duyệt.
+- Commerce service: chỉ mock HTTP ở `catalogue.py`; hành vi Commerce do test của `services/commerce` lo.
+- Lược đồ `contracts/proposed/**`: chưa triển khai.
+
+## 5. Cách tiếp cận
 | Mức | Kỹ thuật | Mốc |
 |---|---|---|
 | Unit hộp đen | phân vùng tương đương, giá trị biên, bảng quyết định (`apply_decision`) | M3 |
 | Unit hộp trắng | branch coverage, mutation testing (`parse_intent`, `intent_policy`) | M4 |
+| Integration | SDK thật + transport HTTP trong bộ nhớ, CLI + processor | đã có, kiểm kê ở M2.2 |
 | Contract / package | đối chiếu `contracts/examples/*.v1.json`, import ZIP không site-packages | M5 |
 | System | staging end-to-end | M6 [cần duyệt] |
 | Hiệu năng | k6/Locust trên staging | M8 [cần duyệt] |
 
-Ràng buộc: `tests/conftest.py` chặn socket, `time.sleep`, dotenv, biến AI; mọi I/O phải mock.
+Ràng buộc: `tests/conftest.py` chặn socket, `time.sleep`, dotenv và xoá biến AI; mọi I/O phải mock. Test hồi quy cho mỗi lỗi trong DEFECTS.md phải được viết và chạy fail trước khi sửa code.
 
-## 5. Tiêu chí đạt / không đạt
-- Đạt: toàn bộ pytest ai-worker pass; không còn `skip` không có mã TD; tiêu chí riêng của từng task trong PROGRESS.md.
-- Không đạt: bất kỳ test fail, hoặc có đường đi trả `purchase_candidate` khi AI không khả dụng.
+## 6. Tiêu chí đạt / không đạt
+Đạt khi đồng thời:
+- `python -B -m pytest services/ai-worker/tests` không có test fail hoặc error.
+- Mọi test bị bỏ qua đều có mã TD trong lý do (đích M3.1); `xfail` phải là `strict=True`.
+- Branch coverage `parse_intent.py` và `intent_policy.py` ≥ 90% hoặc nhánh còn lại có lý do ghi rõ (M4.2).
+- Tiêu chí "Xong khi" của từng task trong PROGRESS.md được kiểm chứng bằng lệnh hoặc commit.
 
-## 6. Tiêu chí tạm dừng / tiếp tục
-- Dừng khi gặp quyết định nghiệp vụ chưa rõ hoặc ĐIỂM DỪNG CỨNG (aws, terraform, deploy, workflows, infra, migration, secret). Tiếp tục khi leader trả lời và ghi vào Nhật ký PROGRESS.md.
+Không đạt khi có bất kỳ điều sau:
+- Một test fail.
+- Có đường đi trả `purchase_candidate` khi AI không khả dụng hoặc khi thiếu mã sản phẩm/số lượng.
+- Log chứa nội dung comment.
+- Gói ZIP import module ngoài `MODULES` hoặc cần site-packages.
 
-## 7. Sản phẩm bàn giao
-- TEST_PLAN.md, [DEFECTS.md](DEFECTS.md), ma trận truy vết (M3.5), số liệu coverage/mutation (M4, M7).
+## 7. Tiêu chí tạm dừng / tiếp tục
+- Tạm dừng khi: gặp quyết định nghiệp vụ chưa rõ (ví dụ một test skip mà hành vi mong muốn không suy ra được từ code, contract hay CLAUDE.md); gặp ĐIỂM DỪNG CỨNG (aws, terraform, deploy, workflows, infra, migration, force push, secret); CI đỏ vì lý do ngoài ai-worker.
+- Tiếp tục khi leader trả lời và câu trả lời được ghi vào Nhật ký PROGRESS.md.
 
-## 8. Môi trường
-- Local: Python theo `.github/workflows/ci.yml`, lệnh `python -B -m pytest services/ai-worker/tests -q --tb=short --basetemp=<thư mục mới>` từ Git root.
-- CI: job ai-worker trong `.github/workflows/ci.yml`.
+## 8. Sản phẩm bàn giao
+- TEST_PLAN.md (tài liệu này) kèm phụ lục kiểm kê, phân loại skip, lớp tương đương, giá trị biên, bảng quyết định.
+- [DEFECTS.md](DEFECTS.md), ma trận truy vết (M3.5), số liệu coverage/mutation (M4), tổng hợp số liệu (M7).
 
-## 9. Rủi ro
-- 34 test bị skip (TD-14) làm số liệu pass bị thổi phồng.
-- Rate limit chỉ trong một process (TD-12); DLQ chưa xác minh (TD-13).
+## 9. Nhiệm vụ kiểm thử
+Danh sách task và tiêu chí xong nằm ở PROGRESS.md, mốc M2–M9. Thứ tự phụ thuộc: M2.3 (phân loại skip) → M3.1 (áp dụng) → M3.2–M3.5 → M4 → M5 → M7. M6, M8, M9 chỉ bắt đầu sau khi leader duyệt.
 
-## 10. Phụ lục (điền ở M2/M3)
-- Kiểm kê test theo file (M2.2).
-- Bảng phân loại 34 test skip (M2.3).
-- Bảng lớp tương đương, giá trị biên, bảng quyết định (M3.2–M3.4).
+## 10. Môi trường
+- Local: Python 3.11+ (CI dùng 3.13), `pip install -r services/ai-worker/requirements.txt`, chạy từ Git root: `python -B -m pytest services/ai-worker/tests -q --tb=short -p no:cacheprovider --basetemp=<thư mục mới ngoài repo>`.
+- CI: job `ai-worker-test` trong `.github/workflows/ci.yml` (`pytest -v --tb=short`).
+- Không cần mạng, AWS hay API key.
+
+## 11. Trách nhiệm
+- Người phát triển AI Worker: viết test, chạy pytest, ghi DEFECTS.md và PROGRESS.md, mở PR vào `dev`.
+- Leader: duyệt PR, quyết định nghiệp vụ khi bị hỏi, duyệt các mốc có **[cần duyệt]**.
+
+## 12. Lịch
+Mỗi task ≤ 1 buổi; mỗi mốc một nhánh và một PR vào `dev`. Ngày thực tế ghi ở Nhật ký PROGRESS.md.
+
+## 13. Rủi ro và giảm thiểu
+| Rủi ro | Giảm thiểu |
+|---|---|
+| Test bị skip che lỗi thật (TD-14 che D-10, D-11) | Đã xử lý hết ở M2 (phụ lục B); không dùng `skip` không có mã TD/D |
+| Ngữ pháp mã không khớp mã thật của Commerce (D-13) | Chờ leader quyết |
+| Rate limit chỉ trong một process (TD-12) | Đề xuất ở M9 [cần duyệt] |
+| DLQ chưa xác minh (TD-13) | Đề xuất ở M9 [cần duyệt] |
+| Test khớp code thay vì khớp môi trường thật (bài học D-05) | Mô phỏng đúng lỗi của môi trường (`ModuleNotFoundError`), test ZIP trong interpreter cô lập |
+
+## 14. Phê duyệt
+Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `dev`.
+
+## Phụ lục
+
+### A. Kiểm kê test theo file và mức (M2.2)
+Số liệu cập nhật khi đóng M2 (2026-12-16), nhánh `feat/ai-worker-m2-test-plan`, lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **862 tests collected**; lần chạy đầy đủ cùng ngày: 861 passed, 1 xfailed, 0 skipped. Cột "Thu thập" đếm cả từng tham số của `parametrize`. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+
+Cách xếp mức:
+- **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
+- **integration**: chạy SDK thật qua transport HTTP trong bộ nhớ, hoặc CLI + processor thật, vẫn không có mạng.
+- **package**: dựng Lambda ZIP và import trong interpreter cô lập.
+- **doc**: chỉ đọc tài liệu và code để giữ tài liệu khớp code.
+
+| File | Mức | Thu thập | Skip / xfail |
+|---|---|---|---|
+| `test_accent_free.py` | unit | 24 | 1 |
+| `test_ai_evidence.py` | unit | 53 | 0 |
+| `test_ai_first.py` | unit | 23 | 0 |
+| `test_ai_provider.py` | unit | 7 | 0 |
+| `test_ai_unavailable.py` | unit | 10 | 0 |
+| `test_architecture_doc.py` | doc | 6 | 0 |
+| `test_catalog.py` | unit | 12 | 0 |
+| `test_gemini_budget.py` | integration | 29 | 0 |
+| `test_gemini_client.py` | unit | 25 | 0 |
+| `test_gemini_rest.py` | unit | 9 | 0 |
+| `test_gemini_retry_config.py` | integration | 19 | 0 |
+| `test_gemini_smoke.py` | unit | 27 | 0 |
+| `test_intent_decision.py` | unit | 58 | 0 |
+| `test_lambda_handler.py` | unit | 74 | 0 |
+| `test_lambda_package.py` | package | 8 | 0 |
+| `test_local_cli.py` | integration | 45 | 0 |
+| `test_log_privacy.py` | unit | 29 | 0 |
+| `test_openai_client.py` | unit | 13 | 0 |
+| `test_parse_intent.py` | unit | 71 | 0 |
+| `test_process_comment.py` | unit | 50 | 0 |
+| `test_processing_integration.py` | integration | 48 | 0 |
+| `test_product_identifiers.py` | unit | 80 | 0 |
+| `test_prompt_text.py` | unit | 2 | 0 |
+| `test_quantity_validation.py` | unit | 78 | 0 |
+| `test_regex_confidence.py` | unit | 5 | 0 |
+| `test_sqs_worker.py` | unit | 3 | 0 |
+| `test_test_plan_doc.py` | doc | 2 | 0 |
+| `test_variant_identifiers.py` | unit | 52 | 0 |
+
+Tổng theo mức:
+
+| Mức | Thu thập | Skip / xfail |
+|---|---|---|
+| unit | 705 | 1 |
+| integration | 141 | 0 |
+| package | 8 | 0 |
+| doc | 8 | 0 |
+| **Tổng** | **862** | **1** |
+
+`tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật tay khi thêm test.
+
+### B. Phân loại test skip (M2.3)
+Cách làm (2026-12-16): tạm gỡ toàn bộ skip có lý do cũ "guard_comment design refactor", chạy 6 file liên quan, ghi kết quả, rồi hoàn tác (không commit thay đổi test). Kết quả: 21 pass, 11 fail, 1 không có thân test (thân gốc lấy lại từ git: fail).
+
+Quyết định:
+- **Bỏ skip**: test pass ngay trên code hiện tại và khớp luật trong `CLAUDE.md` (guard chạy trước AI).
+- **Sửa code**: test fail vì lỗi thật; sửa code, giữ test.
+- **Viết lại (Q1/Q2)**: test mô tả luồng "AI-first" (AI quyết cả những comment mà `guard_comment` đang chặn, và nhận danh mục sản phẩm). Luồng hiện tại và `CLAUDE.md` là "guard-first". Leader đã chọn guard-first (xem bên dưới).
+
+| # | Test | Khi gỡ skip | Quyết định | Lý do |
+|---|---|---|---|---|
+| 1 | `test_accent_free.py::test_unaccented_compact_form_counts` | thân gốc (`assert extract_quantity("chot a12 2", "A12").value == 2`) bị thay bằng `pytest.skip` ở `f1d7437`; chạy lại thân gốc: fail, trả `missing_quantity` | `xfail(strict=True)` (`c021321`), sửa code ở M3.1 (D-11) | Bản có dấu `"chốt a12 2"` trả 2; luật của file là không dấu phải giống có dấu. Khôi phục thân gốc |
+| 2 | `test_ai_first.py::TestRouting::test_clear_order_never_pays_for_ai` | pass | Bỏ skip | Đường nhanh regex, khớp luật hiện tại |
+| 3 | `test_ai_first.py::TestRouting::test_pure_chatter_is_dropped_without_ai` | pass | Bỏ skip | Câu không có ý mua không gọi AI |
+| 4 | `test_ai_first.py::…catalogue[shop co ve … SHIPDEMO-mve51bb3-M va 100 cai A12-DEN-M]` | fail: AI không được gọi (guard → `needs_clarification`) | Viết lại (Q1) | Thành ca "nhiều mã" của `test_guarded_comments_never_reach_the_ai` |
+| 5 | `test_ai_first.py::…catalogue[Chốt A12 2 cái và B05 3 cái]` | fail: guard `multiple_products` | Viết lại (Q1) | Ca "nhiều mã", như #4 |
+| 6 | `test_ai_first.py::…catalogue[mua A12 2 cái được không?]` | fail: guard `ambiguous_question` | Viết lại (Q1) | Ca "câu hỏi" |
+| 7 | `test_ai_first.py::…catalogue[Không lấy A12, lấy B05 2 cái]` | fail: guard `ambiguous_negation` | Viết lại (Q1) | Ca "câu phủ định" |
+| 8 | `test_ai_first.py::…catalogue[SHIPDEMO-mve51bb3-M 5 cái nữa]` | fail: regex `no_purchase_intent`, không gọi AI | Viết lại (Q1) | Ca "mã lạ / không có từ mua" |
+| 9 | `test_ai_first.py::…catalogue[a nham 10 cai]` | fail: `no_purchase_intent` | Viết lại (Q1) | Như #8 |
+| 10 | `test_ai_first.py::…catalogue[ok the cho 5 cai ao thun demo de]` | pass | Bỏ skip (tách thành `test_low_confidence_goes_to_the_ai_with_the_catalogue`) | Có từ mua yếu + số lượng → đã gọi AI kèm danh mục theo luồng hiện tại |
+| 11 | `test_ai_first.py::TestRouting::test_without_session_the_ai_gets_an_empty_catalogue` | fail: `IndexError`, `_try_ai` được gọi 1 tham số | Viết lại (Q1) | Thành `test_without_session_the_catalogue_is_not_fetched`: không có phiên thì không gọi Commerce, AI chỉ nhận comment. Không thể viết thành "AI không được gọi" vì câu này đúng là phải hỏi AI |
+| 12 | `test_gemini_budget.py::test_processor_timeout_preserves_context_without_sensitive_logs` | fail: log chứa nội dung comment | Sửa code (D-10, `a985a73`) | Vi phạm luật không log comment; test đúng |
+| 13 | `test_processing_integration.py::…[Chốt SP-POLO-012 2 cái-purchase_candidate-SP-POLO-012-None]` | pass | Bỏ skip | Mã nhiều đoạn được giữ nguyên |
+| 14 | `test_processing_integration.py::…[Chốt AT99-DEN-HE2023 2 cái-purchase_candidate-AT99-DEN-HE2023-None]` | pass | Bỏ skip | Như #13 |
+| 15 | `test_processing_integration.py::…[Chốt SP-POLO-012 XX-POLO-012 2 cái-needs_clarification-None-multiple_products]` | pass | Bỏ skip | Guard nhiều mã |
+| 16 | `test_processing_integration.py::…[Cho SP-POLO-012 XX-POLO-012 2 cái-needs_clarification-None-multiple_products]` | pass | Bỏ skip | Như #15 |
+| 17 | `test_processing_integration.py::…[Chốt AO01TFORMRONG 2 cái-needs_clarification-None-missing_product_code]` | pass | Bỏ skip | Mã không hỗ trợ → hỏi lại, không gọi AI |
+| 18 | `test_processing_integration.py::…[Chốt AO-SM-LUA 2 cái-needs_clarification-None-missing_product_code]` | fail: AI được gọi (kết quả cuối vẫn `needs_clarification`) | Viết lại (Q2) | `AO-SM-LUA` là mã thật → bỏ khỏi danh sách "không gọi AI", chuyển sang `test_real_codes_without_digits_are_not_blocked_before_the_ai` |
+| 19 | `test_product_identifiers.py::…[A12_B05]` | pass | Bỏ skip | Mã không hỗ trợ không bị cắt/sửa |
+| 20 | `test_product_identifiers.py::…[A12--B05]` | pass | Bỏ skip | Như #19 |
+| 21 | `test_product_identifiers.py::…[A12/RED]` | pass | Bỏ skip | Như #19 |
+| 22 | `test_product_identifiers.py::…[A12.RED]` | pass | Bỏ skip | Như #19 |
+| 23 | `test_product_identifiers.py::…[đA12]` | pass | Bỏ skip | Như #19 |
+| 24 | `test_product_identifiers.py::…[A12đ]` | pass | Bỏ skip | Như #19 |
+| 25 | `test_product_identifiers.py::…[AO01TFORMRONG]` | pass | Bỏ skip | Như #19 |
+| 26 | `test_product_identifiers.py::…[AO-SM-LUA]` | fail: AI được gọi | Viết lại (Q2) | Như #18 |
+| 27 | `test_product_identifiers.py::…[AAAA…A123]` (48 chữ A) | pass | Bỏ skip | Như #19 |
+| 28 | `test_product_identifiers.py::…[SP-POLO-012XYZ]` | pass | Bỏ skip | Như #19 |
+| 29 | `test_product_identifiers.py::…[SP-LINEN-001/RED]` | pass | Bỏ skip | Như #19 |
+| 30 | `test_product_identifiers.py::…[SP-LINEN-001_OLD]` | pass | Bỏ skip | Như #19 |
+| 31 | `test_product_identifiers.py::…[_A12_]` | pass | Bỏ skip | Như #19 |
+| 32 | `test_product_identifiers.py::…[A12+RED]` | pass | Bỏ skip | Như #19 |
+| 33 | `test_regex_confidence.py::test_long_sku_code_is_handed_to_the_ai` | fail: guard `missing_product_code`, không gọi AI | Viết lại (Q1) | Thành `test_unsupported_long_sku_code_is_not_handed_to_the_ai` (ca "mã lạ") |
+
+Tổng: Bỏ skip 21, Sửa code 2 (D-10 đã sửa; D-11 để M3.1, đang `xfail` strict), Viết lại 10 (Q1: 8, Q2: 2). Áp dụng xong ngày 2026-12-16: suite không còn `skip`.
+
+Leader trả lời (2026-12-16):
+- **Q1. Guard-first hay AI-first?** Giữ guard-first (ADR-03 trong [ARCHITECTURE.md](ARCHITECTURE.md)). Không xoá 8 test AI-first mà viết lại thành test khẳng định AI không được gọi cho từng loại.
+- **Q2. `AO-SM-LUA`**: kiểm tra seed/schema/migration Commerce (chỉ đọc). `AO-SM-LUA` là mã sản phẩm thật trong `services/commerce/scripts/seed-livestream-data.ts`, nên không chặn trước AI. Kiểm tra cũng cho thấy ngữ pháp mã MVP loại nhiều mã thật khác (D-13, chờ leader); TD-11 đã được cập nhật.
+
+### C. Lớp tương đương, giá trị biên, bảng quyết định (M3.2–M3.4)
+Điền ở M3.

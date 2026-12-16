@@ -311,9 +311,7 @@ def test_partial_numeric_tokens_preserve_context_without_ai(monkeypatch, content
     ("Chốt SP-POLO-012 XX-POLO-012 2 cái", "needs_clarification", None, "multiple_products"),
     ("Cho SP-POLO-012 XX-POLO-012 2 cái", "needs_clarification", None, "multiple_products"),
     ("Chốt AO01TFORMRONG 2 cái", "needs_clarification", None, "missing_product_code"),
-    ("Chốt AO-SM-LUA 2 cái", "needs_clarification", None, "missing_product_code"),
 ])
-@pytest.mark.skip("TODO: guard_comment design refactor - skip for now")
 def test_complete_product_identifiers_preserve_context_without_ai(
     monkeypatch, content, decision, code, reason
 ):
