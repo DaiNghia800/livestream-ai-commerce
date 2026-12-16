@@ -286,7 +286,7 @@ def _ai_result(ai_response: dict, source: str, content: str) -> dict:
     return {
         "has_intent": ai_response["has_intent"],
         "confidence": "high",  # Intent classification still requires field evidence.
-        "source": "gemini",
+        "source": source,
         "product_code": ai_response.get("product_code"),
         "color": ai_response.get("color"),
         "size": ai_response.get("size"),
