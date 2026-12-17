@@ -20,7 +20,7 @@ Tham chiếu:
 | Module | Nội dung |
 |---|---|
 | `parse_intent.py` | regex, chọn provider, gọi AI, fallback, `_ground_ai_result` |
-| `intent_policy.py` | `guard_comment`, `apply_decision`, `apply_ai_decision` |
+| `intent_policy.py` | `guard_comment`, `apply_decision` |
 | `product_codes.py`, `quantity_parser.py`, `catalog.py` | nhận diện mã, số lượng, màu/size |
 | `gemini_client.py`, `gemini_rest.py`, `openai_client.py`, `ai_errors.py` | client AI, retry, rate limit, phân loại lỗi |
 | `prompt_text.py`, `ai_prompt.py` | nội dung prompt |
@@ -120,7 +120,7 @@ Cách xếp mức:
 |---|---|---|---|
 | `test_accent_free.py` | unit | 44 | 0 |
 | `test_ai_evidence.py` | unit | 53 | 0 |
-| `test_ai_first.py` | unit | 24 | 0 |
+| `test_ai_first.py` | unit | 14 | 0 |
 | `test_ai_provider.py` | unit | 8 | 0 |
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
@@ -153,17 +153,17 @@ Cách xếp mức:
 | `test_test_plan_doc.py` | doc | 4 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
-| `test_white_box_branches.py` | unit | 25 | 0 |
+| `test_white_box_branches.py` | unit | 24 | 0 |
 
 Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 909 | 0 |
+| unit | 898 | 0 |
 | integration | 185 | 0 |
 | package | 12 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **1116** | **0** |
+| **Tổng** | **1105** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -386,7 +386,7 @@ python -X utf8 services/ai-worker/scripts/run_mutation.py              # HEAD; -
 Script `scripts/run_mutation.py` làm 5 bước dưới đây trên code đã commit (`--rev`, mặc định `HEAD`; thay đổi chưa commit không được tính), xoá thư mục tạm khi xong (trừ khi `--keep`) và in số liệu thô của cả hai lượt, hai điểm, danh sách mutant không bị giết. Sửa danh sách file test ở bước 2 thì sửa hằng `TEST_FILES` trong script. Chạy khi máy rảnh: lượt chính khoảng 50 phút.
 
 1. `git archive <rev> services/ai-worker contracts`, giải nén ra thư mục tạm; chép `contracts/` thành `services/contracts/` và `services/ai-worker/` thành `services/services/ai-worker/`. Test đọc file qua `Path(__file__).parents[3]`, mà trong `mutants/tests/` mốc này lệch một cấp.
-2. Chỉ giữ trong `tests/` 20 file test liên quan tới 2 module đích: `test_accent_free`, `test_ai_first`, `test_boundaries`, `test_catalog`, `test_decision_table`, `test_equivalence_classes`, `test_intent_decision`, `test_parse_intent`, `test_product_code_rule`, `test_product_identifiers`, `test_quantity_validation`, `test_regex_confidence`, `test_variant_choice`, `test_white_box_branches`, `test_process_comment`, `test_ai_unavailable`, `test_ai_evidence`, `test_variant_identifiers`, `test_processing_integration`, `test_log_privacy`. Lý do: lượt chạy đầu của mutmut dùng cả thư mục `tests/`, mà các test tài liệu cần `docs/`, không có trong `mutants/`.
+2. Chỉ giữ trong `tests/` 20 file test liên quan tới 2 module đích: `test_accent_free`, `test_ai_first`, `test_boundaries`, `test_catalog`, `test_decision_table`, `test_equivalence_classes`, `test_intent_decision`, `test_parse_intent`, `test_product_code_rule`, `test_product_identifiers`, `test_quantity_validation`, `test_regex_confidence`, `test_variant_choice`, `test_white_box_branches`, `test_process_comment`, `test_ai_unavailable`, `test_ai_evidence`, `test_variant_identifiers`, `test_processing_integration`, `test_log_privacy`; từ **cấu hình đo v2** (M7.0) thêm `test_ai_provider` (21 file), vì đây là test duy nhất chạy trong process nhánh D-19 của `_try_openai` (9 mutant). Lý do bỏ các file khác: lượt chạy đầu của mutmut dùng cả thư mục `tests/`, mà các test tài liệu cần `docs/`, không có trong `mutants/`.
 3. `setup.cfg` của bản sao: `[mutmut]` `source_paths` là 2 module đích; `also_copy` gồm các module `.py` còn lại và `examples`; `tests_dir=tests/`; `process_isolation=spawn`; `pytest_add_cli_args` gồm `-p no:cacheprovider` và `--basetemp=<tmp>`.
 4. `mutmut run --max-children 4`, rồi `mutmut results --all true`. Phải gọi lệnh `mutmut`: `python -m mutmut` hỏng khi dùng spawn.
 5. (D-20) Chạy lại riêng mutant timeout: thêm `timeout_multiplier=60`, `timeout_constant=10` vào `setup.cfg` rồi `mutmut run --max-children 1`. mutmut 3.10 thấy cấu hình timeout đổi thì chỉ xoá kết quả timeout (`_apply_config_change_invalidation`), nên chỉ những mutant đó chạy lại, từng cái một. `--no-recheck` để bỏ bước này.

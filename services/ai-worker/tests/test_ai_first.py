@@ -17,8 +17,7 @@ import pytest
 
 import catalogue
 from catalogue import fetch_catalogue
-from intent_policy import apply_ai_decision
-from parse_intent import ai_available, parse_purchase_intent
+from parse_intent import parse_purchase_intent
 
 SESSION = "f1524476-ab92-40c7-b7ec-e61f946b87a9"
 CATALOGUE = [
@@ -44,15 +43,6 @@ def with_openai_key(monkeypatch):
     catalogue.clear_cache()
     yield
     catalogue.clear_cache()
-
-
-class TestAvailability:
-    def test_key_present_means_ai_first(self):
-        assert ai_available() is True
-
-    def test_without_any_key_falls_back_to_regex_only(self, monkeypatch):
-        monkeypatch.delenv("OPENAI_API_KEY")
-        assert ai_available() is False
 
 
 class TestRouting:
@@ -115,59 +105,6 @@ class TestRouting:
         parse_purchase_intent("lấy a12 1 cái")
         mock_cat.assert_not_called()
         mock_ai.assert_called_once_with("lấy a12 1 cái")
-
-
-class TestDecisions:
-    def test_two_products_become_two_items(self):
-        result = apply_ai_decision(ai_says("purchase", [
-            {"product_code": "SHIPDEMO-mve51bb3-M", "quantity": 100},
-            {"product_code": "A12-DEN-M", "quantity": 100},
-        ]))
-        assert result["decision"] == "purchase_candidate"
-        assert [i["product_code"] for i in result["items"]] == ["SHIPDEMO-mve51bb3-M", "A12-DEN-M"]
-        # Trường phẳng = item đầu, cho hợp đồng cũ.
-        assert result["product_code"] == "SHIPDEMO-mve51bb3-M"
-        assert result["quantity"] == 100
-
-    def test_one_item_without_quantity_asks_for_clarification(self):
-        result = apply_ai_decision(ai_says("purchase", [
-            {"product_code": "A12-DEN-M", "quantity": 2},
-            {"product_code": "SHIPDEMO-mve51bb3-M", "quantity": None},
-        ]))
-        assert result["decision"] == "needs_clarification"
-        assert result["reason_codes"] == ["missing_quantity"]
-
-    def test_name_the_ai_could_not_map_is_missing_product_code(self):
-        result = apply_ai_decision(ai_says("purchase", [{"product_code": None, "quantity": 5}]))
-        assert result["decision"] == "needs_clarification"
-        assert result["reason_codes"] == ["missing_product_code"]
-
-    def test_question_with_product_needs_confirmation(self):
-        result = apply_ai_decision(ai_says("question", [{"product_code": "A12", "quantity": 2}], has_intent=True))
-        assert result["decision"] == "needs_clarification"
-        assert result["reason_codes"] == ["ambiguous_question"]
-
-    def test_plain_question_is_not_a_purchase(self):
-        result = apply_ai_decision(ai_says("question", [], has_intent=False))
-        assert result["decision"] == "no_purchase"
-        assert result["reason_codes"] == ["question"]
-
-    def test_other_is_not_a_purchase(self):
-        result = apply_ai_decision(ai_says("other", [{"product_code": "A12", "quantity": 2}], has_intent=False))
-        assert result["decision"] == "no_purchase"
-        assert result["has_intent"] is False
-
-    def test_zero_quantity_is_invalid(self):
-        result = apply_ai_decision(ai_says("purchase", [{"product_code": "A12", "quantity": 0}]))
-        assert result["reason_codes"] == ["invalid_quantity"]
-
-    def test_legacy_single_product_result_still_works(self):
-        # Helper cũ trả dạng phẳng, không có items/kind.
-        legacy = {"has_intent": True, "confidence": "high", "source": "gemini",
-                  "product_code": "B05", "quantity": 1, "color": None, "size": None, "raw": "Mua B05"}
-        result = apply_ai_decision(legacy)
-        assert result["decision"] == "purchase_candidate"
-        assert result["items"] == [{"product_code": "B05", "quantity": 1, "color": None, "size": None}]
 
 
 class TestCatalogue:

@@ -4,12 +4,12 @@
 Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
 
 ## Trạng thái hiện tại
-- Mốc đang làm: **M5 (contract + ZIP)**, nhánh `feat/ai-worker-m5-contract`. M4 đã merge qua PR #99 (`5bb6777`), M3 qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
+- Mốc đang làm: **M7 (số liệu báo cáo)**, nhánh `feat/ai-worker-m7-report`. M5 đã merge qua PR #100 (`359afe4`), M4 qua PR #99 (`5bb6777`), M3 qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
 - M0 merge qua PR #90, M1 qua PR #94. Deploy Lambda thuộc M6 (cần duyệt).
-- Test (2026-12-17, nhánh `feat/ai-worker-m5-contract`): xem dòng cuối Nhật ký.
+- Test (2026-12-17, nhánh `feat/ai-worker-m7-report`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- M5 xong, chờ PR vào `dev`. Mốc tiếp theo: **M7** (leader 2026-12-17).
+- **M7.1**: tổng hợp số liệu (M7.0 xong).
 - M6 **bị chặn** bởi TD-17, TD-18 phía Commerce: trên staging, kết quả "hỏi lại" vẫn có thể thành đơn (TD-18) và message sai schema bị giao lại mãi (TD-17), nên system test sẽ đo hành vi của Commerce chứ không phải của worker.
 - Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18 (Cao, job đang bật trên staging), TD-19 (example contract).
 
@@ -57,6 +57,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [ ] M6.1 Kịch bản end-to-end comment → intent → Commerce trên staging. Xong khi: leader duyệt kịch bản, có log/bằng chứng cho từng ca. Không tự chạy lệnh `aws`/deploy.
 
 ### M7. Số liệu cho báo cáo
+- [x] M7.0 (leader 2026-12-17) Xoá code chết `apply_ai_decision`, `ai_available` (D-21) và 11 test chỉ phục vụ chúng; thêm `test_ai_provider` vào tập test mutation (cấu hình đo v2); chạy lượt mutation cuối làm số chính thức. Xong khi: grep không còn lời gọi, pytest pass, phụ lục F có dòng số chính thức.
 - [ ] M7.1 Tổng hợp: số test, coverage, mutation score, số lỗi theo mức độ từ DEFECTS.md. Xong khi: mọi số có nguồn (lệnh hoặc commit) và khớp lần chạy gần nhất.
 
 ### M8. Kiểm thử hiệu năng **[cần duyệt]**
