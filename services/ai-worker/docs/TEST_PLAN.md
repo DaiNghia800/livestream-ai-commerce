@@ -121,11 +121,12 @@ Cách xếp mức:
 | `test_accent_free.py` | unit | 44 | 0 |
 | `test_ai_evidence.py` | unit | 53 | 0 |
 | `test_ai_first.py` | unit | 24 | 0 |
-| `test_ai_provider.py` | unit | 7 | 0 |
+| `test_ai_provider.py` | unit | 8 | 0 |
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
-| `test_boundaries.py` | unit | 21 | 0 |
+| `test_boundaries.py` | unit | 30 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
+| `test_contracts.py` | integration | 43 | 0 |
 | `test_decision_table.py` | unit | 14 | 0 |
 | `test_docker_offline.py` | unit | 5 | 0 |
 | `test_equivalence_classes.py` | unit | 33 | 0 |
@@ -136,7 +137,7 @@ Cách xếp mức:
 | `test_gemini_smoke.py` | unit | 27 | 0 |
 | `test_intent_decision.py` | unit | 58 | 0 |
 | `test_lambda_handler.py` | unit | 74 | 0 |
-| `test_lambda_package.py` | package | 8 | 0 |
+| `test_lambda_package.py` | package | 12 | 0 |
 | `test_local_cli.py` | integration | 45 | 0 |
 | `test_log_privacy.py` | unit | 29 | 0 |
 | `test_openai_client.py` | unit | 13 | 0 |
@@ -152,17 +153,17 @@ Cách xếp mức:
 | `test_test_plan_doc.py` | doc | 4 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
-| `test_white_box_branches.py` | unit | 18 | 0 |
+| `test_white_box_branches.py` | unit | 25 | 0 |
 
 Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 892 | 0 |
-| integration | 142 | 0 |
-| package | 8 | 0 |
+| unit | 909 | 0 |
+| integration | 185 | 0 |
+| package | 12 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **1052** | **0** |
+| **Tổng** | **1116** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -288,7 +289,7 @@ Biên lấy từ validation thật của Commerce, không tự đặt. Test: `te
 | | | không từ mua | `None` |
 
 #### C.4 Bảng quyết định `apply_decision` (M3.4)
-`apply_decision` là cổng chung cho kết quả regex và AI. Mỗi cột có đúng một ca trong `tests/test_decision_table.py::test_apply_decision_table` (id = mã cột). "—" là không ảnh hưởng. Số lượng "hợp lệ" là `int` trong 1..100 (D-16); `bool` không tính là `int`.
+`apply_decision` là cổng chung cho kết quả regex và AI. Mỗi cột có đúng một ca trong `tests/test_decision_table.py::test_apply_decision_table` (id = mã cột). "—" là không ảnh hưởng. Số lượng "hợp lệ" là `int` trong 1..100 (D-16); `bool` không tính là `int`. Khi có `invalid_quantity`, `quantity` trả về là `null` (D-17): Commerce kiểm trường này ở mọi `decision`; ca trực tiếp ở `test_boundaries.py::test_invalid_quantity_is_not_shipped_in_intent`.
 
 | Điều kiện / Kết quả | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8 | R9 | R10 | R11 | R12 | R13 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -373,21 +374,38 @@ Nhánh còn thiếu trong 2 module đích, không thể phủ trong cùng proces
 
 Các module ngoài đích có số thấp (`sqs_worker.py`, `prompt_text.py`, `gemini_rest.py`): ghi nhận, chưa thuộc phạm vi M4.2.
 
-### F. Mutation testing (M4.3)
+### F. Mutation testing (M4.3, đo lại ở M5 — D-20)
 Công cụ: `mutmut` 3.10.0 (`requirements-dev.txt`), đích `parse_intent.py`, `intent_policy.py`. Chạy ngày 2026-12-16 → 17, trên Windows (`process_isolation=spawn`), trong bản sao repo ở thư mục tạm, không chạy trong repo (mutmut tạo `mutants/` ở thư mục chạy).
 
-Cách chạy lại:
-1. `git archive HEAD services/ai-worker contracts`, giải nén ra thư mục tạm; chép `contracts/` thành `services/contracts/` và `services/ai-worker/` thành `services/services/ai-worker/`. Test đọc file qua `Path(__file__).parents[3]`, mà trong `mutants/tests/` mốc này lệch một cấp.
+Cách chạy lại: một lệnh, từ thư mục gốc Git (cần `pip install -r services/ai-worker/requirements-dev.txt`):
+
+```sh
+python -X utf8 services/ai-worker/scripts/run_mutation.py              # HEAD; --rev <commit>, --keep giữ bản sao tạm
+```
+
+Script `scripts/run_mutation.py` làm 5 bước dưới đây trên code đã commit (`--rev`, mặc định `HEAD`; thay đổi chưa commit không được tính), xoá thư mục tạm khi xong (trừ khi `--keep`) và in số liệu thô của cả hai lượt, hai điểm, danh sách mutant không bị giết. Sửa danh sách file test ở bước 2 thì sửa hằng `TEST_FILES` trong script. Chạy khi máy rảnh: lượt chính khoảng 50 phút.
+
+1. `git archive <rev> services/ai-worker contracts`, giải nén ra thư mục tạm; chép `contracts/` thành `services/contracts/` và `services/ai-worker/` thành `services/services/ai-worker/`. Test đọc file qua `Path(__file__).parents[3]`, mà trong `mutants/tests/` mốc này lệch một cấp.
 2. Chỉ giữ trong `tests/` 20 file test liên quan tới 2 module đích: `test_accent_free`, `test_ai_first`, `test_boundaries`, `test_catalog`, `test_decision_table`, `test_equivalence_classes`, `test_intent_decision`, `test_parse_intent`, `test_product_code_rule`, `test_product_identifiers`, `test_quantity_validation`, `test_regex_confidence`, `test_variant_choice`, `test_white_box_branches`, `test_process_comment`, `test_ai_unavailable`, `test_ai_evidence`, `test_variant_identifiers`, `test_processing_integration`, `test_log_privacy`. Lý do: lượt chạy đầu của mutmut dùng cả thư mục `tests/`, mà các test tài liệu cần `docs/`, không có trong `mutants/`.
 3. `setup.cfg` của bản sao: `[mutmut]` `source_paths` là 2 module đích; `also_copy` gồm các module `.py` còn lại và `examples`; `tests_dir=tests/`; `process_isolation=spawn`; `pytest_add_cli_args` gồm `-p no:cacheprovider` và `--basetemp=<tmp>`.
-4. `mutmut run --max-children 4`, rồi `mutmut results`. Phải gọi lệnh `mutmut`: `python -m mutmut` hỏng khi dùng spawn.
+4. `mutmut run --max-children 4`, rồi `mutmut results --all true`. Phải gọi lệnh `mutmut`: `python -m mutmut` hỏng khi dùng spawn.
+5. (D-20) Chạy lại riêng mutant timeout: thêm `timeout_multiplier=60`, `timeout_constant=10` vào `setup.cfg` rồi `mutmut run --max-children 1`. mutmut 3.10 thấy cấu hình timeout đổi thì chỉ xoá kết quả timeout (`_apply_config_change_invalidation`), nên chỉ những mutant đó chạy lại, từng cái một. `--no-recheck` để bỏ bước này.
 
-| Lượt | Tổng | Bị giết | Timeout | Còn sống | Điểm (giết + timeout) / tổng |
-|---|---|---|---|---|---|
-| Ban đầu (trước M4.3) | 923 | 767 | 84 | 72 | 92.2% |
-| Sau test M4.3 | 923 | 812 | 84 | 27 | 97.1% |
+Hai điểm (từ M5, D-20):
+- **Điểm thường:** công thức mặc định của mutmut, tính trên lượt chính: (bị giết + timeout) / (tổng − skipped). Phụ thuộc độ bận của máy, vì timeout đo bằng thời gian.
+- **Điểm chặt:** bị giết / tổng sau bước 5; timeout vẫn chưa xác minh được tính là SỐNG.
 
-Nếu chỉ tính mutant bị giết: 812/923 = 88.0%. Bỏ 27 mutant tương đương khỏi mẫu số thì đạt 100%. Timeout được tính là phát hiện (mutant làm test treo).
+| Lượt | Commit | Tổng | Bị giết | Timeout | Còn sống | Điểm thường | Điểm chặt |
+|---|---|---|---|---|---|---|---|
+| Ban đầu (trước M4.3), **chưa kiểm chứng** | trước `ab390ae` | 923 | 767 | 84 | 72 | 92.2% | — |
+| Sau test M4.3, **không tái lập được (D-20)** | `ab390ae` | 923 | 812 | 84 | 27 | 97.1% | — |
+| Đo lại M5, lượt chính | `5bb6777` | 923 | 812 | 14 | 97 | 89.5% | — |
+| Đo lại M5, sau chạy lại 14 timeout | `5bb6777` | 923 | 815 | 0 | 108 | — | **88.3%** |
+| Thêm một lượt chính (máy bận hơn) | `5bb6777` | 923 | 812 | 22 | 89 | 90.4% | — |
+| **M5, lượt chính (số báo cáo)** | `efb5b24` | 938 | 854 | 17 | 67 | **92.9%** | — |
+| **M5, sau chạy lại 17 timeout (số báo cáo)** | `efb5b24` | 938 | 855 | 0 | 83 | — | **91.2%** |
+
+**Vì sao thay 97.1% (D-20, 2026-12-17).** Lượt M4.3 chạy song song với việc khác trên cùng máy. mutmut tính giới hạn thời gian từ thời gian chạy test đo được, nên khi máy bận, mutant không bị giết vẫn chạy quá giới hạn và bị ghi là timeout, rồi được cộng vào điểm như "đã phát hiện". Bằng chứng: trên cùng commit, số bị giết đúng bằng 812 ở mọi lượt, còn timeout + sống luôn là 111 (84 + 27 = 14 + 97 = 22 + 89); chạy lại 14 timeout từng cái với giới hạn dài hơn thì 3 bị giết, 11 sống. 27 mutant sống ghi ở M4.3 đều có trong 108 mutant sống của lượt đo lại; 81 mutant còn lại trước đó nằm trong nhóm "timeout". Hai dòng đầu giữ làm lịch sử, không dùng làm số báo cáo. Dòng "ban đầu" chưa đo lại vì commit trước test M4.3 không còn là mốc cần báo cáo.
 
 45 mutant sống bị giết bằng `test_white_box_branches.py`:
 - `_has_several_sizes`:
@@ -413,4 +431,21 @@ Nếu chỉ tính mutant bị giết: 812/923 = 88.0%. Bỏ 27 mutant tương đ
   - `_has_several_sizes` 49: `upper` đổi thành `lower` khi chỉ đếm số giá trị khác nhau.
   - `_regex_parse` 46: `.upper()` trước `find_colors`, mà hàm này đã casefold.
   - `_regex_parse` 34, 81: bỏ đối số `source="regex"`, trùng giá trị mặc định.
+
+81 mutant sống ở `5bb6777` mà M4.3 ghi là timeout (đo lại M5, D-20), phân loại bằng `mutmut show`:
+- **Kill bằng test (37), `test_white_box_branches.py` phần "M5 (D-20)":**
+  - `_try_openai` 2–9, 11, 12, 16, 17 và `_try_gemini` 6–13, 16: chuyển đúng comment/danh mục cho client và gắn `source` (enum Commerce kiểm). Không test nào trong 20 file chạy `_try_*` với client giả; test provider (`test_ai_provider.py`) mock cả hàm `_try_*`.
+  - `_ai_result` 16–25, 31, 32: màu/size AI đọc đúng phải còn sau bước đối chiếu, không thêm khoá lạ.
+  - `_no_intent` 12–15: kết quả `no_purchase` giữ đủ khoá `color`/`size`.
+- **Code không được gọi (29):** `intent_policy.apply_ai_decision` (28 mutant) và `parse_intent.ai_available` 14 chỉ có test gọi, code chạy thật không gọi. Không viết thêm test để ép điểm; đề xuất xoá hai hàm này ở một task riêng.
+- **Chỉ tương đương trên Windows (3):** `ai_provider` 10, `ai_available` 8, 15 đổi tên biến môi trường sang chữ thường. `os.environ` trên Windows không phân biệt hoa thường nên đọc được cùng biến; trên Linux/Lambda, test hiện có (`test_try_ai_forwards_content_and_catalogue` với `OPENAI_API_KEY`) giết được.
+- **Chỉ đổi log (8):** `_try_ai` 3–7 (`logger.info`); `AIRestFallbackError.__init__` 1, 2 và `_try_gemini` 27: `error_type` của lỗi này chỉ được dùng trong `logger.warning`, kết quả trả về luôn ghi `ai_unavailable`.
+- **Tương đương theo ngữ nghĩa (4, chưa kể nhóm trên):** `_try_gemini` 3 (`is_client = None` thay `False`, cùng falsy); `_no_intent` 1, 2 (giá trị mặc định của `source`, cả hai nơi gọi đều truyền `source="regex"`); `_ground_ai_result` 15 (mã không phải chuỗi thành `"XXXX"`, không đúng ngữ pháp mã nên vẫn thành `None`).
+
+Tổng: 37 + 29 + 3 + 8 + 4 = 81. `_try_openai` 12 và `_try_gemini` 16 (`raw` = `None`) bị giết ở mức hàm `_try_*`; trong cả pipeline chúng tương đương vì bước đối chiếu ghi đè `raw`.
+
+Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code D-17/D-19): cả 37 mutant nhắm tới đều bị giết; 83 = 108 − 37 + 12 mutant sống mới, mỗi mutant đã xem bằng `mutmut show`:
+- **`_try_openai` 1–9 (code D-19):** đổi `error_type`/thông điệp của `AIParsingError("ai_configuration", …)` khi thiếu `openai_client`. Test bắt D-19 (`test_ai_provider.py::test_missing_openai_client_is_configuration_error`, `test_lambda_package.py::test_isolated_zip_with_openai_key_reports_configuration_error`) nằm ngoài 20 file ở bước 2, nên mutmut không chạy chúng. Vẫn tính là sống trong điểm chặt; đề xuất thêm `test_ai_provider` vào `TEST_FILES` ở lượt đo M7.
+- **`_ground_ai_result` 48–50:** nhánh AI đọc số khác số trong comment. Sau D-17, `apply_decision` tự đặt `quantity = null` khi có `invalid_quantity`, nên phép gán ở nhánh này thừa: 48 (`""` thay `None`) tương đương; 49, 50 chỉ để lại một khoá lạ trong intent (Commerce `passthrough`, không đọc). Không viết test.
+- Code D-17 trong `apply_decision`: không có mutant sống.
 

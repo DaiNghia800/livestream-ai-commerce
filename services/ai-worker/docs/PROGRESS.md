@@ -4,13 +4,14 @@
 Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
 
 ## Trạng thái hiện tại
-- Mốc đang làm: **M4 (hộp trắng)**, nhánh `feat/ai-worker-m4-whitebox`. M3 đã merge qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
+- Mốc đang làm: **M5 (contract + ZIP)**, nhánh `feat/ai-worker-m5-contract`. M4 đã merge qua PR #99 (`5bb6777`), M3 qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
 - M0 merge qua PR #90, M1 qua PR #94. Deploy Lambda thuộc M6 (cần duyệt).
-- Test (2026-12-16, nhánh `feat/ai-worker-m4-whitebox`): xem dòng cuối Nhật ký.
+- Test (2026-12-17, nhánh `feat/ai-worker-m5-contract`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- **M5.1**: contract test với `contracts/examples/*.v1.json` (mốc M5). M4 xong, chờ PR vào `dev`.
-- Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18.
+- M5 xong, chờ PR vào `dev`. Mốc tiếp theo: **M7** (leader 2026-12-17).
+- M6 **bị chặn** bởi TD-17, TD-18 phía Commerce: trên staging, kết quả "hỏi lại" vẫn có thể thành đơn (TD-18) và message sai schema bị giao lại mãi (TD-17), nên system test sẽ đo hành vi của Commerce chứ không phải của worker.
+- Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18 (Cao, job đang bật trên staging), TD-19 (example contract).
 
 ## Checklist
 
@@ -46,13 +47,13 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M4.0 (leader 2026-12-16, task đầu M4) Sửa D-14 (nhiều size/màu → hỏi lại, dùng reason có sẵn `missing_size`/`ambiguous_color`, không tách đơn) và D-15 (màu không dấu; dạng dễ nhầm chỉ nhận sau `màu`/`mau`); Docker `--allow-ai`: unit test logic, không sửa workflow. Xong khi: gỡ hết `xfail` D-14/D-15, `test_variant_choice.py` và `test_docker_offline.py` pass.
 - [x] M4.1 Đo branch coverage (`pytest --cov --cov-branch`). Xong khi: số liệu thật cho từng module ghi vào Nhật ký. Thêm dependency dev phải qua npm/pip đúng quy trình, không sửa lockfile tay.
 - [x] M4.2 Bổ sung test cho nhánh chưa phủ trong `parse_intent.py`, `intent_policy.py`. Xong khi: branch coverage 2 module này ≥ 90% (hoặc ghi lý do nhánh không thể phủ).
-- [x] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương).
+- [x] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương). Số 97.1% không tái lập được, đã đo lại ở M5 (D-20, TEST_PLAN phụ lục F).
 
 ### M5. Contract test + test ZIP
-- [ ] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate.
-- [ ] M5.2 Test ZIP: đủ module trong `MODULES`, import không cần site-packages, kích thước. Xong khi: test pass và ghi kích thước ZIP vào Nhật ký.
+- [x] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate. `tests/test_contracts.py`: example input/output, 4 fixture lỗi, envelope của `sqs_worker` và `lambda_handler` so với bản sao schema zod Commerce. Phát hiện D-17 (Cao, `xfail` strict), D-18.
+- [x] M5.2 Test ZIP: đủ module trong `MODULES`, import không cần site-packages, kích thước. Xong khi: test pass và ghi kích thước ZIP vào Nhật ký. `test_lambda_package.py`: `MODULES` khớp danh sách, mọi import của code trong ZIP là stdlib / module đã đóng gói / import tuỳ chọn có lý do, ngân sách kích thước; phát hiện và sửa D-19.
 
-### M6. System test trên staging **[cần duyệt]**
+### M6. System test trên staging **[cần duyệt]** (bị chặn bởi TD-17, TD-18)
 - [ ] M6.1 Kịch bản end-to-end comment → intent → Commerce trên staging. Xong khi: leader duyệt kịch bản, có log/bằng chứng cho từng ca. Không tự chạy lệnh `aws`/deploy.
 
 ### M7. Số liệu cho báo cáo
@@ -97,3 +98,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | M4.1 thêm `requirements-dev.txt` (`pytest-cov` 7.1.0, `mutmut` 3.10.0; không sửa `requirements.txt`/Dockerfile/workflow; ZIP vẫn 10 module, 67 096 byte chưa nén). Branch coverage: `intent_policy` 59/62 (95.2%), `parse_intent` 51/54 (94.4%), `catalog` 14/14, `product_codes` 14/14, `quantity_parser` 32/32, `process_comment` 31/32, `lambda_handler` 42/44, `gemini_client` 31/32, `openai_client` 19/22, `smoke_gemini` 29/36, `build_lambda_zip` 3/4, `gemini_rest` 12/20, `prompt_text` 22/38, `sqs_worker` 4/10 | 1034 passed |
 | 2026-12-16 | M4.2 `test_white_box_branches.py` (3 nhánh), bỏ kiểm tra thừa trong `_has_several_sizes`; `intent_policy` 60/60 (100%), `parse_intent` 52/54 (96.3%), 2 nhánh không tới được ghi ở TEST_PLAN phụ lục E | 1037 passed |
 | 2026-12-17 | M4.3 mutmut 3.10 (Windows, spawn, bản sao ở thư mục tạm): 923 mutant; ban đầu 767 bị giết, 84 timeout, 72 còn sống (92.2%); thêm test giết 45 mutant → 812 / 84 / 27 (97.1%), 27 mutant còn sống đều tương đương hoặc chỉ đổi log (TEST_PLAN phụ lục F). M4 xong | 1052 passed |
+| 2026-12-17 | Leader: merge PR #99 (`5bb6777`); TD-18 kiểm cấu hình: job bật trên staging → Cao. M5.1 contract test (`test_contracts.py`, 43 test); ghi D-17 (Cao), D-18 | 1089 passed, 6 xfailed |
+| 2026-12-17 | M5.2 test ZIP: closure import, ngân sách kích thước; ZIP 10 module, 25 100 byte nén / 67 005 byte chưa nén (sau khi sửa D-19); sửa D-19 (`_try_openai` thiếu client → `ai_configuration`). M5 xong | 1094 passed, 6 xfailed |
+| 2026-12-17 | Leader: D-17 phương án (a), D-18 → TD-19, M6 chặn bởi TD-17/TD-18, tiếp theo M7. Sửa D-17 (`apply_decision` bỏ `quantity` sai), gỡ 6 xfail | 1109 passed, 0 xfail, 0 skip |
+| 2026-12-17 | Leader: đo lại mutation. `scripts/run_mutation.py` (5 bước, `--rev`, chạy lại timeout); 97.1% của M4.3 không tái lập được (D-20): `5bb6777` điểm thường 89.5%, điểm chặt 88.3% (815/923, 108 sống); thêm 7 test giết 37 mutant (`efb5b24`); số báo cáo M5 `efb5b24`: điểm thường 92.9%, điểm chặt 91.2% (855/938, 83 sống, đã phân loại ở TEST_PLAN phụ lục F) | 1116 passed |

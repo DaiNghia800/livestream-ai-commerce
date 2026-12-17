@@ -73,3 +73,16 @@ class TestRouting:
         mock_openai.assert_not_called()
         mock_gemini.assert_not_called()
         assert result["decision"] == "purchase_candidate"
+
+
+def test_missing_openai_client_is_configuration_error(monkeypatch):
+    """D-19: the Lambda ZIP has no openai_client.py; with OPENAI_API_KEY set the
+    import failure must surface as ai_configuration, never a bare ImportError."""
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key-not-a-credential")
+    monkeypatch.setitem(__import__("sys").modules, "openai_client", None)
+
+    with pytest.raises(AIParsingError) as caught:
+        parse_purchase_intent(LOW_CONFIDENCE, use_ai=True)
+
+    assert caught.value.error_type == "ai_configuration"
+    assert isinstance(caught.value.__cause__, ImportError)

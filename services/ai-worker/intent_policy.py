@@ -172,6 +172,10 @@ def apply_decision(intent: dict, quantity_issue: str | None = None) -> dict:
         if result.get("confidence") != "high" and quantity_issue is None:
             reasons.append("uncertain_intent")
         decision = "needs_clarification" if reasons else "purchase_candidate"
+        if "invalid_quantity" in reasons:
+            # Commerce validates intent.quantity (int 1..100 or null) on every
+            # decision; the reason code already carries the problem (D-17).
+            result["quantity"] = None
     result["decision"] = decision
     result["reason_codes"] = reasons
     return result
