@@ -247,9 +247,14 @@ def _try_openai(content: str, catalogue: list[dict] | None = None) -> dict:
     """Call OpenAI and return a result dict in the same shape as _try_gemini.
 
     Import is lazy so a Gemini-only setup never needs the openai package.
-    Raises AIParsingError on failure.
+    Raises AIParsingError on failure; a missing client (the Lambda ZIP does not
+    pack openai_client.py) is a configuration error, not a crash (D-19).
     """
-    from openai_client import parse_with_openai
+    try:
+        from openai_client import parse_with_openai
+    except ImportError as e:
+        from ai_errors import AIParsingError
+        raise AIParsingError("ai_configuration", "OpenAI client is not available in this package") from e
 
     ai_response = parse_with_openai(content) if catalogue is None else parse_with_openai(content, catalogue)
     return _ai_result(ai_response, "openai", content)

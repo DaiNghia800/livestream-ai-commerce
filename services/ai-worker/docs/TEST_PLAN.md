@@ -121,7 +121,7 @@ Cách xếp mức:
 | `test_accent_free.py` | unit | 44 | 0 |
 | `test_ai_evidence.py` | unit | 53 | 0 |
 | `test_ai_first.py` | unit | 24 | 0 |
-| `test_ai_provider.py` | unit | 7 | 0 |
+| `test_ai_provider.py` | unit | 8 | 0 |
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
 | `test_boundaries.py` | unit | 21 | 0 |
@@ -137,7 +137,7 @@ Cách xếp mức:
 | `test_gemini_smoke.py` | unit | 27 | 0 |
 | `test_intent_decision.py` | unit | 58 | 0 |
 | `test_lambda_handler.py` | unit | 74 | 0 |
-| `test_lambda_package.py` | package | 8 | 0 |
+| `test_lambda_package.py` | package | 12 | 0 |
 | `test_local_cli.py` | integration | 45 | 0 |
 | `test_log_privacy.py` | unit | 29 | 0 |
 | `test_openai_client.py` | unit | 13 | 0 |
@@ -159,11 +159,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 892 | 0 |
+| unit | 893 | 0 |
 | integration | 185 | 6 |
-| package | 8 | 0 |
+| package | 12 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **1095** | **6** |
+| **Tổng** | **1100** | **6** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
