@@ -47,7 +47,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M4.0 (leader 2026-12-16, task đầu M4) Sửa D-14 (nhiều size/màu → hỏi lại, dùng reason có sẵn `missing_size`/`ambiguous_color`, không tách đơn) và D-15 (màu không dấu; dạng dễ nhầm chỉ nhận sau `màu`/`mau`); Docker `--allow-ai`: unit test logic, không sửa workflow. Xong khi: gỡ hết `xfail` D-14/D-15, `test_variant_choice.py` và `test_docker_offline.py` pass.
 - [x] M4.1 Đo branch coverage (`pytest --cov --cov-branch`). Xong khi: số liệu thật cho từng module ghi vào Nhật ký. Thêm dependency dev phải qua npm/pip đúng quy trình, không sửa lockfile tay.
 - [x] M4.2 Bổ sung test cho nhánh chưa phủ trong `parse_intent.py`, `intent_policy.py`. Xong khi: branch coverage 2 module này ≥ 90% (hoặc ghi lý do nhánh không thể phủ).
-- [x] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương).
+- [x] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương). Số 97.1% không tái lập được, đã đo lại ở M5 (D-20, TEST_PLAN phụ lục F).
 
 ### M5. Contract test + test ZIP
 - [x] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate. `tests/test_contracts.py`: example input/output, 4 fixture lỗi, envelope của `sqs_worker` và `lambda_handler` so với bản sao schema zod Commerce. Phát hiện D-17 (Cao, `xfail` strict), D-18.
@@ -101,3 +101,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-17 | Leader: merge PR #99 (`5bb6777`); TD-18 kiểm cấu hình: job bật trên staging → Cao. M5.1 contract test (`test_contracts.py`, 43 test); ghi D-17 (Cao), D-18 | 1089 passed, 6 xfailed |
 | 2026-12-17 | M5.2 test ZIP: closure import, ngân sách kích thước; ZIP 10 module, 25 100 byte nén / 67 005 byte chưa nén (sau khi sửa D-19); sửa D-19 (`_try_openai` thiếu client → `ai_configuration`). M5 xong | 1094 passed, 6 xfailed |
 | 2026-12-17 | Leader: D-17 phương án (a), D-18 → TD-19, M6 chặn bởi TD-17/TD-18, tiếp theo M7. Sửa D-17 (`apply_decision` bỏ `quantity` sai), gỡ 6 xfail | 1109 passed, 0 xfail, 0 skip |
+| 2026-12-17 | Leader: đo lại mutation. `scripts/run_mutation.py` (5 bước, `--rev`, chạy lại timeout); 97.1% của M4.3 không tái lập được (D-20): `5bb6777` điểm thường 89.5%, điểm chặt 88.3% (815/923, 108 sống); thêm 7 test giết 37 mutant (`efb5b24`); số báo cáo M5 `efb5b24`: điểm thường 92.9%, điểm chặt 91.2% (855/938, 83 sống, đã phân loại ở TEST_PLAN phụ lục F) | 1116 passed |
