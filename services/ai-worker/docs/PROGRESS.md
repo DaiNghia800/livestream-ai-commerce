@@ -4,13 +4,14 @@
 Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
 
 ## Trạng thái hiện tại
-- Mốc đang làm: **M4 (hộp trắng)**, nhánh `feat/ai-worker-m4-whitebox`. M3 đã merge qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
+- Mốc đang làm: **M5 (contract + ZIP)**, nhánh `feat/ai-worker-m5-contract`. M4 đã merge qua PR #99 (`5bb6777`), M3 qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
 - M0 merge qua PR #90, M1 qua PR #94. Deploy Lambda thuộc M6 (cần duyệt).
-- Test (2026-12-16, nhánh `feat/ai-worker-m4-whitebox`): xem dòng cuối Nhật ký.
+- Test (2026-12-17, nhánh `feat/ai-worker-m5-contract`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- **M5.1**: contract test với `contracts/examples/*.v1.json` (mốc M5). M4 xong, chờ PR vào `dev`.
-- Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18.
+- **M5.2**: test ZIP (module, import không cần site-packages, kích thước).
+- Chờ leader: chọn chỗ sửa D-17 (Cao).
+- Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18 (Cao, job đang bật trên staging).
 
 ## Checklist
 
@@ -49,7 +50,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M4.3 Mutation testing (vd. mutmut) cho `parse_intent.py`, `intent_policy.py`. Xong khi: có mutation score; mutant sống được phân tích (thêm test hoặc ghi là tương đương).
 
 ### M5. Contract test + test ZIP
-- [ ] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate.
+- [x] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate. `tests/test_contracts.py`: example input/output, 4 fixture lỗi, envelope của `sqs_worker` và `lambda_handler` so với bản sao schema zod Commerce. Phát hiện D-17 (Cao, `xfail` strict), D-18.
 - [ ] M5.2 Test ZIP: đủ module trong `MODULES`, import không cần site-packages, kích thước. Xong khi: test pass và ghi kích thước ZIP vào Nhật ký.
 
 ### M6. System test trên staging **[cần duyệt]**
@@ -97,3 +98,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-16 | M4.1 thêm `requirements-dev.txt` (`pytest-cov` 7.1.0, `mutmut` 3.10.0; không sửa `requirements.txt`/Dockerfile/workflow; ZIP vẫn 10 module, 67 096 byte chưa nén). Branch coverage: `intent_policy` 59/62 (95.2%), `parse_intent` 51/54 (94.4%), `catalog` 14/14, `product_codes` 14/14, `quantity_parser` 32/32, `process_comment` 31/32, `lambda_handler` 42/44, `gemini_client` 31/32, `openai_client` 19/22, `smoke_gemini` 29/36, `build_lambda_zip` 3/4, `gemini_rest` 12/20, `prompt_text` 22/38, `sqs_worker` 4/10 | 1034 passed |
 | 2026-12-16 | M4.2 `test_white_box_branches.py` (3 nhánh), bỏ kiểm tra thừa trong `_has_several_sizes`; `intent_policy` 60/60 (100%), `parse_intent` 52/54 (96.3%), 2 nhánh không tới được ghi ở TEST_PLAN phụ lục E | 1037 passed |
 | 2026-12-17 | M4.3 mutmut 3.10 (Windows, spawn, bản sao ở thư mục tạm): 923 mutant; ban đầu 767 bị giết, 84 timeout, 72 còn sống (92.2%); thêm test giết 45 mutant → 812 / 84 / 27 (97.1%), 27 mutant còn sống đều tương đương hoặc chỉ đổi log (TEST_PLAN phụ lục F). M4 xong | 1052 passed |
+| 2026-12-17 | Leader: merge PR #99 (`5bb6777`); TD-18 kiểm cấu hình: job bật trên staging → Cao. M5.1 contract test (`test_contracts.py`, 43 test); ghi D-17 (Cao), D-18 | 1089 passed, 6 xfailed |

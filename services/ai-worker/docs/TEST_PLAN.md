@@ -126,6 +126,7 @@ Cách xếp mức:
 | `test_architecture_doc.py` | doc | 6 | 0 |
 | `test_boundaries.py` | unit | 21 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
+| `test_contracts.py` | integration | 43 | 6 |
 | `test_decision_table.py` | unit | 14 | 0 |
 | `test_docker_offline.py` | unit | 5 | 0 |
 | `test_equivalence_classes.py` | unit | 33 | 0 |
@@ -159,10 +160,10 @@ Tổng theo mức:
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
 | unit | 892 | 0 |
-| integration | 142 | 0 |
+| integration | 185 | 6 |
 | package | 8 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **1052** | **0** |
+| **Tổng** | **1095** | **6** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
