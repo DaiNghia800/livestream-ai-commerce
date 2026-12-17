@@ -402,8 +402,10 @@ Hai điểm (từ M5, D-20):
 | Đo lại M5, lượt chính | `5bb6777` | 923 | 812 | 14 | 97 | 89.5% | — |
 | Đo lại M5, sau chạy lại 14 timeout | `5bb6777` | 923 | 815 | 0 | 108 | — | **88.3%** |
 | Thêm một lượt chính (máy bận hơn) | `5bb6777` | 923 | 812 | 22 | 89 | 90.4% | — |
-| **M5, lượt chính (số báo cáo)** | `efb5b24` | 938 | 854 | 17 | 67 | **92.9%** | — |
-| **M5, sau chạy lại 17 timeout (số báo cáo)** | `efb5b24` | 938 | 855 | 0 | 83 | — | **91.2%** |
+| M5, lượt chính (thay bởi dòng M7.0) | `efb5b24` | 938 | 854 | 17 | 67 | **92.9%** | — |
+| M5, sau chạy lại 17 timeout (thay bởi dòng M7.0) | `efb5b24` | 938 | 855 | 0 | 83 | — | 91.2% |
+| **M7.0, cấu hình đo v2, lượt chính — SỐ CHÍNH THỨC** | `d6c8163` | 764 | 717 | 2 | 45 | **94.1%** | — |
+| **M7.0, cấu hình đo v2, sau chạy lại 2 timeout — SỐ CHÍNH THỨC** | `d6c8163` | 764 | 717 | 0 | 47 | — | **93.8%** |
 
 **Vì sao thay 97.1% (D-20, 2026-12-17).** Lượt M4.3 chạy song song với việc khác trên cùng máy. mutmut tính giới hạn thời gian từ thời gian chạy test đo được, nên khi máy bận, mutant không bị giết vẫn chạy quá giới hạn và bị ghi là timeout, rồi được cộng vào điểm như "đã phát hiện". Bằng chứng: trên cùng commit, số bị giết đúng bằng 812 ở mọi lượt, còn timeout + sống luôn là 111 (84 + 27 = 14 + 97 = 22 + 89); chạy lại 14 timeout từng cái với giới hạn dài hơn thì 3 bị giết, 11 sống. 27 mutant sống ghi ở M4.3 đều có trong 108 mutant sống của lượt đo lại; 81 mutant còn lại trước đó nằm trong nhóm "timeout". Hai dòng đầu giữ làm lịch sử, không dùng làm số báo cáo. Dòng "ban đầu" chưa đo lại vì commit trước test M4.3 không còn là mốc cần báo cáo.
 
@@ -448,4 +450,11 @@ Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code
 - **`_try_openai` 1–9 (code D-19):** đổi `error_type`/thông điệp của `AIParsingError("ai_configuration", …)` khi thiếu `openai_client`. Test bắt D-19 (`test_ai_provider.py::test_missing_openai_client_is_configuration_error`, `test_lambda_package.py::test_isolated_zip_with_openai_key_reports_configuration_error`) nằm ngoài 20 file ở bước 2, nên mutmut không chạy chúng. Vẫn tính là sống trong điểm chặt; đề xuất thêm `test_ai_provider` vào `TEST_FILES` ở lượt đo M7.
 - **`_ground_ai_result` 48–50:** nhánh AI đọc số khác số trong comment. Sau D-17, `apply_decision` tự đặt `quantity = null` khi có `invalid_quantity`, nên phép gán ở nhánh này thừa: 48 (`""` thay `None`) tương đương; 49, 50 chỉ để lại một khoá lạ trong intent (Commerce `passthrough`, không đọc). Không viết test.
 - Code D-17 trong `apply_decision`: không có mutant sống.
+
+**Số chính thức cho báo cáo (M7.0, `d6c8163`, 2026-12-17):** điểm thường 94.1% (717 + 2 timeout / 764), điểm chặt 93.8% (717/764, 47 sống, 2 timeout chạy lại đều sống). Khác `efb5b24`:
+- **Code chết đã xoá (D-21):** `apply_ai_decision`, `ai_available` không còn, tổng mutant giảm 938 → 764 (174 mutant của 2 hàm này, trong đó 31 sống: 28 + 3).
+- **Cấu hình đo v2:** thêm `test_ai_provider` (21 file test) nên `_try_openai` 1, 3, 4, 5, 6 (đổi/thiếu `error_type` của D-19) bị giết.
+- Đối chiếu: 83 − 28 − 3 − 5 = 47.
+
+47 mutant sống ở `d6c8163`, đều đã phân loại ở trên: 27 của M4.3; `_try_ai` 3–7, `AIRestFallbackError` 1–2, `_try_gemini` 27 (log); `_try_gemini` 3, `_no_intent` 1–2, `_ground_ai_result` 15, 48–50 (tương đương); `ai_provider` 10 (chỉ trên Windows); `_try_openai` 2, 7, 8, 9: chỉ đổi thông điệp của lỗi D-19, thông điệp chỉ nằm trong trường `message` cho người đọc, Lambda không publish kết quả lỗi và không nhánh nào đọc trường này.
 
