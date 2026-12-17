@@ -16,7 +16,7 @@ Cột "ZIP" đối chiếu với `MODULES` trong [scripts/build_lambda_zip.py](.
 | `smoke_gemini.py` | Chạy các ca smoke trong `examples/gemini-smoke-cases.json` qua `read_example.py`; dry-run trừ khi có `--allow-ai` | subprocess tới `read_example.py` | Không |
 | `process_comment.py` | Lõi domain: validate contract `comment.created` v1, gọi `parse_purchase_intent`, đổi `AIParsingError` thành `status=error`; không biết transport | `parse_intent`, `catalog`, `ai_errors` | Có |
 | `parse_intent.py` | Điều phối: guard → regex → AI (khi cần) → quyết định; chọn provider AI, fallback khi `gemini_rest` lỗi tạm thời | `intent_policy`, `quantity_parser`, `product_codes`, `catalog`; lười: `openai_client`, `gemini_client` hoặc `gemini_rest`, `catalogue` | Có |
-| `intent_policy.py` | Luật nghiệp vụ thuần, không I/O: `guard_comment` (phủ định, câu hỏi, điều kiện, mã không hỗ trợ), `apply_decision` (cổng đầy đủ mã + số lượng + confidence), `apply_ai_decision` (cho kết quả dạng `kind` + `items`, hiện chỉ test gọi — TD-14) | `product_codes` | Có |
+| `intent_policy.py` | Luật nghiệp vụ thuần, không I/O: `guard_comment` (phủ định, câu hỏi, điều kiện, mã không hỗ trợ, nhiều màu/size chưa chọn), `apply_decision` (cổng đầy đủ mã + số lượng + confidence), `apply_ai_decision` (cho kết quả dạng `kind` + `items`, hiện chỉ test gọi — TD-14) | `product_codes` | Có |
 | `quantity_parser.py` | Trích số lượng từ bằng chứng số rõ ràng; trả `issue` (`invalid_quantity`, `ambiguous_quantity`) thay vì đoán | stdlib | Có |
 | `product_codes.py` | Nhận diện mã sản phẩm theo ngữ pháp MVP (`A12`, `AO-12`, `mã 5`); che mã khỏi text trước khi tìm màu/size | stdlib | Có |
 | `catalog.py` | `CatalogProvider` (Protocol) + `StaticCatalog` mặc định: danh sách màu và size đã biết | stdlib | Có |

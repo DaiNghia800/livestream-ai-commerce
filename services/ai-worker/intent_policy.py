@@ -7,6 +7,7 @@ resolve a unique SKU and validate availability and price before any order.
 import re
 import unicodedata
 
+from catalog import find_colors
 from product_codes import find_product_identifiers, is_supported_product_code
 
 
@@ -28,23 +29,50 @@ _QUESTION = re.compile(
 )
 
 
-def _has_alternative_colors(text: str, known_colors: list[str]) -> bool:
-    """Find distinct color choices without matching inside product-code tokens."""
-    color_pattern = "|".join(re.escape(color) for color in known_colors)
-    colors = list(re.finditer(
-        rf"(?<![\w-])(?:{color_pattern})(?![\w-])", text
-    ))
-    for first, second in zip(colors, colors[1:]):
-        connector = text[first.end():second.start()]
-        if first.group() != second.group() and re.fullmatch(
-            r"\s+(?:hoặc|hay)\s+(?:màu\s+)?", connector
-        ):
-            return True
-    return False
+def _has_several_colors(text: str, known_colors: list[str]) -> bool:
+    """Two different colours with no choice made ("đỏ đen", "đỏ hoặc đen")."""
+    return len(set(find_colors(text, known_colors))) > 1
+
+
+# A size only counts when it is unmistakably a size: after "size"/"sz",
+# chained after another size ("size M, L", "M hoặc L"), uppercase ("M"), or
+# several letters ("xl"). A lone lowercase "m"/"s"/"l" is often a pronoun
+# abbreviation ("cho m 2 cái"), not a size.
+_SIZE_CHAIN = r"\s*(?:[,/]|\s(?:hoặc|hoac|hay|và|va)\s)\s*"
+
+
+def _has_several_sizes(content: str, known_sizes: list[str]) -> bool:
+    """Two different sizes with no choice made ("size M hay XL", "M, L")."""
+    pattern = "|".join(
+        re.escape(s) for s in sorted(known_sizes, key=len, reverse=True)
+    )
+    text = unicodedata.normalize("NFC", content)
+    sizes: set[str] = set()
+    previous_end = None
+    for match in re.finditer(
+        rf"(?<![\w-])(?:{pattern})(?![\w-])", text, re.IGNORECASE
+    ):
+        token = match.group()
+        clear = (
+            len(token) > 1
+            or token.isupper()
+            or re.search(r"\b(?:size|sz)\s*$", text[:match.start()], re.IGNORECASE)
+            or (
+                previous_end is not None
+                and re.fullmatch(_SIZE_CHAIN, text[previous_end:match.start()])
+            )
+        )
+        if clear:
+            sizes.add(token.upper())
+            previous_end = match.end()
+    return len(sizes) > 1
 
 
 def guard_comment(
-    content: str, *, known_colors: list[str] | None = None
+    content: str,
+    *,
+    known_colors: list[str] | None = None,
+    known_sizes: list[str] | None = None,
 ) -> dict | None:
     """Short-circuit known risky language before either regex or Gemini.
 
@@ -83,10 +111,18 @@ def guard_comment(
 
     if reason is None and known_colors:
         # Match the regex parser's weak "cho" signal for this guard only.
-        if (has_purchase or re.search(r"\bcho\b", text)) and _has_alternative_colors(
+        if (has_purchase or re.search(r"\bcho\b", text)) and _has_several_colors(
             text, known_colors
         ):
             reason = "ambiguous_color"
+
+    # D-14: several sizes -> ask again. Reuses "missing_size", which Commerce
+    # already maps to "please comment the colour or size" (no new reason code).
+    if reason is None and known_sizes:
+        if (has_purchase or re.search(r"\bcho\b", text)) and _has_several_sizes(
+            content, known_sizes
+        ):
+            reason = "missing_size"
 
     if reason is None:
         return None

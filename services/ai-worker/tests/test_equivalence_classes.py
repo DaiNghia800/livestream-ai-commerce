@@ -76,7 +76,6 @@ def test_alternative_colors_class():
     assert result["reason_codes"] == ["ambiguous_color"]
 
 
-@pytest.mark.xfail(strict=True, reason="D-15: unaccented colour words (den, trang) are not recognized")
 @pytest.mark.parametrize("content", [
     pytest.param("Chốt A12 mau den 2 cái", id="EC-C5 màu không dấu: den"),
     pytest.param("chot a12 mau trang 2 cai", id="EC-C5 màu không dấu: trang"),
@@ -97,7 +96,6 @@ def test_single_size_classes(content, size):
     assert result["size"] == size
 
 
-@pytest.mark.xfail(strict=True, reason="D-14: several sizes/colours without a choice still yield purchase_candidate")
 @pytest.mark.parametrize("content", [
     pytest.param("Chốt A12 size M hay XL 2 cái", id="EC-S5 hai size nối hay"),
     pytest.param("Chốt A12 size M, L 2 cái", id="EC-S5 hai size liệt kê"),

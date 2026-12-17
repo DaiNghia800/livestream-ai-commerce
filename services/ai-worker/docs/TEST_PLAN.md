@@ -83,6 +83,8 @@ Danh sách task và tiêu chí xong nằm ở PROGRESS.md, mốc M2–M9. Thứ 
 - Local: Python 3.11+ (CI dùng 3.13), `pip install -r services/ai-worker/requirements.txt`, chạy từ Git root: `python -B -m pytest services/ai-worker/tests -q --tb=short -p no:cacheprovider --basetemp=<thư mục mới ngoài repo>`.
 - CI: job `ai-worker-test` trong `.github/workflows/ci.yml` (`pytest -v --tb=short`).
 - Không cần mạng, AWS hay API key.
+- Công cụ đo (chỉ dev, M4): `pip install -r services/ai-worker/requirements-dev.txt` (`pytest-cov`, `mutmut`). CI, Lambda ZIP và Docker không dùng file này.
+- Docker image: CI không dựng image. Logic offline có unit test (`test_docker_offline.py`); kiểm tra thủ công khi đổi `Dockerfile`: `docker build -f services/ai-worker/Dockerfile -t aiw-demo .`, `docker run --rm aiw-demo` (exit 0), `docker run --rm aiw-demo --allow-ai` (exit 2).
 
 ## 11. Trách nhiệm
 - Người phát triển AI Worker: viết test, chạy pytest, ghi DEFECTS.md và PROGRESS.md, mở PR vào `dev`.
@@ -106,7 +108,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-Số liệu 2026-12-16, nhánh `feat/ai-worker-m3-blackbox` (đóng M3). Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **992 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+M4.3 Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1052 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -125,7 +127,8 @@ Cách xếp mức:
 | `test_boundaries.py` | unit | 21 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
 | `test_decision_table.py` | unit | 14 | 0 |
-| `test_equivalence_classes.py` | unit | 33 | 2 |
+| `test_docker_offline.py` | unit | 5 | 0 |
+| `test_equivalence_classes.py` | unit | 33 | 0 |
 | `test_gemini_budget.py` | integration | 29 | 0 |
 | `test_gemini_client.py` | unit | 25 | 0 |
 | `test_gemini_rest.py` | unit | 9 | 0 |
@@ -147,17 +150,19 @@ Cách xếp mức:
 | `test_regex_confidence.py` | unit | 4 | 0 |
 | `test_sqs_worker.py` | unit | 3 | 0 |
 | `test_test_plan_doc.py` | doc | 4 | 0 |
+| `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
+| `test_white_box_branches.py` | unit | 18 | 0 |
 
 Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 832 | 2 |
+| unit | 892 | 0 |
 | integration | 142 | 0 |
 | package | 8 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **992** | **2** |
+| **Tổng** | **1052** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -254,13 +259,13 @@ Lớp chuẩn: comment có dấu. Lớp tương đương: cùng comment bỏ d�
 | EC-C2 | Màu | màu nhiều chữ | `xanh dương` | `xanh dương` |
 | EC-C3 | Màu | không có màu | — | `None` |
 | EC-C4 | Màu | hai màu nối `hoặc/hay` | `đỏ hoặc đen` | `ambiguous_color` |
-| EC-C5 | Màu | màu không dấu | `mau den` | **lỗi D-15**: không nhận ra màu (`xfail` strict) |
-| EC-C6 | Màu | hai màu liệt kê | `đỏ đen` | **lỗi D-14**: lấy `đen`, vẫn ra đơn (`xfail` strict) |
+| EC-C5 | Màu | màu không dấu | `mau den`, `xanh duong`; dạng dễ nhầm (`do`, `be`, `den`…) chỉ nhận sau `màu`/`mau` | màu viết có dấu theo catalogue (D-15 đã sửa); `do` đứng một mình → không có màu |
+| EC-C6 | Màu | hai màu liệt kê | `đỏ đen`, `mau do hay den` | `needs_clarification` + `ambiguous_color` (D-14 đã sửa) |
 | EC-S1 | Size | có nhãn `size` | `size M` | `M` |
 | EC-S2 | Size | size trần | `A12 M` | `M` |
 | EC-S3 | Size | nhiều chữ | `size XXL` | `XXL` |
 | EC-S4 | Size | không có size | — | `None` |
-| EC-S5 | Size | hai size (`hay`, liệt kê) | `size M hay XL`, `size M, L` | **lỗi D-14**: lấy `M`, vẫn ra đơn (`xfail` strict) |
+| EC-S5 | Size | hai size (`hay`, `,`, `/`, `và`) | `size M hay XL`, `size M, L` | `needs_clarification` + `missing_size` (D-14 đã sửa) |
 
 #### C.3 Giá trị biên (M3.3)
 Biên lấy từ validation thật của Commerce, không tự đặt. Test: `tests/test_boundaries.py`, `tests/test_product_code_rule.py::test_rule_boundaries`.
@@ -326,9 +331,86 @@ Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract
 | REQ-22 | Luật mã sản phẩm: 1–50 ký tự `[A-Za-z0-9-]`, có số hoặc `-`; mã thật của Commerce nhận ra được | D-13, ADR-03 | `test_product_code_rule.py::test_real_seed_codes_are_recognized_without_ai`, `test_product_code_rule.py::test_rule_boundaries` |
 | REQ-23 | Số lượng trong 1..100 theo schema Commerce | CM, D-16 | `test_boundaries.py::test_quantity_boundaries`, `test_boundaries.py::test_ai_path_gate_enforces_the_same_quantity_limit` |
 | REQ-24 | Comment không dấu xử lý như bản có dấu | D-11 | `test_accent_free.py::test_compact_form_decision_matches_accented_twin`, `test_accent_free.py::test_unaccented_clear_orders_take_the_regex_path` |
-| REQ-25 | Không tự chọn một giá trị khi khách nêu nhiều size/màu | ADR-01 (không tạo đơn sai), D-14 | `test_equivalence_classes.py::test_several_attribute_values_must_not_pick_one` (**`xfail`**: lỗi D-14 còn mở) |
+| REQ-25 | Không tự chọn một giá trị khi khách nêu nhiều size/màu; hỏi lại bằng reason có sẵn (`missing_size`, `ambiguous_color`) | ADR-01 (không tạo đơn sai), D-14 | `test_equivalence_classes.py::test_several_attribute_values_must_not_pick_one`, `test_variant_choice.py::test_several_sizes_ask_again_with_missing_size`, `test_variant_choice.py::test_several_colors_ask_again_with_ambiguous_color` |
+| REQ-26 | Màu không dấu nhận ra được; dạng dễ nhầm (`do`, `be`, `den`…) chỉ nhận sau `màu`/`mau` | D-15 | `test_variant_choice.py::test_unaccented_color_is_recognized`, `test_variant_choice.py::test_confusable_form_alone_is_not_a_color` |
+| REQ-27 | Docker image chỉ chạy offline, từ chối `--allow-ai` (unit test logic + kiểm tra thủ công image) | CLAUDE | `test_docker_offline.py::test_entrypoint_is_exec_form_offline_and_isolated`, `test_docker_offline.py::test_user_allow_ai_is_rejected_before_processing`, `test_docker_offline.py::test_image_layout_runs_offline_and_rejects_allow_ai` |
 
 Yêu cầu chưa có test tự động:
-- **Docker image chỉ chạy offline và từ chối `--allow-ai`** (CLAUDE): `Dockerfile` không được dựng trong pytest hay CI; hành vi từ chối dựa vào CLI và đã có `test_local_cli.py`, nhưng image thì chưa có test. Cần quyết định có dựng image trong CI không (đụng workflow → cần duyệt).
 - **Commerce khử trùng theo `event_id`** (CLAUDE): thuộc phía Commerce, ngoài phạm vi pytest ai-worker.
 - **Candidate còn phải qua SKU, giá, tồn kho ở Commerce** (CLAUDE): phía Commerce; worker chỉ có test mã bịa đúng dạng đi tiếp (`test_product_code_rule.py::test_invented_codes_in_the_right_format_go_on_to_commerce`).
+
+### E. Branch coverage (M4.1–M4.2)
+Lệnh (từ Git root, công cụ trong `requirements-dev.txt`):
+`python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp> --cov=services/ai-worker --cov-branch --cov-report=term-missing`
+(đặt `COVERAGE_FILE` ra ngoài repo để không để lại file `.coverage`).
+
+Số liệu 2026-12-16, nhánh `feat/ai-worker-m4-whitebox`, sau M4.2 (1037 test):
+
+| Module | Lệnh | Nhánh | % nhánh |
+|---|---|---|---|
+| `intent_policy.py` | 115/115 | 60/60 | 100.0% |
+| `parse_intent.py` | 157/160 | 52/54 | 96.3% |
+| `catalog.py` | 57/57 | 14/14 | 100.0% |
+| `product_codes.py` | 42/42 | 14/14 | 100.0% |
+| `quantity_parser.py` | 63/63 | 32/32 | 100.0% |
+| `process_comment.py` | 59/59 | 31/32 | 96.9% |
+| `lambda_handler.py` | 99/103 | 42/44 | 95.5% |
+| `gemini_client.py` | 90/92 | 31/32 | 96.9% |
+| `openai_client.py` | 68/71 | 19/22 | 86.4% |
+| `smoke_gemini.py` | 99/108 | 29/36 | 80.6% |
+| `scripts/build_lambda_zip.py` | 20/31 | 3/4 | 75.0% |
+| `gemini_rest.py` | 81/97 | 12/20 | 60.0% |
+| `prompt_text.py` | 49/70 | 22/38 | 57.9% |
+| `sqs_worker.py` | 26/40 | 4/10 | 40.0% |
+| `ai_errors.py`, `ai_prompt.py`, `catalogue.py`, `read_example.py` | đủ | đủ | 100.0% |
+
+Trước M4.2: `intent_policy.py` 59/62 (95.2%), `parse_intent.py` 51/54 (94.4%). M4.2 thêm `test_white_box_branches.py` (3 nhánh) và bỏ một kiểm tra thừa trong `_has_several_sizes` (nơi gọi đã kiểm `known_sizes`).
+
+Nhánh còn thiếu trong 2 module đích, không thể phủ trong cùng process:
+- `parse_intent.py:30-31` (`except ImportError` khi thiếu `catalogue.py`): chỉ xảy ra trong Lambda ZIP. Đã chạy thật trong subprocess của `test_lambda_package.py`, nhưng coverage không đo subprocess.
+- `parse_intent.py:106` (`confidence != "low"` sau khi đã loại `high`): `_regex_parse` chỉ trả `has_intent=True` với `high` hoặc `low`, nên nhánh này là code phòng thủ không tới được.
+- `parse_intent.py:382->384` (`raw_size` không có trong `size_map`): pattern dựng từ chính `known_sizes` và so khớp không phân biệt hoa thường, nên chuỗi khớp viết hoa luôn có trong `size_map`.
+
+Các module ngoài đích có số thấp (`sqs_worker.py`, `prompt_text.py`, `gemini_rest.py`): ghi nhận, chưa thuộc phạm vi M4.2.
+
+### F. Mutation testing (M4.3)
+Công cụ: `mutmut` 3.10.0 (`requirements-dev.txt`), đích `parse_intent.py`, `intent_policy.py`. Chạy ngày 2026-12-16 → 17, trên Windows (`process_isolation=spawn`), trong bản sao repo ở thư mục tạm, không chạy trong repo (mutmut tạo `mutants/` ở thư mục chạy).
+
+Cách chạy lại:
+1. `git archive HEAD services/ai-worker contracts`, giải nén ra thư mục tạm; chép `contracts/` thành `services/contracts/` và `services/ai-worker/` thành `services/services/ai-worker/`. Test đọc file qua `Path(__file__).parents[3]`, mà trong `mutants/tests/` mốc này lệch một cấp.
+2. Chỉ giữ trong `tests/` 20 file test liên quan tới 2 module đích: `test_accent_free`, `test_ai_first`, `test_boundaries`, `test_catalog`, `test_decision_table`, `test_equivalence_classes`, `test_intent_decision`, `test_parse_intent`, `test_product_code_rule`, `test_product_identifiers`, `test_quantity_validation`, `test_regex_confidence`, `test_variant_choice`, `test_white_box_branches`, `test_process_comment`, `test_ai_unavailable`, `test_ai_evidence`, `test_variant_identifiers`, `test_processing_integration`, `test_log_privacy`. Lý do: lượt chạy đầu của mutmut dùng cả thư mục `tests/`, mà các test tài liệu cần `docs/`, không có trong `mutants/`.
+3. `setup.cfg` của bản sao: `[mutmut]` `source_paths` là 2 module đích; `also_copy` gồm các module `.py` còn lại và `examples`; `tests_dir=tests/`; `process_isolation=spawn`; `pytest_add_cli_args` gồm `-p no:cacheprovider` và `--basetemp=<tmp>`.
+4. `mutmut run --max-children 4`, rồi `mutmut results`. Phải gọi lệnh `mutmut`: `python -m mutmut` hỏng khi dùng spawn.
+
+| Lượt | Tổng | Bị giết | Timeout | Còn sống | Điểm (giết + timeout) / tổng |
+|---|---|---|---|---|---|
+| Ban đầu (trước M4.3) | 923 | 767 | 84 | 72 | 92.2% |
+| Sau test M4.3 | 923 | 812 | 84 | 27 | 97.1% |
+
+Nếu chỉ tính mutant bị giết: 812/923 = 88.0%. Bỏ 27 mutant tương đương khỏi mẫu số thì đạt 100%. Timeout được tính là phát hiện (mutant làm test treo).
+
+45 mutant sống bị giết bằng `test_white_box_branches.py`:
+- `_has_several_sizes`:
+  - `previous_end` khởi tạo sai làm crash khi gặp chữ "m" đứng một mình.
+  - Size chữ thường 2 ký tự không có nhãn.
+  - Nhãn `SIZE` viết hoa.
+- `guard_comment`:
+  - Một reason đã có bị ghi đè thành `ambiguous_color`.
+  - Nhiều size chỉ kèm "cho".
+  - Trường `confidence`/`source` trong kết quả guard.
+- `parse_intent`:
+  - `ai_provider` mặc định trả `gemini`.
+  - `_try_ai` chuyển đúng `content` và `catalogue` cho từng provider.
+  - AI trả `quantity` 0.
+  - `source`/`raw` của kết quả "không có ý định mua".
+
+27 mutant còn sống, đều tương đương hoặc không đổi hành vi:
+- **Chỉ đổi nội dung log (13):** `parse_purchase_intent` 45–48 và 67–71 (`logger.info`/`logger.warning`). Log chỉ cần không chứa comment, và điều đó đã được `test_log_privacy.py` kiểm.
+- **Nhánh chết (3):** `parse_purchase_intent` 34, 35, 42 (`confidence == "high"` đổi chuỗi; `apply_decision(None)` ở dòng 106). `_regex_parse` chỉ trả `high` hoặc `low`, nên khi lệch `high` vẫn rơi vào nhánh `!= "low"` và cho cùng kết quả; dòng 106 không bao giờ tới được (phụ lục E).
+- **Thứ tự sort không ảnh hưởng (10):** `_extract_size` 4, 5, 7, 8, 9 và `_has_several_sizes` 6, 7, 9, 10, 11. Pattern có lookaround nguyên token (`(?<![\w-])…(?![\w-])`, `(?!\w)`), nên thứ tự các lựa chọn không đổi kết quả khớp.
+- **Tương đương theo ngữ nghĩa (5):**
+  - `_has_several_sizes` 41: `SIZE|SZ` khi đã bật `IGNORECASE`.
+  - `_has_several_sizes` 49: `upper` đổi thành `lower` khi chỉ đếm số giá trị khác nhau.
+  - `_regex_parse` 46: `.upper()` trước `find_colors`, mà hàm này đã casefold.
+  - `_regex_parse` 34, 81: bỏ đối số `source="regex"`, trùng giá trị mặc định.
+

@@ -18,7 +18,7 @@ import logging
 import os
 import unicodedata
 
-from catalog import CatalogProvider, DEFAULT_CATALOG
+from catalog import CatalogProvider, DEFAULT_CATALOG, find_colors
 from intent_policy import apply_decision, guard_comment
 from quantity_parser import extract_quantity
 from product_codes import find_product_identifiers, is_supported_product_code, mask_product_codes
@@ -76,7 +76,9 @@ def parse_purchase_intent(
     known_colors = active_catalog.known_colors
     known_sizes = active_catalog.known_sizes
 
-    guarded = guard_comment(content, known_colors=known_colors)
+    guarded = guard_comment(
+        content, known_colors=known_colors, known_sizes=known_sizes
+    )
     if guarded is not None:
         return guarded
 
@@ -358,11 +360,8 @@ def _extract_product_code(content: str) -> str | None:
 
 def _extract_color(lower: str, known_colors: list[str]) -> str | None:
     """Find a standalone known color, preferring complete multiword names."""
-    text = " ".join(unicodedata.normalize("NFC", lower).casefold().split())
-    for c in known_colors:
-        if re.search(rf"(?<!\w){re.escape(c)}(?!\w)", text):
-            return c
-    return None
+    colors = find_colors(lower, known_colors)
+    return colors[0] if colors else None
 
 
 def _extract_size(content: str, known_sizes: list[str]) -> str | None:
