@@ -24,13 +24,13 @@ def _parse(content):
 
 
 @pytest.mark.parametrize("raw,decision,quantity,reasons", [
-    pytest.param("-1", "needs_clarification", -1, ["invalid_quantity"], id="min-2: -1"),
-    pytest.param("0", "needs_clarification", 0, ["invalid_quantity"], id="min-1: 0"),
+    pytest.param("-1", "needs_clarification", None, ["invalid_quantity"], id="min-2: -1"),
+    pytest.param("0", "needs_clarification", None, ["invalid_quantity"], id="min-1: 0"),
     pytest.param("1", "purchase_candidate", 1, [], id="min: 1"),
     pytest.param("2", "purchase_candidate", 2, [], id="min+1: 2"),
     pytest.param("99", "purchase_candidate", 99, [], id="max-1: 99"),
     pytest.param("100", "purchase_candidate", 100, [], id="max: 100"),
-    pytest.param("101", "needs_clarification", 101, ["invalid_quantity"], id="max+1: 101 (D-16)"),
+    pytest.param("101", "needs_clarification", None, ["invalid_quantity"], id="max+1: 101 (D-16)"),
     pytest.param("1" + "0" * 100, "needs_clarification", None, ["invalid_quantity"], id="101 digits"),
 ])
 def test_quantity_boundaries(raw, decision, quantity, reasons):
@@ -86,3 +86,16 @@ def test_comment_ten_times_commerce_limit_stays_fast():
 def test_regex_confidence_threshold(content, confidence):
     result, _ = _regex_parse(content)
     assert result["confidence"] == confidence
+
+
+@pytest.mark.parametrize("quantity,expected", [
+    (0, None), (-1, None), (101, None), (True, None), ("2", None), (2.0, None),
+    (1, 1), (100, 100), (None, None),
+])
+def test_invalid_quantity_is_not_shipped_in_intent(quantity, expected):
+    # D-17: Commerce kiểm intent.quantity (int 1..100 hoặc null) ở mọi decision.
+    result = apply_decision({"has_intent": True, "confidence": "high", "source": "gemini",
+                             "product_code": "A12", "quantity": quantity, "color": None,
+                             "size": None, "raw": "x"})
+    assert result["quantity"] == expected
+    assert type(result["quantity"]) is type(expected)

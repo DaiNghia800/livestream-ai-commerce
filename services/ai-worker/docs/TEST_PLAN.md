@@ -124,9 +124,9 @@ Cách xếp mức:
 | `test_ai_provider.py` | unit | 8 | 0 |
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
-| `test_boundaries.py` | unit | 21 | 0 |
+| `test_boundaries.py` | unit | 30 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
-| `test_contracts.py` | integration | 43 | 6 |
+| `test_contracts.py` | integration | 43 | 0 |
 | `test_decision_table.py` | unit | 14 | 0 |
 | `test_docker_offline.py` | unit | 5 | 0 |
 | `test_equivalence_classes.py` | unit | 33 | 0 |
@@ -159,11 +159,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 893 | 0 |
-| integration | 185 | 6 |
+| unit | 902 | 0 |
+| integration | 185 | 0 |
 | package | 12 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **1100** | **6** |
+| **Tổng** | **1109** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -289,7 +289,7 @@ Biên lấy từ validation thật của Commerce, không tự đặt. Test: `te
 | | | không từ mua | `None` |
 
 #### C.4 Bảng quyết định `apply_decision` (M3.4)
-`apply_decision` là cổng chung cho kết quả regex và AI. Mỗi cột có đúng một ca trong `tests/test_decision_table.py::test_apply_decision_table` (id = mã cột). "—" là không ảnh hưởng. Số lượng "hợp lệ" là `int` trong 1..100 (D-16); `bool` không tính là `int`.
+`apply_decision` là cổng chung cho kết quả regex và AI. Mỗi cột có đúng một ca trong `tests/test_decision_table.py::test_apply_decision_table` (id = mã cột). "—" là không ảnh hưởng. Số lượng "hợp lệ" là `int` trong 1..100 (D-16); `bool` không tính là `int`. Khi có `invalid_quantity`, `quantity` trả về là `null` (D-17): Commerce kiểm trường này ở mọi `decision`; ca trực tiếp ở `test_boundaries.py::test_invalid_quantity_is_not_shipped_in_intent`.
 
 | Điều kiện / Kết quả | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8 | R9 | R10 | R11 | R12 | R13 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

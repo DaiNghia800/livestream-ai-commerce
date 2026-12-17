@@ -171,21 +171,8 @@ OUTPUT_CASES = {
 }
 
 
-# D-17: decision becomes needs_clarification but intent.quantity keeps the
-# out-of-range value, which Commerce zod rejects on every decision (TD-17).
-D17_CASES = {"qty_over_limit", "qty_zero", "qty_negative"}
-
-
 def output_params():
-    return [
-        pytest.param(
-            content,
-            id=name,
-            marks=[pytest.mark.xfail(strict=True, reason="D-17: invalid quantity kept in intent.quantity")]
-            if name in D17_CASES else [],
-        )
-        for name, content in OUTPUT_CASES.items()
-    ]
+    return [pytest.param(content, id=name) for name, content in OUTPUT_CASES.items()]
 
 
 @pytest.fixture(autouse=True)
@@ -279,7 +266,7 @@ def test_analyzed_envelope_matches_example_shape():
 
 
 def test_example_fields_worker_never_sends_are_documented():
-    """Characterization (D-18): the example shows ``items``/``kind`` and a two-code
+    """Characterization (D-18, TD-19): the example shows ``items``/``kind`` and a two-code
     purchase; the worker sends neither field and asks to clarify several codes.
     Commerce treats both as optional, so this is drift in the example, not a break."""
     example = load(EXAMPLES / "comment-analyzed.v1.json")

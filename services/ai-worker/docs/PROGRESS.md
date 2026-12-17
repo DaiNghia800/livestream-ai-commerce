@@ -9,9 +9,9 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-17, nhánh `feat/ai-worker-m5-contract`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- M5 xong, chờ PR vào `dev`. Tiếp theo: M6 **[cần duyệt]** (system test staging) hoặc M7 (số liệu báo cáo).
-- Chờ leader: chọn chỗ sửa D-17 (Cao).
-- Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18 (Cao, job đang bật trên staging).
+- M5 xong, chờ PR vào `dev`. Mốc tiếp theo: **M7** (leader 2026-12-17).
+- M6 **bị chặn** bởi TD-17, TD-18 phía Commerce: trên staging, kết quả "hỏi lại" vẫn có thể thành đơn (TD-18) và message sai schema bị giao lại mãi (TD-17), nên system test sẽ đo hành vi của Commerce chứ không phải của worker.
+- Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18 (Cao, job đang bật trên staging), TD-19 (example contract).
 
 ## Checklist
 
@@ -53,7 +53,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate. `tests/test_contracts.py`: example input/output, 4 fixture lỗi, envelope của `sqs_worker` và `lambda_handler` so với bản sao schema zod Commerce. Phát hiện D-17 (Cao, `xfail` strict), D-18.
 - [x] M5.2 Test ZIP: đủ module trong `MODULES`, import không cần site-packages, kích thước. Xong khi: test pass và ghi kích thước ZIP vào Nhật ký. `test_lambda_package.py`: `MODULES` khớp danh sách, mọi import của code trong ZIP là stdlib / module đã đóng gói / import tuỳ chọn có lý do, ngân sách kích thước; phát hiện và sửa D-19.
 
-### M6. System test trên staging **[cần duyệt]**
+### M6. System test trên staging **[cần duyệt]** (bị chặn bởi TD-17, TD-18)
 - [ ] M6.1 Kịch bản end-to-end comment → intent → Commerce trên staging. Xong khi: leader duyệt kịch bản, có log/bằng chứng cho từng ca. Không tự chạy lệnh `aws`/deploy.
 
 ### M7. Số liệu cho báo cáo
@@ -100,3 +100,4 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-17 | M4.3 mutmut 3.10 (Windows, spawn, bản sao ở thư mục tạm): 923 mutant; ban đầu 767 bị giết, 84 timeout, 72 còn sống (92.2%); thêm test giết 45 mutant → 812 / 84 / 27 (97.1%), 27 mutant còn sống đều tương đương hoặc chỉ đổi log (TEST_PLAN phụ lục F). M4 xong | 1052 passed |
 | 2026-12-17 | Leader: merge PR #99 (`5bb6777`); TD-18 kiểm cấu hình: job bật trên staging → Cao. M5.1 contract test (`test_contracts.py`, 43 test); ghi D-17 (Cao), D-18 | 1089 passed, 6 xfailed |
 | 2026-12-17 | M5.2 test ZIP: closure import, ngân sách kích thước; ZIP 10 module, 25 100 byte nén / 67 005 byte chưa nén (sau khi sửa D-19); sửa D-19 (`_try_openai` thiếu client → `ai_configuration`). M5 xong | 1094 passed, 6 xfailed |
+| 2026-12-17 | Leader: D-17 phương án (a), D-18 → TD-19, M6 chặn bởi TD-17/TD-18, tiếp theo M7. Sửa D-17 (`apply_decision` bỏ `quantity` sai), gỡ 6 xfail | 1109 passed, 0 xfail, 0 skip |
