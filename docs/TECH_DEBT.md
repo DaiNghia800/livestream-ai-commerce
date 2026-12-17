@@ -121,5 +121,11 @@ Danh sách các điểm lệch giữa code, tài liệu và cấu hình được
 ## TD-18. Commerce tự biến kết quả "hỏi lại" thành đơn
 - **Mô tả:** `services/commerce/src/modules/order/jobs/ai-results-consumer.job.ts` (`AiResultsConsumerJob`, consumer thứ hai của TD-07): khi `decision = needs_clarification` mà comment có từ chốt (`chốt/lấy/mua/đặt/order`), không có từ phủ định và có mã dạng `mã 1` / `A12` / `SP01`, job "self-heal" thành `purchase_candidate` và tạo đơn, không đọc `reason_codes`. Phát hiện khi đọc cách Commerce dùng reason cho D-14 (2026-12-16).
 - **Rủi ro:** các ca worker cố ý hỏi lại vẫn ra đơn: nhiều size/màu (`Chốt A12 size M hay XL 2 cái`, D-14), số lượng mơ hồ hay vượt 100, câu điều kiện, nhiều mã. Chỉ xảy ra khi `SQS_AI_RESULTS_QUEUE_URL` được cấu hình khác `AI_WORKER_RESULT_QUEUE_URL`.
+- **Mức độ:** Cao (nâng 2026-12-17 sau khi kiểm cấu hình, xem dưới). Trước đó chưa xếp mức vì chưa biết job có chạy không.
+- **Kiểm cấu hình 2026-12-17 (chỉ đọc repo, không gọi AWS):**
+  - Staging: `infra/terraform/envs/staging/main.tf` truyền `ai_results_queue_url = data.aws_sqs_queue.ai_results.url` (queue tạo tay `liveorder-dev-ai-worker-results`, `external.tf`); `modules/compute/main.tf` đưa vào task definition Commerce thành `SQS_AI_RESULTS_QUEUE_URL`. Task definition **không** có `AI_WORKER_RESULT_QUEUE_URL`, nên `server.ts` không tắt job → `AiResultsConsumerJob` chạy và là consumer kết quả AI **duy nhất** trên staging (`ConsumeAiResultsJob` tắt). `desired_count = 1`.
+  - Production: repo không có (chỉ có `infra/terraform/envs/staging`).
+  - File env mẫu: `.env.example` đặt sẵn `SQS_AI_RESULTS_QUEUE_URL` là URL thật của queue dev và để trống `AI_WORKER_RESULT_QUEUE_URL`, nên ai copy file này để chạy local cũng bật job này.
+  - Chưa kiểm được (cần quyền AWS): service ECS có đang chạy thật không, và Lambda worker có publish vào đúng queue này không (Lambda không nằm trong Terraform). Lambda có gửi kèm `content`, nên điều kiện self-heal đọc được nội dung comment.
 - **Người phụ trách:** chủ service Commerce. Không sửa từ nhánh ai-worker.
 - **Đề xuất:** chỉ self-heal khi `reason_codes` rỗng hoặc chỉ có `uncertain_intent`/`missing_action_keyword`; hoặc bỏ hẳn khi chọn xong consumer chính (TD-07).
