@@ -153,17 +153,17 @@ Cách xếp mức:
 | `test_test_plan_doc.py` | doc | 4 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
-| `test_white_box_branches.py` | unit | 18 | 0 |
+| `test_white_box_branches.py` | unit | 25 | 0 |
 
 Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 902 | 0 |
+| unit | 909 | 0 |
 | integration | 185 | 0 |
 | package | 12 | 0 |
 | doc | 10 | 0 |
-| **Tổng** | **1109** | **0** |
+| **Tổng** | **1116** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 

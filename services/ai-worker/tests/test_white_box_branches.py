@@ -123,3 +123,55 @@ def test_no_intent_results_are_labelled_regex(content):
     assert result["decision"] == "no_purchase"
     assert result["source"] == "regex"
     assert result["raw"] == content
+
+
+# ── M5 (D-20): mutants that were hidden as timeouts in M4.3 ───────────────
+
+import sys
+from types import SimpleNamespace
+
+AI_FIELDS = {"has_intent": True, "product_code": "A12", "color": "đen", "size": "M", "quantity": 2}
+INTENT_KEYS = {"has_intent", "confidence", "source", "product_code", "color", "size",
+               "quantity", "raw", "decision", "reason_codes"}
+
+
+@pytest.mark.parametrize("provider,module,function,helper", [
+    ("gemini", "gemini_client", "parse_with_gemini", "_try_gemini"),
+    ("openai", "openai_client", "parse_with_openai", "_try_openai"),
+])
+@pytest.mark.parametrize("catalogue", [None, [{"code": "A12"}]])
+def test_provider_call_forwards_comment_and_labels_source(monkeypatch, provider, module, function,
+                                                          helper, catalogue):
+    # source is the Commerce enum (regex | gemini | openai); raw is the comment.
+    client = Mock(return_value=dict(AI_FIELDS))
+    monkeypatch.setitem(sys.modules, module, SimpleNamespace(**{function: client}))
+    result = getattr(parse_intent, helper)("Lấy A12", catalogue)
+    if catalogue is None:
+        client.assert_called_once_with("Lấy A12")
+    else:
+        client.assert_called_once_with("Lấy A12", catalogue)
+    assert result["source"] == provider
+    assert result["raw"] == "Lấy A12"
+    assert (result["color"], result["size"], result["quantity"]) == ("đen", "M", 2)
+
+
+def test_ai_colour_and_size_survive_grounding(monkeypatch):
+    # Regex is unsure ("lấy"), the AI reads the same fields as the comment:
+    # they must reach the output, under the usual keys and nothing extra.
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key-not-a-credential")
+    client = Mock(return_value=dict(AI_FIELDS))
+    monkeypatch.setitem(sys.modules, "openai_client", SimpleNamespace(parse_with_openai=client))
+    content = "lấy A12 màu đen size M 2 cái"
+    result = parse_purchase_intent(content, use_ai=True)
+    client.assert_called_once()
+    assert result["source"] == "openai"
+    assert (result["color"], result["size"], result["quantity"]) == ("đen", "M", 2)
+    assert set(result) == INTENT_KEYS
+    assert result["raw"] == content
+
+
+@pytest.mark.parametrize("content", ["xin chào shop", "lấy nhé"])
+def test_no_purchase_result_has_the_full_intent_shape(content):
+    result = _parse(content)
+    assert set(result) == INTENT_KEYS
+    assert result["color"] is None and result["size"] is None
