@@ -51,3 +51,49 @@ def test_every_requirement_has_a_test():
     assert rows
     for req, tests in rows:
         assert "::" in tests, req
+
+
+DEFECTS = SERVICE_DIR / "docs" / "DEFECTS.md"
+SEVERITIES = ("Cao", "Trung bình", "Thấp")
+
+
+def _report_section():
+    text = TEST_PLAN.read_text(encoding="utf-8")
+    return text.split("### G.", 1)[1].split("\n### ", 1)[0]
+
+
+def _defect_counts():
+    """Count DEFECTS.md rows by severity and status (first words of each cell)."""
+    text = DEFECTS.read_text(encoding="utf-8")
+    counts = {sev: {"Đã sửa": 0, "Mở": 0, "Chuyển": 0} for sev in SEVERITIES}
+    for row in re.findall(r"^\| D-\d+ \|.*$", text, re.MULTILINE):
+        cells = [c.strip() for c in row.strip("|").split("|")]
+        severity = next(s for s in SEVERITIES if cells[2].startswith(s))
+        status = next(s for s in counts[severity] if cells[7].startswith(s))
+        counts[severity][status] += 1
+    return counts
+
+
+def test_report_defect_table_matches_defects_md():
+    rows = re.findall(
+        r"^\| (Cao|Trung bình|Thấp) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$",
+        _report_section(),
+        re.MULTILINE,
+    )
+    expected = _defect_counts()
+    assert {sev for sev, *_ in rows} == set(SEVERITIES)
+    for sev, total, fixed, still_open, moved in rows:
+        counts = expected[sev]
+        assert (int(fixed), int(still_open), int(moved)) == (
+            counts["Đã sửa"], counts["Mở"], counts["Chuyển"]
+        ), sev
+        assert int(total) == sum(counts.values()), sev
+
+
+def test_report_test_total_matches_inventory():
+    text = TEST_PLAN.read_text(encoding="utf-8")
+    inventory = text.split("### A.", 1)[1].split("\n### ", 1)[0]
+    total = re.search(r"^\| \*\*Tổng\*\* \| \*\*(\d+)\*\*", inventory, re.MULTILINE)
+    reported = re.search(r"\*\*(\d+) test\*\*", _report_section())
+    assert total and reported
+    assert reported.group(1) == total.group(1)

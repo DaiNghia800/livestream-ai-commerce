@@ -216,11 +216,6 @@ def ai_provider() -> str:
     return "openai" if os.environ.get("OPENAI_API_KEY", "").strip() else "gemini"
 
 
-def ai_available() -> bool:
-    """True when an AI key (OpenAI or Gemini) is configured."""
-    return bool(os.environ.get("OPENAI_API_KEY", "").strip() or os.environ.get("GEMINI_API_KEY", "").strip())
-
-
 class AIRestFallbackError(Exception):
     """Raised when gemini_rest encounters a non-fatal AI error that should fall back to regex."""
 

@@ -46,6 +46,9 @@ TARGETS = ("parse_intent.py", "intent_policy.py")
 
 # Tests that exercise the target modules (TEST_PLAN.md appendix F, step 2).
 # Doc tests are left out: they read docs/, which mutmut does not copy.
+# Measurement config v2 (M7.0): + test_ai_provider, the only in-process test
+# of the D-19 branch in parse_intent._try_openai (9 mutants). v1 = first 20.
+MEASUREMENT_CONFIG = "v2"
 TEST_FILES = (
     "test_accent_free",
     "test_ai_first",
@@ -67,6 +70,7 @@ TEST_FILES = (
     "test_variant_identifiers",
     "test_processing_integration",
     "test_log_privacy",
+    "test_ai_provider",
 )
 
 _RESULT_LINE = re.compile(r"^\s*(\S+__mutmut_\d+):\s*(.+?)\s*$")
@@ -227,7 +231,8 @@ def main(argv: list[str] | None = None) -> int:
         total = len(final)
         tested = total - c1["skipped"]
         print()
-        print(f"Targets: {', '.join(TARGETS)}  (commit {sha})")
+        print(f"Targets: {', '.join(TARGETS)}  (commit {sha}, measurement config {MEASUREMENT_CONFIG}, "
+              f"{len(TEST_FILES)} test files)")
         _print_counts("Main run (raw):", c1)
         if timed_out and not args.no_recheck:
             _print_counts("After timeout recheck (raw):", c2)
