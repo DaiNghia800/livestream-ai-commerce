@@ -108,7 +108,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-M4.3 Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1052 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+M7.1 Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1107 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -150,7 +150,7 @@ Cách xếp mức:
 | `test_quantity_validation.py` | unit | 78 | 0 |
 | `test_regex_confidence.py` | unit | 4 | 0 |
 | `test_sqs_worker.py` | unit | 3 | 0 |
-| `test_test_plan_doc.py` | doc | 4 | 0 |
+| `test_test_plan_doc.py` | doc | 6 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
 | `test_white_box_branches.py` | unit | 24 | 0 |
@@ -162,8 +162,8 @@ Tổng theo mức:
 | unit | 898 | 0 |
 | integration | 185 | 0 |
 | package | 12 | 0 |
-| doc | 10 | 0 |
-| **Tổng** | **1105** | **0** |
+| doc | 12 | 0 |
+| **Tổng** | **1107** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -458,3 +458,45 @@ Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code
 
 47 mutant sống ở `d6c8163`, đều đã phân loại ở trên: 27 của M4.3; `_try_ai` 3–7, `AIRestFallbackError` 1–2, `_try_gemini` 27 (log); `_try_gemini` 3, `_no_intent` 1–2, `_ground_ai_result` 15, 48–50 (tương đương); `ai_provider` 10 (chỉ trên Windows); `_try_openai` 2, 7, 8, 9: chỉ đổi thông điệp của lỗi D-19, thông điệp chỉ nằm trong trường `message` cho người đọc, Lambda không publish kết quả lỗi và không nhánh nào đọc trường này.
 
+### G. Số liệu tổng hợp cho báo cáo (M7.1)
+Đo ngày 2026-12-19 trên nhánh `feat/ai-worker-m7-report`. Code ai-worker không đổi kể từ `d6c8163` (từ đó chỉ sửa tài liệu và test tài liệu), nên số mutation chính thức đo trên `d6c8163` áp dụng cho code hiện tại. Mỗi số dưới đây có lệnh hoặc commit làm nguồn; `tests/test_test_plan_doc.py` kiểm tổng số test khớp phụ lục A và bảng lỗi khớp `DEFECTS.md`.
+
+**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1107 test** thu thập, 1107 passed, 0 skip, 0 xfail, 0 failed, 79–85 s trên Windows, Python 3.13.3. Theo mức (phụ lục A): unit 898, integration 185, package 12, doc 12. Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
+
+**G.2 Coverage.** Lệnh ở phụ lục E (`--cov=services/ai-worker --cov-branch`), chỉ tính code (bỏ `tests/`). `scripts/run_mutation.py` không có trong bảng vì không test nào import nó.
+
+| Module | Lệnh | Nhánh | % nhánh |
+|---|---|---|---|
+| `intent_policy.py` | 83/83 | 46/46 | 100.0% |
+| `parse_intent.py` | 159/162 | 52/54 | 96.3% |
+| `catalog.py` | 57/57 | 14/14 | 100.0% |
+| `catalogue.py` | 36/36 | 2/2 | 100.0% |
+| `product_codes.py` | 42/42 | 14/14 | 100.0% |
+| `quantity_parser.py` | 63/63 | 32/32 | 100.0% |
+| `process_comment.py` | 59/59 | 31/32 | 96.9% |
+| `lambda_handler.py` | 99/103 | 42/44 | 95.5% |
+| `gemini_client.py` | 90/92 | 31/32 | 96.9% |
+| `openai_client.py` | 68/71 | 19/22 | 86.4% |
+| `smoke_gemini.py` | 99/108 | 29/36 | 80.6% |
+| `scripts/build_lambda_zip.py` | 20/31 | 3/4 | 75.0% |
+| `gemini_rest.py` | 81/97 | 12/20 | 60.0% |
+| `prompt_text.py` | 49/70 | 22/38 | 57.9% |
+| `sqs_worker.py` | 26/40 | 4/10 | 40.0% |
+| `ai_errors.py`, `ai_prompt.py`, `read_example.py` | 51/51 | 2/2 | 100.0% |
+| **Tổng code** | **1082/1165 (92.9%)** | **355/402 (88.3%)** | gộp lệnh + nhánh 91.7% |
+
+So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 → 46 nhánh và `parse_intent.py` 160 → 162 lệnh do xoá code chết D-21 và sửa D-17/D-19; các module khác giữ nguyên số. Hai nhánh còn thiếu của `parse_intent.py` không thể phủ trong cùng process (phụ lục E). Ba module thấp nhất (`sqs_worker.py`, `prompt_text.py`, `gemini_rest.py`) không nằm trong phạm vi M4.2; `sqs_worker.py` còn lỗi mở D-09.
+
+**G.3 Mutation score.** Nguồn: phụ lục F, dòng "SỐ CHÍNH THỨC", commit `d6c8163`, `scripts/run_mutation.py` với cấu hình đo v2 (21 file test), đích `parse_intent.py` và `intent_policy.py`: 764 mutant, 717 bị giết, 47 sống. **Điểm thường 94.1%**, **điểm chặt 93.8%**. Cả 47 mutant sống đã được phân loại (chỉ đổi log, tương đương, nhánh chết, chỉ tương đương trên Windows); không còn mutant sống nào chưa phân tích. Số 97.1% của M4.3 không dùng (D-20).
+
+**G.4 Lỗi theo mức độ.** Nguồn: `docs/DEFECTS.md`, D-01 đến D-21. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
+
+| Mức độ | Tổng | Đã sửa | Mở | Chuyển sang TD |
+|---|---|---|---|---|
+| Cao | 8 | 8 | 0 | 0 |
+| Trung bình | 6 | 6 | 0 | 0 |
+| Thấp | 7 | 5 | 1 | 1 |
+
+Tổng 21 lỗi: 19 đã sửa, 1 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17).
+
+Nợ kỹ thuật phía Commerce còn chặn system test (M6): TD-17, TD-18 (`docs/TECH_DEBT.md`).
