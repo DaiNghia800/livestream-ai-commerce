@@ -391,7 +391,7 @@ sequenceDiagram
 ## Chương 8. Kết quả (tóm tắt, chi tiết ở KIEM_THU.md)
 
 **Trình bày**
-- Số chốt: 1108 test (0 skip); coverage lệnh 92.9%, nhánh 88.3%; 2 module lõi 100% / 96.3% nhánh; mutation 94.1% / 93.8% chặt; 21 lỗi (8 Cao đều đã sửa).
+- Số chốt: 1108 test (0 skip); coverage lệnh 92.9%, nhánh 88.3%; 2 module lõi 100% / 96.3% nhánh; mutation 94.1% / 93.8% chặt; 22 lỗi (9 Cao: 8 đã sửa, D-22 phía Commerce còn mở).
 - Những gì chạy được thật: Lambda ZIP chỉ stdlib, AI bật qua `gemini_rest`, fallback an toàn.
 - Những gì chưa: system test, hiệu năng.
 

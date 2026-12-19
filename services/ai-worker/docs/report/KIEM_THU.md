@@ -13,7 +13,7 @@ Nguồn số liệu duy nhất: [TEST_PLAN.md](../TEST_PLAN.md) (phụ lục A�
 | Coverage lệnh / nhánh (toàn code) | 1082/1165 (92.9%) / 355/402 (88.3%) | phụ lục G.2 |
 | Coverage nhánh 2 module lõi | `intent_policy` 46/46 (100%), `parse_intent` 52/54 (96.3%) | phụ lục G.2 |
 | Mutation (`d6c8163`, 764 mutant) | điểm thường 94.1%, điểm chặt 93.8% (717 bị giết, 47 sống, đã phân loại hết) | phụ lục F, G.3 |
-| Lỗi | 21 (Cao 8, TB 6, Thấp 7); 19 sửa, 1 mở (D-09), 1 chuyển TD-19 | DEFECTS.md, phụ lục G.4 |
+| Lỗi | 22 (Cao 9, TB 6, Thấp 7); 19 sửa, 2 mở (D-09, D-22), 1 chuyển TD-19 | DEFECTS.md, phụ lục G.4 |
 | Yêu cầu truy vết | 27 yêu cầu có test; 2 yêu cầu thuộc Commerce không có test tự động | phụ lục D |
 
 ---
@@ -303,14 +303,14 @@ pie showData
 - Phân tích "kỹ thuật nào tìm ra lỗi gì" (bảng dưới).
 
 **Bằng chứng**
-- [DEFECTS.md](../DEFECTS.md) D-01..D-21; TEST_PLAN phụ lục G.4.
+- [DEFECTS.md](../DEFECTS.md) D-01..D-22; TEST_PLAN phụ lục G.4.
 
 **Hình/bảng**
 - Bảng mức độ × trạng thái (G.4).
 ```mermaid
 pie showData
-    title 21 lỗi theo mức độ
-    "Cao" : 8
+    title 22 lỗi theo mức độ
+    "Cao" : 9
     "Trung bình" : 6
     "Thấp" : 7
 ```

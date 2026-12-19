@@ -9,9 +9,9 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-19, nhánh `feat/ai-worker-m7-report`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- M7 xong. Các mốc còn lại (M6, M8, M9, M10) đều **[cần duyệt]**: chờ leader chọn mốc tiếp theo.
-- M6 **bị chặn** bởi TD-17, TD-18 phía Commerce: trên staging, kết quả "hỏi lại" vẫn có thể thành đơn (TD-18) và message sai schema bị giao lại mãi (TD-17), nên system test sẽ đo hành vi của Commerce chứ không phải của worker.
-- Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18 (Cao, job đang bật trên staging), TD-19 (example contract).
+- **M11.1** Test Case Excel + RTM Sheets. Làm M11 theo đúng thứ tự M11.1 → M11.8 (leader duyệt 2026-12-19, xem [report/RUBRIC_GAP.md](report/RUBRIC_GAP.md)). Đóng băng code tối 22/12, hạn nộp 24/12.
+- M6, M8 (bản staging), M9, M10 chuyển sang **Hướng mở rộng**, không làm trước hạn nộp. M8 được thay bằng M11.2 (k6 local).
+- Phạm vi: toàn hệ thống; ai-worker kiểm thử sâu, Commerce/Web có dòng trong RTM. Worker phải > 90% cả coverage lệnh và nhánh. Mọi sửa Commerce phải kèm test (nhánh Commerce đang 90.09%, sát ngưỡng CI).
 
 ## Checklist
 
@@ -53,22 +53,33 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M5.1 Test đối chiếu input/output với `contracts/examples/*.v1.json`. Xong khi: mọi example liên quan ai-worker được test load và validate. `tests/test_contracts.py`: example input/output, 4 fixture lỗi, envelope của `sqs_worker` và `lambda_handler` so với bản sao schema zod Commerce. Phát hiện D-17 (Cao, `xfail` strict), D-18.
 - [x] M5.2 Test ZIP: đủ module trong `MODULES`, import không cần site-packages, kích thước. Xong khi: test pass và ghi kích thước ZIP vào Nhật ký. `test_lambda_package.py`: `MODULES` khớp danh sách, mọi import của code trong ZIP là stdlib / module đã đóng gói / import tuỳ chọn có lý do, ngân sách kích thước; phát hiện và sửa D-19.
 
-### M6. System test trên staging **[cần duyệt]** (bị chặn bởi TD-17, TD-18)
+### M6. System test trên staging **[cần duyệt]** (bị chặn bởi TD-17, TD-18) — Hướng mở rộng (leader 2026-12-19)
 - [ ] M6.1 Kịch bản end-to-end comment → intent → Commerce trên staging. Xong khi: leader duyệt kịch bản, có log/bằng chứng cho từng ca. Không tự chạy lệnh `aws`/deploy.
 
 ### M7. Số liệu cho báo cáo
 - [x] M7.0 (leader 2026-12-17) Xoá code chết `apply_ai_decision`, `ai_available` (D-21) và 11 test chỉ phục vụ chúng; thêm `test_ai_provider` vào tập test mutation (cấu hình đo v2); chạy lượt mutation cuối làm số chính thức. Xong khi: grep không còn lời gọi, pytest pass, phụ lục F có dòng số chính thức.
 - [x] M7.1 Tổng hợp: số test, coverage, mutation score, số lỗi theo mức độ từ DEFECTS.md. Xong khi: mọi số có nguồn (lệnh hoặc commit) và khớp lần chạy gần nhất. TEST_PLAN phụ lục G; `test_test_plan_doc.py` kiểm tổng test và bảng lỗi. Commit `2611462`.
 
-### M8. Kiểm thử hiệu năng **[cần duyệt]**
+### M8. Kiểm thử hiệu năng **[cần duyệt]** — bản staging là Hướng mở rộng; thay bằng M11.2 (leader 2026-12-19)
 - [ ] M8.1 Kịch bản k6/Locust đẩy comment vào staging, đo độ trễ p50/p95 và tỷ lệ `ai_unavailable`. Xong khi: leader duyệt, có kết quả chạy thật.
 
-### M9. Tối ưu chi phí và tải AWS **[cần duyệt]**
+### M9. Tối ưu chi phí và tải AWS **[cần duyệt]** — Hướng mở rộng (leader 2026-12-19)
 - [ ] M9.1 Đề xuất reserved concurrency / rate limit chung (TD-12), DLQ + alarm (TD-13). Xong khi: có đề xuất kèm ước tính chi phí; thay đổi `infra/**` chỉ làm sau khi được duyệt.
 
-### M10. Danh sách mã của phiên đi kèm `comment.created` v2 (ADR-04) **[cần duyệt]**
+### M10. Danh sách mã của phiên đi kèm `comment.created` v2 (ADR-04) **[cần duyệt]** — Hướng mở rộng (leader 2026-12-19)
 - [ ] M10.1 Chủ service Commerce duyệt ADR-04 (contract v2, trường `catalog_codes`, trần số mã). Xong khi: có ghi duyệt trong Nhật ký. Không tự sửa code Commerce hay `contracts/` trước khi duyệt.
 - [ ] M10.2 Worker: `process_comment` nhận cả v1 và v2; khi có `catalog_codes` thì nhận dạng mã bằng đối chiếu danh sách. Xong khi: test v1/v2 pass; mã bịa đúng dạng ra `needs_clarification` ở v2; TD-10, TD-11 đóng.
+
+### M11. Bổ sung theo đề môn Kiểm thử (leader duyệt 2026-12-19, làm đúng thứ tự)
+Nguồn: [report/RUBRIC_GAP.md](report/RUBRIC_GAP.md). Phạm vi toàn hệ thống: ai-worker sâu, Commerce/Web có dòng trong RTM.
+- [ ] M11.1 Test Case Excel + RTM Sheets (kèm tab Test Plan, đề bắt buộc). Test Case: khoảng 80–120 ca đại diện (EP, BVA, bảng quyết định, CFG, Unit, Integration, API, UI, Perf), cột ID / REQ / loại / kỹ thuật / tiền điều kiện / bước / dữ liệu vào / mong đợi / thực tế / trạng thái / test tự động. RTM: 27 REQ worker + REQ Commerce/Web (TD-17, TD-18, API comment, UI xác nhận đơn, hiệu năng), cột loại test. Xong khi: mỗi REQ có ≥ 1 ca hoặc ghi lý do; mỗi ca trỏ được tới test tự động hoặc ghi "thủ công".
+- [ ] M11.2 k6 local (thay M8 bản staging). **Bước đầu, trước khi chạy:** ghi ngưỡng vào TEST_PLAN mục 6 (`http_req_failed < 1%`, `p(95) < 500 ms` cho từng endpoint) và commit, để ngưỡng không bị chỉnh theo kết quả. Đích: `GET /api/livestreams/:id/products`, `GET /api/livestreams/:id/comments`, `POST /api/livestreams/:id/comments` (token từ `POST /api/auth/login`). `setup()` phải đưa phiên về trạng thái `live` (comment vào phiên `scheduled`/`ended` bị từ chối, k6 sẽ chỉ đo đường lỗi) và kiểm lại trạng thái trước khi bắn tải. Nội dung comment mỗi lượt khác nhau (vd. ghép `__VU`/`__ITER`), để không rơi vào bộ chống gửi trùng 2 s (`duplicate_flood`). Ở local Commerce giả lập SQS nên số đo không gồm độ trễ AWS; ghi giới hạn này. Thêm script đo `process_comment_event(use_ai=False)` offline (p50/p95/p99, comment/giây). Xong khi: ngưỡng đã có trong TEST_PLAN từ commit trước lần chạy; có kết quả chạy thật (JSON/ảnh); mỗi ngưỡng ghi đạt/không đạt.
+- [ ] M11.3 Golden file liên service: script ở ai-worker chạy `process_comment_event(use_ai=False)` cho các ca đại diện (mua hợp lệ, hỏi lại nhiều size D-14, số lượng 0/101 D-17, câu điều kiện, nhiều mã, không mua) và lưu **output thật** dạng envelope `ai-worker.intent-result` v1 thành file JSON; test integration Commerce (DB thật `commerce_test_db`) đọc các file này vào **cả** `ConsumeAiResultsJob` (`AiResultProcessor.process`) và `AiResultsConsumerJob` (`processSingleMessage`). Kết quả mong đợi đúng nghiệp vụ: chỉ ca mua hợp lệ ra đơn/đề nghị, mọi ca hỏi lại không tạo đơn. Ca đang sai vì TD-18 (self-heal) ghi bằng `it.fails` kèm mã TD, gỡ ở M11.7; ca sai schema dành cho M11.8. Có test kiểm file golden khớp output hiện tại của worker, để đổi worker mà quên sinh lại file thì test đỏ. Xong khi: `npx vitest run` file integration mới pass; số ca `it.fails` khớp danh sách TD-18.
+- [ ] M11.4 CFG + V(G) cho `_validate_number` (4), `apply_decision` (9), `_failure_kind` (5). Xong khi: có sơ đồ, V(G) tính bằng 2 cách khớp nhau, mỗi đường cơ sở có tên test.
+- [ ] M11.5 Coverage worker > 90% cả lệnh và nhánh: thêm ≥ 7 nhánh (từ 355/402 lên ≥ 362/402), ứng viên `sqs_worker` 4/10, `gemini_rest` 12/20. Chỉ thêm test, không loại file khỏi phép đo. Xong khi: `pytest --cov --cov-branch` báo lệnh và nhánh đều > 90%, số ghi vào Nhật ký.
+- [ ] M11.6 E2E thật: 1 spec Playwright không stub, gọi Commerce + Postgres local, **chạy tay** ngoài CI. Xong khi: spec pass 3 lần liên tiếp, lưu trace làm bằng chứng.
+- [ ] M11.7 TD-18 (Commerce, `ai-results-consumer.job.ts`): chỉ self-heal khi `reason_codes` rỗng hoặc chỉ gồm `uncertain_intent` / `missing_action_keyword`; log không được in nội dung comment; sửa luôn D-22 (`[CommentFilter] Skipped SQS`) và TD-16 cùng luật. Gỡ các `it.fails` TD-18 của M11.3. Xong khi: test cho từng reason chặn self-heal, 1 ca vẫn self-heal, test log không chứa comment cho dòng self-heal, D-22 và TD-16; `npm run test:coverage` xanh.
+- [ ] M11.8 TD-17 (Commerce, **cả hai** consumer `consume-ai-results.job.ts` và `ai-results-consumer.job.ts`): lỗi JSON / `ZodError` → ghi `REJECTED` lý do `INVALID_AI_RESULT` nếu đọc được `comment_id`, rồi xoá message; lỗi DB/mạng vẫn để SQS giao lại. Xong khi: test unit cho từng nhánh + ca sai schema trong bộ golden file M11.3 (DB thật); `npm run test:coverage` xanh.
 
 ## Nhật ký
 | Ngày | Task | Số liệu test |
@@ -106,3 +117,5 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-17 | Leader: merge PR #100 (`359afe4`). M7.0: xoá code chết (D-21, `d6c8163`), cấu hình đo mutation v2 (+`test_ai_provider`); lượt mutation chính thức `d6c8163`: 764 mutant, 717 bị giết, 47 sống, điểm thường 94.1%, điểm chặt 93.8% | 1105 passed |
 | 2026-12-19 | M7.1 TEST_PLAN phụ lục G (`2611462`): 1107 test; coverage code lệnh 1082/1165 (92.9%), nhánh 355/402 (88.3%); mutation chính thức `d6c8163` 94.1% / chặt 93.8%; lỗi D-01..D-21: Cao 8, TB 6, Thấp 7 (19 đã sửa, 1 mở D-09, 1 chuyển TD-19). M7 xong | 1107 passed, 0 skip, 0 xfail |
 | 2026-12-19 | PR #102 sửa số liệu: phụ lục D 27 REQ (M3.5 lúc đóng là 25, M4.0 thêm REQ-26/27), thêm test đếm REQ; phụ lục F nhóm log 9 (không phải 13), phân loại 47 mutant sống; tái lập `d6c8163`: chặt 93.8% (giống), thường 95.0% (9 timeout) | 1108 passed, 0 skip, 0 xfail |
+| 2026-12-19 | RUBRIC_GAP.md (`163947c`). Leader: phạm vi toàn hệ thống; worker > 90% lệnh + nhánh; sửa Commerce phải kèm test; TD-18 thu hẹp điều kiện, log không in comment; E2E thật chạy tay + trace. Thêm M11 (thứ tự 11.1 → 11.8; golden file liên service tách thành M11.3 ngay sau k6); M6, M8 staging, M9, M10 → Hướng mở rộng | — (không đổi code) |
+| 2026-12-19 | Ghi D-22 (Cao, Commerce log nội dung comment ở `[CommentFilter] Skipped SQS`, mọi môi trường; cùng gốc TD-16); TEST_PLAN G.4 lên 22 lỗi (Cao 9: 8 sửa, 1 mở). M11.2 thêm điều kiện: ngưỡng ghi vào TEST_PLAN trước khi chạy, `setup()` đưa phiên về `live`, nội dung comment khác nhau mỗi lượt | — (không đổi code) |
