@@ -61,3 +61,15 @@ Câu hỏi dự kiến:
 1. *V(G) cho biết gì?* – Số đường độc lập tuyến tính tối thiểu cần để phủ cơ sở = cận dưới số ca cho basis path testing; cũng là thước đo độ khó bảo trì (> 10 nên tách hàm).
 2. *Bảng quyết định có 13 cột, sao chỉ cần 9 đường?* – Đường cơ sở phủ cấu trúc; 4 cột còn lại (mã chỉ có khoảng trắng; số lượng 101, `True`; R12) đi lại đường đã có nhưng là giá trị biên/điều kiện con khác – hộp đen bổ sung cho hộp trắng chứ không trùng lặp.
 3. *Vì sao không lật riêng được D7, D8?* – Chúng phụ thuộc dữ liệu vào các quyết định trước (D7 đúng khi có lý do; D8 đúng khi có `invalid_quantity`), nên đường chỉ lật D7 là không khả thi; chọn đường lật nhiều quyết định (B9) để vẫn đủ 9 đường độc lập.
+
+## Mốc 5 – M11.5 Coverage nhánh worker > 90%
+
+Quyết định:
+1. **Không loại script mới khỏi phép đo** dù loại thì vượt 90% dễ hơn. Lý do: sửa phạm vi đo sau khi thấy số là "dời cột gôn"; báo cáo ghi rõ mẫu số tăng 402 → 424 và vì sao.
+2. **Chọn nhánh có giá trị kiểm thử, không chọn nhánh dễ**: bảng HTTP status → `error_type` (401/403, 408/5xx, 4xx khác, biên 599/600) quyết định worker retry hay bỏ – sai là mất đơn hoặc spam Gemini. `prompt_text.py` (16 nhánh thiếu) để lại vì chỉ định dạng prompt.
+3. **Test `main()` không chạm AWS**: `boto3` giả qua `sys.modules`, `run_once` ném ngoại lệ để thoát vòng lặp vô hạn. Lý do: quy tắc cấm AWS thật; vẫn kiểm được region và thứ tự kiểm tra cấu hình trước khi tạo client.
+
+Câu hỏi dự kiến:
+1. *Coverage 91% có nghĩa là ít lỗi?* – Không. `sqs_worker.py` 9/10 nhánh nhưng vẫn còn lỗi mở D-09; coverage chỉ nói code đã chạy, mutation score (94.1%) mới nói test có bắt được thay đổi hay không.
+2. *Vì sao dùng coverage nhánh thay vì lệnh?* – `if` không có `else` có thể đạt 100% lệnh mà chưa từng đi nhánh sai; ví dụ HTTP 600 rơi vào "4xx khác" chỉ lộ ra khi đo nhánh.
+3. *Nhánh nào cố ý không phủ?* – `if __name__ == "__main__"` của `sqs_worker`, 2 nhánh `parse_intent` chỉ chạy trong ZIP Lambda/không tới được (phụ lục E), `prompt_text` (định dạng prompt khi gọi AI thật).

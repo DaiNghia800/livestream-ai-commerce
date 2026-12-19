@@ -217,3 +217,95 @@ def test_isolated_rest_fallback_to_regex_on_lambda(monkeypatch):
             # Must fall back to regex without throwing exception
             assert result["decision"] == "needs_clarification"
             assert result["error_type"] == "ai_unavailable"
+
+
+# --- M11.5: các nhánh phân loại lỗi còn thiếu (bảng quyết định HTTP → error_type) ---
+
+def _http_error(code: int, body: bytes = b"{}") -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(
+        url="https://generativelanguage.googleapis.com",
+        code=code, msg="error", hdrs={}, fp=io.BytesIO(body),
+    )
+
+
+@pytest.mark.parametrize("value", ["-1", "abc"])
+def test_invalid_min_interval_is_configuration_error(monkeypatch, value):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    monkeypatch.setenv("GEMINI_MIN_INTERVAL_SECONDS", value)
+    with patch("urllib.request.urlopen") as mock_urlopen:
+        with pytest.raises(AIParsingError) as exc_info:
+            gemini_rest.parse_with_gemini("Chốt A12")
+    assert exc_info.value.error_type == "ai_configuration"
+    mock_urlopen.assert_not_called()
+
+
+@pytest.mark.parametrize(("code", "expected"), [
+    (401, "ai_authentication"),
+    (403, "ai_authentication"),
+    (408, "ai_transient"),
+    (500, "ai_transient"),
+    (599, "ai_transient"),
+    (400, "ai_configuration"),
+    (404, "ai_configuration"),
+    (600, "ai_configuration"),
+])
+def test_http_status_maps_to_error_type(monkeypatch, code, expected):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    with patch("urllib.request.urlopen", side_effect=_http_error(code)):
+        with pytest.raises(AIParsingError) as exc_info:
+            gemini_rest.parse_with_gemini("Chốt A12")
+    assert exc_info.value.error_type == expected
+
+
+def test_resource_exhausted_body_is_rate_limit_even_without_429(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    err = _http_error(400, b'{"error": {"status": "RESOURCE_EXHAUSTED"}}')
+    with patch("urllib.request.urlopen", side_effect=err):
+        with pytest.raises(AIParsingError) as exc_info:
+            gemini_rest.parse_with_gemini("Chốt A12")
+    assert exc_info.value.error_type == "ai_rate_limit"
+
+
+def test_unreadable_error_body_still_classifies_by_status(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    err = _http_error(503)
+    err.read = MagicMock(side_effect=OSError("body lost"))
+    with patch("urllib.request.urlopen", side_effect=err):
+        with pytest.raises(AIParsingError) as exc_info:
+            gemini_rest.parse_with_gemini("Chốt A12")
+    assert exc_info.value.error_type == "ai_transient"
+
+
+def test_urlerror_without_timeout_is_network_error(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    err = urllib.error.URLError(reason=ConnectionRefusedError("refused"))
+    with patch("urllib.request.urlopen", side_effect=err):
+        with pytest.raises(AIParsingError) as exc_info:
+            gemini_rest.parse_with_gemini("Chốt A12")
+    assert exc_info.value.error_type == "ai_network"
+
+
+def test_unexpected_exception_is_network_error_with_type_only(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    with patch("urllib.request.urlopen", side_effect=RuntimeError("secret detail")):
+        with pytest.raises(AIParsingError) as exc_info:
+            gemini_rest.parse_with_gemini("Chốt A12")
+    assert exc_info.value.error_type == "ai_network"
+    assert "RuntimeError" in exc_info.value.message
+    assert "secret detail" not in exc_info.value.message
+
+
+@pytest.mark.parametrize("body", [
+    {},
+    {"candidates": []},
+    {"candidates": "not-a-list"},
+    {"candidates": [{"content": {"parts": [{"text": ""}]}}]},
+    {"candidates": [{"content": {"parts": [{}]}}]},
+    {"candidates": [{"content": {"parts": [{"text": "not json"}]}}]},
+])
+def test_malformed_candidates_raise_invalid_response(monkeypatch, body):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    with patch("urllib.request.urlopen", return_value=_mock_http_response(200, body)):
+        with pytest.raises(AIParsingError) as exc_info:
+            gemini_rest.parse_with_gemini("Chốt A12")
+    assert exc_info.value.error_type == "ai_invalid_response"

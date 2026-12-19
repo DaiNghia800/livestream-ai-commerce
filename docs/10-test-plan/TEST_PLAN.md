@@ -125,7 +125,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-M7.1 (cập nhật PR #102: +1 test tài liệu; M11.2: +2 test `test_bench_offline.py`; M11.3: +3 test `test_golden_files.py`) Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1113 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+M7.1 (cập nhật PR #102: +1 test tài liệu; M11.2: +2 test `test_bench_offline.py`; M11.3: +3 test `test_golden_files.py`; M11.5: +20 test `test_gemini_rest.py`, +7 test `test_sqs_worker.py`) Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1140 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -150,7 +150,7 @@ Cách xếp mức:
 | `test_equivalence_classes.py` | unit | 33 | 0 |
 | `test_gemini_budget.py` | integration | 29 | 0 |
 | `test_gemini_client.py` | unit | 25 | 0 |
-| `test_gemini_rest.py` | unit | 9 | 0 |
+| `test_gemini_rest.py` | unit | 29 | 0 |
 | `test_gemini_retry_config.py` | integration | 19 | 0 |
 | `test_gemini_smoke.py` | unit | 27 | 0 |
 | `test_golden_files.py` | integration | 3 | 0 |
@@ -168,7 +168,7 @@ Cách xếp mức:
 | `test_prompt_text.py` | unit | 2 | 0 |
 | `test_quantity_validation.py` | unit | 78 | 0 |
 | `test_regex_confidence.py` | unit | 4 | 0 |
-| `test_sqs_worker.py` | unit | 3 | 0 |
+| `test_sqs_worker.py` | unit | 10 | 0 |
 | `test_test_plan_doc.py` | doc | 7 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
@@ -178,11 +178,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 900 | 0 |
+| unit | 927 | 0 |
 | integration | 188 | 0 |
 | package | 12 | 0 |
 | doc | 13 | 0 |
-| **Tổng** | **1113** | **0** |
+| **Tổng** | **1140** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -497,7 +497,7 @@ Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code
 ### G. Số liệu tổng hợp cho báo cáo (M7.1)
 Đo ngày 2026-12-19 trên nhánh `feat/ai-worker-m7-report`. Code ai-worker không đổi kể từ `d6c8163` (từ đó chỉ sửa tài liệu và test tài liệu), nên số mutation chính thức đo trên `d6c8163` áp dụng cho code hiện tại. Mỗi số dưới đây có lệnh hoặc commit làm nguồn; `tests/test_test_plan_doc.py` kiểm tổng số test khớp phụ lục A và bảng lỗi khớp `DEFECTS.md`.
 
-**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1113 test** thu thập (đo lại 2026-12-20 sau M11.3: 1113 passed, 0 skip, 0 xfail, 0 failed, 105 s, Python 3.13.3; lượt M7.1 2026-12-19: 1108 passed, 79–87 s). Theo mức (phụ lục A): unit 900 (898 + 2 test `test_bench_offline.py` của M11.2), integration 188 (185 + 3 test `test_golden_files.py` của M11.3), package 12, doc 13 (doc 12 lúc đóng M7.1; PR #102 thêm test đếm REQ). Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
+**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1140 test** thu thập (đo lại 2026-12-20 sau M11.5: 1140 passed, 0 skip, 0 xfail, 0 failed, 111 s; sau M11.3: 1113 passed, 0 skip, 0 xfail, 0 failed, 105 s, Python 3.13.3; lượt M7.1 2026-12-19: 1108 passed, 79–87 s). Theo mức (phụ lục A): unit 927 (898 + 2 test `test_bench_offline.py` của M11.2 + 27 test nhánh lỗi `gemini_rest`/`sqs_worker` của M11.5), integration 188 (185 + 3 test `test_golden_files.py` của M11.3), package 12, doc 13 (doc 12 lúc đóng M7.1; PR #102 thêm test đếm REQ). Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 **G.2 Coverage.** Lệnh ở phụ lục E (`--cov=services/ai-worker --cov-branch`), chỉ tính code (bỏ `tests/`). `scripts/run_mutation.py` không có trong bảng vì không test nào import nó.
 
@@ -512,16 +512,20 @@ Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code
 | `process_comment.py` | 59/59 | 31/32 | 96.9% |
 | `lambda_handler.py` | 99/103 | 42/44 | 95.5% |
 | `gemini_client.py` | 90/92 | 31/32 | 96.9% |
+| `gemini_rest.py` | 95/97 | 20/20 | 100.0% |
+| `sqs_worker.py` | 39/40 | 9/10 | 90.0% |
 | `openai_client.py` | 68/71 | 19/22 | 86.4% |
+| `scripts/bench_offline.py` | 56/57 | 10/12 | 83.3% |
+| `scripts/generate_golden.py` | 44/45 | 9/10 | 90.0% |
 | `smoke_gemini.py` | 99/108 | 29/36 | 80.6% |
 | `scripts/build_lambda_zip.py` | 20/31 | 3/4 | 75.0% |
-| `gemini_rest.py` | 81/97 | 12/20 | 60.0% |
 | `prompt_text.py` | 49/70 | 22/38 | 57.9% |
-| `sqs_worker.py` | 26/40 | 4/10 | 40.0% |
 | `ai_errors.py`, `ai_prompt.py`, `read_example.py` | 51/51 | 2/2 | 100.0% |
-| **Tổng code** | **1082/1165 (92.9%)** | **355/402 (88.3%)** | gộp lệnh + nhánh 91.7% |
+| **Tổng code** | **1209/1267 (95.4%)** | **387/424 (91.3%)** | gộp lệnh + nhánh 94.4% |
 
-So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 → 46 nhánh và `parse_intent.py` 160 → 162 lệnh do xoá code chết D-21 và sửa D-17/D-19; các module khác giữ nguyên số. Hai nhánh còn thiếu của `parse_intent.py` không thể phủ trong cùng process (phụ lục E). Ba module thấp nhất (`sqs_worker.py`, `prompt_text.py`, `gemini_rest.py`) không nằm trong phạm vi M4.2; `sqs_worker.py` còn lỗi mở D-09.
+Đo lại 2026-12-20 sau M11.5 (lượt W3 trong `docs/30-test-execution/2026-12-19-night-runs.md`). Số lúc đóng M7.1: lệnh 1082/1165 (92.9%), nhánh 355/402 (88.3%). Mẫu số tăng 102 lệnh / 22 nhánh vì có thêm `scripts/bench_offline.py` (M11.2) và `scripts/generate_golden.py` (M11.3); không loại file nào khỏi phép đo. M11.5 chỉ thêm test: `gemini_rest.py` 12/20 → 20/20 (bảng HTTP status → `error_type`, thân lỗi đọc không được, URLError không phải timeout, phản hồi thiếu `candidates`/`text`), `sqs_worker.py` 4/10 → 9/10 (kết quả `status=error`, cấu hình queue thiếu/trùng trong `main()`; nhánh còn lại là `if __name__ == "__main__"`).
+
+So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 → 46 nhánh và `parse_intent.py` 160 → 162 lệnh do xoá code chết D-21 và sửa D-17/D-19; các module khác giữ nguyên số. Hai nhánh còn thiếu của `parse_intent.py` không thể phủ trong cùng process (phụ lục E). Module thấp nhất còn lại là `prompt_text.py` (các nhánh định dạng catalogue chỉ chạy khi gọi AI thật); `sqs_worker.py` vẫn còn lỗi mở D-09 (coverage cao không có nghĩa là hết lỗi).
 
 **G.3 Mutation score.** Nguồn: phụ lục F, dòng "SỐ CHÍNH THỨC", commit `d6c8163`, `scripts/run_mutation.py` với cấu hình đo v2 (21 file test), đích `parse_intent.py` và `intent_policy.py`: 764 mutant, 717 bị giết, 47 sống. **Điểm thường 94.1%**, **điểm chặt 93.8%**. Cả 47 mutant sống đã được phân loại (chỉ đổi log, tương đương, nhánh chết, chỉ tương đương trên Windows); không còn mutant sống nào chưa phân tích. Số 97.1% của M4.3 không dùng (D-20).
 

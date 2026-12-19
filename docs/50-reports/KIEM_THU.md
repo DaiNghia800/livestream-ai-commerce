@@ -10,7 +10,7 @@ Nguồn số liệu duy nhất: [TEST_PLAN.md](../10-test-plan/TEST_PLAN.md) (ph
 |---|---|---|
 | Số test | 1108 (unit 898, integration 185, package 12, doc 13); 0 skip, 0 xfail, 0 fail | TEST_PLAN phụ lục A, G.1 |
 | Đầu dự án | 832 test, 33 skip (`9ed6c5b`, M2.2) | TEST_PLAN phụ lục A |
-| Coverage lệnh / nhánh (toàn code) | 1082/1165 (92.9%) / 355/402 (88.3%) | phụ lục G.2 |
+| Coverage lệnh / nhánh (toàn code) | 1209/1267 (95.4%) / 387/424 (91.3%) – đo 2026-12-20 sau M11.5 | phụ lục G.2 |
 | Coverage nhánh 2 module lõi | `intent_policy` 46/46 (100%), `parse_intent` 52/54 (96.3%) | phụ lục G.2 |
 | Mutation (`d6c8163`, 764 mutant) | điểm thường 94.1%, điểm chặt 93.8% (717 bị giết, 47 sống, đã phân loại hết) | phụ lục F, G.3 |
 | Lỗi | 22 (Cao 9, TB 6, Thấp 7); 19 sửa, 2 mở (D-09, D-22), 1 chuyển TD-19 | DEFECTS.md, phụ lục G.4 |

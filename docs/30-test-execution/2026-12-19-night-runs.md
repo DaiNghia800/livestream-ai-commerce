@@ -8,6 +8,7 @@ Máy: Windows 10, Python 3.13.3, Node 20.12.2 (CI dùng Node 22), Postgres 16 tr
 |---|---|---|---|
 | W1 | `5564549` (sau Mốc 0) | `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` | **1108 passed**, 0 fail, 0 skip, 0 xfail (197 s) |
 | W2 | `5564549` | như trên + `--junitxml=<tmp> --cov=services/ai-worker --cov-branch` | **1108 passed** (180 s). Coverage chỉ tính code (bỏ `tests/`): lệnh **1082/1165 (92.9%)**, nhánh **355/402 (88.3%)** – khớp số ở TEST_PLAN G.2 |
+| W3 | sau `4836cf1` + test M11.5 | như W2 (`--junitxml --cov=services/ai-worker --cov-branch`) | **1140 passed** (111 s). Coverage chỉ tính code: lệnh **1209/1267 (95.4%)**, nhánh **387/424 (91.3%)**. Mẫu số lớn hơn W2 vì có `scripts/bench_offline.py`, `scripts/generate_golden.py` |
 
 ## 2. Commerce (Vitest, `npx vitest run --coverage`)
 

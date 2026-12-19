@@ -46,3 +46,9 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - **Thêm bước kiểm hạng ma trận đường–cạnh** (`scripts/testdocs/cfg_check.py`) – V(G) đúng mà tập đường không độc lập thì vẫn sai; B9 (R13) được chọn chính vì D7/D8 không lật riêng được.
 - **Kiểm đường thật bằng `sys.settrace`** thay vì chỉ suy luận: 13 cột bảng quyết định đi đúng nút đã vẽ.
 - Sơ suất: `CFG.md` lọt vào commit M11.3 (`fb04675`) do `git add docs`; không force-push để tách (cấm), commit này thêm script kiểm và cập nhật tiến độ.
+
+## Mốc 5 – M11.5 Coverage worker (01:20)
+- Số gốc 355/402 trong PROGRESS đã cũ: đo lại thấy **374/424** vì 2 script mới (`bench_offline.py`, `generate_golden.py`) vào mẫu số. **Chọn giữ chúng trong phép đo** (an toàn hơn, đúng quy tắc "không loại file"), nên cần ≥ 382 thay vì 362.
+- Chỉ thêm test, không sửa code: 27 test cho bảng HTTP → `error_type` của `gemini_rest` và nhánh cấu hình của `sqs_worker.main()`. `main()` được test bằng `boto3` giả trong `sys.modules` và `dotenv` đã bị chặn ở `conftest.py` → không đọc `.env`, không gọi AWS.
+- Kết quả W3: 1140 passed; lệnh 1209/1267 (95.4%), nhánh 387/424 (91.3%).
+- Sơ suất đã sửa trước commit: script thay bảng coverage lần đầu khớp nhầm bảng của phụ lục E (xoá mất phụ lục E–F); phát hiện qua `git diff --stat`, `git checkout` rồi làm lại giới hạn trong G.2.
