@@ -25,3 +25,15 @@ Câu hỏi dự kiến:
 1. *RTM dùng để làm gì?* – Truy vết hai chiều: từ yêu cầu tìm ra ca/test chứng minh nó (phát hiện yêu cầu chưa được kiểm), và từ test ngược về yêu cầu (phát hiện test không phục vụ yêu cầu nào). Sheet RTM có cột "Tình trạng phủ" để thấy ngay REQ nào chưa có test (REQ-C04, C05, C13, C14, W05).
 2. *Khác nhau giữa phân vùng tương đương và giá trị biên trong bảng?* – EP chọn một đại diện cho mỗi lớp hành vi giống nhau (TC-001..012: mã chữ+số, không mã, nhiều mã…); BVA thử đúng tại và sát biên của miền hợp lệ (TC-013..022: số lượng 0/1/100/101, comment 1/1000 ký tự, mã 50/51 ký tự) vì lỗi hay nằm ở so sánh `<` / `<=`. Ví dụ thật: D-16 nằm đúng ở biên 101.
 3. *Một ca "Chưa có test" có làm Test Plan "không đạt" không?* – Không tự động; tiêu chí ra yêu cầu mỗi REQ có ít nhất một ca **hoặc ghi lý do**. Các ca đó được lên lịch ở M11.2–M11.8; trạng thái cuối cùng ghi trong KIEM_THU.md mục 5.
+
+## Mốc 2 – M11.2 Kiểm thử hiệu năng (k6 + đo worker offline)
+
+Quyết định:
+1. **Commit ngưỡng vào TEST_PLAN trước khi chạy lần đầu** (`c7a0719`). Lý do: ngưỡng đặt sau khi thấy kết quả thì luôn "đạt" và không còn giá trị kiểm thử; lịch sử git chứng minh thứ tự.
+2. **Chạy Commerce local với preload `perf/no-aws.cjs`** làm rỗng mọi cấu hình AWS/SQS/S3 trước khi dotenv nạp `.env`. Lý do: `.env` có khoá và URL SQS thật; k6 bắn ~12 000 comment sẽ đẩy cả vào SQS thật và kích hoạt Lambda/Gemini. Log server xác nhận "SQS Queue mode: SIMULATION".
+3. **`setup()` đưa phiên về `live` và kiểm lại, nội dung comment khác nhau mỗi lượt.** Lý do: comment vào phiên không live bị từ chối nhanh (400) và comment trùng trong 2 s bị lọc; nếu không chặn thì k6 đo đường lỗi và ra số đẹp giả. Thực tế lượt đầu bị chặn đúng chỗ này (409, mỗi shop chỉ một phiên live).
+
+Câu hỏi dự kiến:
+1. *Vì sao dùng p95 mà không dùng trung bình?* – Trung bình che đuôi chậm; p95 nói 95% người dùng nhận phản hồi trong bao lâu. Ví dụ POST comment: trung bình 201 ms nhưng max 647 ms; p95 340.6 ms.
+2. *Kết quả local có nói được gì về production không?* – Chỉ về năng lực của Commerce + Postgres: không gồm SQS/Lambda/Gemini, một máy dev, k6 qua mạng ảo Docker, Node 20. Dùng làm mốc so sánh hồi quy, không phải cam kết SLA.
+3. *Sao worker không dùng k6?* – Worker không có HTTP (Lambda nhận từ SQS); đo trực tiếp hàm `process_comment_event(use_ai=False)` bằng `time.perf_counter`: p95 ≈ 1 ms, ~2 157 comment/giây một luồng, nên nút thắt nằm ở Commerce/AI chứ không ở regex.

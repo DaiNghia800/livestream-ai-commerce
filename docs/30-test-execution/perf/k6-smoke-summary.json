@@ -1,0 +1,223 @@
+{
+    "metrics": {
+        "http_req_duration{endpoint:products_read}": {
+            "p(90)": 38.01725249999999,
+            "p(95)": 51.40402974999998,
+            "p(99)": 113.70933184000008,
+            "max": 179.385807,
+            "avg": 21.321173980603444,
+            "min": 8.787853,
+            "med": 15.1346025,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_req_failed{endpoint:comments_read}": {
+            "passes": 0,
+            "fails": 413,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "http_req_failed{endpoint:comments_write}": {
+            "passes": 0,
+            "fails": 175,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "checks": {
+            "fails": 0,
+            "passes": 1052,
+            "value": 1
+        },
+        "http_req_sending": {
+            "avg": 0.05962011647727276,
+            "min": 0.0135,
+            "med": 0.025902,
+            "p(90)": 0.069104,
+            "p(95)": 0.08050500000000001,
+            "p(99)": 0.14562445000000096,
+            "max": 9.337082
+        },
+        "vus_max": {
+            "value": 3,
+            "min": 3,
+            "max": 3
+        },
+        "http_req_blocked": {
+            "avg": 0.07681848106060607,
+            "min": 0.0045,
+            "med": 0.007201,
+            "p(90)": 0.0097005,
+            "p(95)": 0.011101,
+            "p(99)": 0.03666745000000044,
+            "max": 34.819581
+        },
+        "iteration_duration": {
+            "p(99)": 143.27963226,
+            "max": 333.86761,
+            "avg": 28.63078556844107,
+            "min": 7.884991,
+            "med": 18.6173225,
+            "p(90)": 51.6652518,
+            "p(95)": 73.84146909999996
+        },
+        "checks{endpoint:comments_write}": {
+            "fails": 0,
+            "passes": 175,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        },
+        "http_reqs": {
+            "count": 1056,
+            "rate": 30.60889672689619
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 28.548754984848483,
+            "min": 7.690879,
+            "med": 18.2284925,
+            "p(90)": 51.574428999999995,
+            "p(95)": 74.329594,
+            "p(99)": 145.51728635000023,
+            "max": 333.538389
+        },
+        "iterations": {
+            "count": 1052,
+            "rate": 30.49295393626401
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 0
+        },
+        "http_req_waiting": {
+            "p(90)": 50.496924,
+            "p(95)": 74.07417975,
+            "p(99)": 139.59740980000026,
+            "max": 333.325876,
+            "avg": 27.69196834185606,
+            "min": 7.521869,
+            "med": 17.157118500000003
+        },
+        "http_req_duration{endpoint:comments_write}": {
+            "p(99)": 229.50696317999981,
+            "max": 328.268969,
+            "avg": 56.62103217142862,
+            "min": 33.931039,
+            "med": 42.130056,
+            "p(90)": 91.03896399999999,
+            "p(95)": 110.59425159999998,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_req_failed{endpoint:products_read}": {
+            "passes": 0,
+            "fails": 464,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "vus": {
+            "value": 1,
+            "min": 0,
+            "max": 1
+        },
+        "data_received": {
+            "count": 3190311,
+            "rate": 92473.39008113723
+        },
+        "data_sent": {
+            "count": 233340,
+            "rate": 6763.522691528368
+        },
+        "http_req_connecting": {
+            "p(99)": 0,
+            "max": 34.571266,
+            "avg": 0.05738239204545454,
+            "min": 0,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 1056,
+            "value": 0
+        },
+        "http_req_duration": {
+            "p(95)": 74.329594,
+            "p(99)": 145.51728635000023,
+            "max": 333.538389,
+            "avg": 28.548754984848483,
+            "min": 7.690879,
+            "med": 18.2284925,
+            "p(90)": 51.574428999999995
+        },
+        "http_req_receiving": {
+            "p(90)": 1.490644,
+            "p(95)": 2.9046085,
+            "p(99)": 11.206245150000004,
+            "max": 59.170324,
+            "avg": 0.7971665265151514,
+            "min": 0.086105,
+            "med": 0.16376000000000002
+        },
+        "http_req_duration{endpoint:comments_read}": {
+            "med": 17.131479,
+            "p(90)": 42.843829400000004,
+            "p(95)": 56.22658319999995,
+            "p(99)": 108.74765107999991,
+            "max": 333.538389,
+            "avg": 23.963255818401908,
+            "min": 7.690879,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        }
+    },
+    "setup_data": {
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicm9sZSI6ImN1c3RvbWVyIiwidHlwZSI6ImFjY2VzcyIsImp0aSI6IjBiMGUwM2E5LTQ2MDgtNGM4OC05Yzc5LTVhYmFiOGEyYjYyMyIsImlhdCI6MTc5NzcwMTc5NiwiZXhwIjoxNzk3Nzg4MTk2fQ.THi4h3DfnNVgtdJKhm-D4CG3_B7RXE52Y--0522oxv8",
+        "userId": "1",
+        "username": "K6 Perf"
+    },
+    "root_group": {
+        "checks": {
+            "products 200": {
+                "path": "::products 200",
+                "id": "3534a27ce5029fe37f8cb805b80d20f3",
+                "passes": 464,
+                "fails": 0,
+                "name": "products 200"
+            },
+            "comments 200": {
+                "name": "comments 200",
+                "path": "::comments 200",
+                "id": "467c530fa86b23f3e17672b5a366af0d",
+                "passes": 413,
+                "fails": 0
+            },
+            "comment 201": {
+                "id": "0facf7cc6db0bd9de598c99f46e773de",
+                "passes": 175,
+                "fails": 0,
+                "name": "comment 201",
+                "path": "::comment 201"
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    }
+}

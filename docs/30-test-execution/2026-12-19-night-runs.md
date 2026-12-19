@@ -21,6 +21,9 @@ Vitest không xuất báo cáo coverage khi có test fail (`coverage.reportOnFai
 | C4 | `commerce_night_test_db` (mới tạo) | 1635 passed, **1 failed** | `publish-outbox` "gửi hỏng thì giữ PENDING…": `dueInSeconds` −2.29 (> 0.5 mong đợi) vì tôi chạy `docker pull` + seed song song; chạy riêng file: 17/17 pass |
 | C5 | `commerce_night_test_db` (sau C4) | 1632 passed, **4 failed** | Inventory lại fail: C4 đã tạo user, bảng `users` không bị TRUNCATE nên có user id 5 |
 | C6 | `commerce_night_test_db` (xoá, tạo lại, migrate) | **1636 passed**, 0 failed (99 file) | Lượt đầu trên DB mới, không chạy gì song song. Số coverage của lượt này **không dùng**: trên Windows 135 file bị đếm hai lần (`e:\…` và `E:\…`, khác hoa/thường ổ đĩa), một bản 0% → tổng sai (lệnh 47.48%). Xem C7 |
+| C7 | `commerce_night_test_db` (xoá, tạo lại, migrate) | **1636 passed**, 0 failed | Thêm reporter `json` để có bản đồ từng lệnh. Báo cáo gốc vẫn đếm đôi (270 mục cho 135 file). Gộp theo vị trí mã nguồn bằng `istanbul-lib-coverage` (`node scripts/testdocs/merge_coverage_case.cjs <coverage-final.json>`): **lệnh 18253/19220 (94.96%), nhánh 4363/4850 (89.95%), hàm 917/953 (96.22%), dòng 18253/19220 (94.96%)** |
+
+Coverage Commerce chính thức vẫn lấy từ CI Linux (run `50501290585`: lệnh 94%, nhánh 90.09%, hàm 96.56%, dòng 94%). Số C7 là đo local (Windows, Node 20); nhánh 89.95% thấp hơn CI 0.14 điểm, có thể do khác bản Node (v8 sinh bản đồ nhánh khác) hoặc do phép gộp hai bản đồ nhánh khác nhau. Cả hai đều cho thấy nhánh Commerce sát ngưỡng 90%.
 
 Kết luận: các test fail ở C1–C5 đều tái hiện được nguyên nhân môi trường, ghi thành **D-23** (Thấp, Mở). Không có test nào fail vì hành vi sản phẩm.
 
@@ -31,3 +34,7 @@ Kết luận: các test fail ở C1–C5 đều tái hiện được nguyên nh�
 | P1 | `NEXT_PUBLIC_ENABLE_LIVESTREAM_API=true npm run build` rồi `npx playwright test --reporter=json` (desktop + mobile, 2 worker, retries 1) | 374 lượt: **359 passed**, **13 skipped**, **0 failed**, **2 flaky** (đỏ lần 1, xanh lần retry): `orders.spec.ts` "khi IN THẬT…" (mobile), `customer-livestream.spec.ts` "customer can add products…" (desktop). 18 phút 12 s |
 
 13 lượt skip, đều có lý do trong code: 12 của `cart-drawer.spec.ts` (6 ca × 2 project, `test.skip(true, "CustomerLiveConnected không còn ở '/', chờ nối giỏ server vào trang live dev")`) và 1 `review-queue.spec.ts` trên mobile ("Thanh bên bị ẩn trên mobile").
+
+## 4. Hiệu năng
+
+Xem [perf/README.md](perf/README.md): k6 3 endpoint × 20 VU × 2 phút, 7/7 ngưỡng đạt; worker offline 2 157 comment/s.

@@ -27,3 +27,9 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - **Hai commit cho mốc này thay vì một:** PROGRESS M11.2 yêu cầu ngưỡng nằm trong TEST_PLAN "từ commit trước lần chạy" để chứng minh không chỉnh ngưỡng theo kết quả. Quy tắc "1 commit/mốc" của đêm nay xung đột; chọn phương án an toàn hơn cho tính toàn vẹn số liệu: commit ngưỡng + script k6 trước, commit kết quả sau.
 - **k6 chạy bằng Docker image `grafana/k6` (v2.4.0)**, không cài k6 vào máy: không có k6 trên PATH; image tách khỏi hệ thống, gỡ được bằng `docker rmi`.
 - **DB riêng `commerce_perf_db`** (migrate + `scripts/seed-livestream-data.ts`), không đụng `commerce_db` dev. Commerce chạy với `perf/no-aws.cjs`, cổng 8010.
+- **Phiên `scheduled` không lên `live` được (409 `MerchantAlreadyLiveError`, mỗi shop một phiên live)** → `setup()` dừng k6 đúng thiết kế; dùng phiên seed đang `live`. Không sửa dữ liệu/luật để ép phiên kia lên live.
+- **k6 in ✓ cho ngưỡng khi không có mẫu** (lượt setup lỗi): ghi rõ lượt như vậy không hợp lệ; không thêm ngưỡng mới vào script sau commit `c7a0719`.
+- **Coverage Commerce local:** gộp bản `e:`/`E:` bằng `istanbul-lib-coverage` (`scripts/testdocs/merge_coverage_case.cjs`): nhánh 89.95% (< 90%). Không coi là CI đỏ: CI Linux là nguồn chính thức (90.09%); ghi cả hai số và rủi ro sát ngưỡng.
+- **Đo worker sau khi dừng Commerce** để không nhiễu (lần thử khi Vitest/Playwright chạy song song có p99 95 ms, không dùng).
+- `test_bench_offline.py` thêm 2 test để script đo nằm trong phép đo coverage mà không kéo tụt số (không loại file khỏi phép đo).
+- Kết quả: k6 7/7 ngưỡng đạt; worker 2 157 comment/s; pytest 1109 passed + 1 doc test đỏ đúng dự kiến (G.1 còn 1108) → sửa G.1, chạy lại doc test xanh.
