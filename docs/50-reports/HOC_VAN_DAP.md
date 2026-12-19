@@ -13,3 +13,15 @@ Câu hỏi dự kiến:
 1. *Tài liệu của nhóm tương ứng artefact nào trong IEEE 829?* – Test Plan = TEST_PLAN.md; Test Design/Case Specification = test-cases.xlsx + cfg/; Test Log = 30-test-execution/; Incident Report = DEFECTS.md; Test Summary Report = KIEM_THU.md.
 2. *Làm sao biết di chuyển tài liệu không làm hỏng gì?* – Script kiểm mọi link Markdown tương đối (10 link hỏng trước và sau đều là link cũ của docs Commerce, không thêm link hỏng); test tài liệu trong pytest (1108 test) xanh sau khi đổi đường dẫn.
 3. *Vì sao tài liệu lại có test?* – Tài liệu kiểm thử chứa số liệu (số test, số lỗi, số yêu cầu); test đối chiếu số đó với repo để báo cáo không lệch code (bài học D-20: số đo không tái lập được).
+
+## Mốc 1 – M11.1 File Test Case + RTM + Test Plan (xlsx)
+
+Quyết định:
+1. **Sinh xlsx bằng script từ một file định nghĩa ca (`scripts/testdocs/cases.py`) thay vì gõ tay vào bảng tính.** Lý do: mỗi ca có link tới đúng một test tự động; script dừng với lỗi nếu file test không còn, nên bảng không thể trỏ tới test đã đổi tên. Dựng lại sau mỗi lần chạy chỉ mất vài giây.
+2. **Cột "Kết quả thực tế / Trạng thái" chỉ lấy từ file kết quả chạy thật** (JUnit XML của pytest, JSON của Vitest và Playwright). Ca không có kết quả ghi "Chưa chạy", ca chưa viết test ghi "Chưa có test" kèm mốc sẽ viết (TD-17, TD-18, D-22, k6, E2E). Lý do: bảng test case là bằng chứng, không phải kế hoạch; điền tay "Pass" là số liệu không kiểm chứng được.
+3. **80 ca đại diện, không chép hết ~2 800 test.** Mỗi kỹ thuật có ca (EP, BVA, bảng quyết định, CFG) và mỗi loại test có ca (Unit, Integration, API, UI, Package, Perf, E2E). Yêu cầu của worker không có ca riêng (REQ-05, 09, 10, 19) vẫn có test tự động trong RTM (cột "Test tự động" lấy từ TEST_PLAN phụ lục D).
+
+Câu hỏi dự kiến:
+1. *RTM dùng để làm gì?* – Truy vết hai chiều: từ yêu cầu tìm ra ca/test chứng minh nó (phát hiện yêu cầu chưa được kiểm), và từ test ngược về yêu cầu (phát hiện test không phục vụ yêu cầu nào). Sheet RTM có cột "Tình trạng phủ" để thấy ngay REQ nào chưa có test (REQ-C04, C05, C13, C14, W05).
+2. *Khác nhau giữa phân vùng tương đương và giá trị biên trong bảng?* – EP chọn một đại diện cho mỗi lớp hành vi giống nhau (TC-001..012: mã chữ+số, không mã, nhiều mã…); BVA thử đúng tại và sát biên của miền hợp lệ (TC-013..022: số lượng 0/1/100/101, comment 1/1000 ký tự, mã 50/51 ký tự) vì lỗi hay nằm ở so sánh `<` / `<=`. Ví dụ thật: D-16 nằm đúng ở biên 101.
+3. *Một ca "Chưa có test" có làm Test Plan "không đạt" không?* – Không tự động; tiêu chí ra yêu cầu mỗi REQ có ít nhất một ca **hoặc ghi lý do**. Các ca đó được lên lịch ở M11.2–M11.8; trạng thái cuối cùng ghi trong KIEM_THU.md mục 5.

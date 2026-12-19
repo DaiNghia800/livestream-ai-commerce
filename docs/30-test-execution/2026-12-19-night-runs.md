@@ -1,0 +1,33 @@
+# Kết quả chạy test đêm 2026-12-19 → 2026-12-20
+
+Máy: Windows 10, Python 3.13.3, Node 20.12.2 (CI dùng Node 22), Postgres 16 trong Docker (`docker compose up -d`). Nhánh `chore/ai-worker-report-outline`. Mọi số dưới đây là của lần chạy thật; file kết quả thô (JUnit XML, Vitest/Playwright JSON) nằm ngoài repo, chỉ số tổng hợp được chép vào đây.
+
+## 1. AI Worker (pytest)
+
+| Lượt | Commit | Lệnh | Kết quả |
+|---|---|---|---|
+| W1 | `5564549` (sau Mốc 0) | `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` | **1108 passed**, 0 fail, 0 skip, 0 xfail (197 s) |
+| W2 | `5564549` | như trên + `--junitxml=<tmp> --cov=services/ai-worker --cov-branch` | **1108 passed** (180 s). Coverage chỉ tính code (bỏ `tests/`): lệnh **1082/1165 (92.9%)**, nhánh **355/402 (88.3%)** – khớp số ở TEST_PLAN G.2 |
+
+## 2. Commerce (Vitest, `npx vitest run --coverage`)
+
+Vitest không xuất báo cáo coverage khi có test fail (`coverage.reportOnFailure` mặc định tắt), nên chỉ lượt xanh mới có số coverage.
+
+| Lượt | DB | Kết quả | Ghi chú |
+|---|---|---|---|
+| C1 | `commerce_test_db` (có dữ liệu cũ) | 1625 passed, **11 failed** / 1636 | Dữ liệu tồn đọng từ trước: outbox > 100 sự kiện chờ, SKU/tồn kho lạ, user id 5 |
+| C2 | `commerce_test_db` | bị cắt giữa chừng, không có JSON | Chạy song song với Playwright; teardown không chạy |
+| C3 | `commerce_test_db` | 1630 passed, **6 failed** | 4 inventory (user id 5) + 2 payment (dữ liệu C2 để lại). Chạy riêng 2 file trên DB vừa dọn: payment pass, inventory vẫn fail 4 |
+| C4 | `commerce_night_test_db` (mới tạo) | 1635 passed, **1 failed** | `publish-outbox` "gửi hỏng thì giữ PENDING…": `dueInSeconds` −2.29 (> 0.5 mong đợi) vì tôi chạy `docker pull` + seed song song; chạy riêng file: 17/17 pass |
+| C5 | `commerce_night_test_db` (sau C4) | 1632 passed, **4 failed** | Inventory lại fail: C4 đã tạo user, bảng `users` không bị TRUNCATE nên có user id 5 |
+| C6 | `commerce_night_test_db` (xoá, tạo lại, migrate) | **1636 passed**, 0 failed (99 file) | Lượt đầu trên DB mới, không chạy gì song song. Số coverage của lượt này **không dùng**: trên Windows 135 file bị đếm hai lần (`e:\…` và `E:\…`, khác hoa/thường ổ đĩa), một bản 0% → tổng sai (lệnh 47.48%). Xem C7 |
+
+Kết luận: các test fail ở C1–C5 đều tái hiện được nguyên nhân môi trường, ghi thành **D-23** (Thấp, Mở). Không có test nào fail vì hành vi sản phẩm.
+
+## 3. Web (Playwright, API stub)
+
+| Lượt | Lệnh | Kết quả |
+|---|---|---|
+| P1 | `NEXT_PUBLIC_ENABLE_LIVESTREAM_API=true npm run build` rồi `npx playwright test --reporter=json` (desktop + mobile, 2 worker, retries 1) | 374 lượt: **359 passed**, **13 skipped**, **0 failed**, **2 flaky** (đỏ lần 1, xanh lần retry): `orders.spec.ts` "khi IN THẬT…" (mobile), `customer-livestream.spec.ts` "customer can add products…" (desktop). 18 phút 12 s |
+
+13 lượt skip, đều có lý do trong code: 12 của `cart-drawer.spec.ts` (6 ca × 2 project, `test.skip(true, "CustomerLiveConnected không còn ở '/', chờ nối giỏ server vào trang live dev")`) và 1 `review-queue.spec.ts` trên mobile ("Thanh bên bị ẩn trên mobile").

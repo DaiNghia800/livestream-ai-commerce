@@ -10,3 +10,15 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - **Làm trên nhánh hiện tại, không tạo nhánh mới theo `/next`** – yêu cầu đêm nay ghi rõ nhánh `chore/ai-worker-report-outline`, ưu tiên hơn quy ước trong `/next`.
 - **Số ca test M11.1: 80** – PROGRESS ghi 80–120, yêu cầu đêm nay ghi 40–80; 80 thoả cả hai.
 - Kết quả: 10 file `git mv`, 0 link hỏng mới (10 link hỏng có từ trước, thuộc docs Commerce), pytest ai-worker 1108 passed (197 s).
+- Commit `5564549`, đã push.
+
+## Mốc 1 – M11.1 Test Case Excel + RTM (bắt đầu 23:12)
+- **Hạ tầng local:** Docker Desktop chưa chạy → khởi động; `docker compose up -d` (chỉ Postgres/pgAdmin/Redis, đúng phạm vi Compose). `commerce_test_db` đã có, migrate lại trước khi chạy test.
+- **Trạng thái trong sheet chỉ lấy từ file kết quả của lần chạy thật** (pytest JUnit XML, Vitest JSON, Playwright JSON); ca không tìm thấy kết quả ghi "Chưa chạy", ca chưa có test ghi "Chưa có test" kèm mốc sẽ viết. Không điền tay.
+- **Commerce local lượt 1 (23:12, `npx vitest run --coverage`): 11 fail / 1636.** Các ca fail đều thuộc test integration và có dấu hiệu dữ liệu tồn đọng trong `commerce_test_db` từ trước (outbox > 100 sự kiện chờ, tồn kho/sku lạ; global-setup chỉ TRUNCATE **sau** khi chạy). Không coi là pass; chạy lại trên DB vừa được dọn để phân biệt.
+- **Lượt 2 bị cắt giữa chừng** (log dừng, không có JSON, exit 0) khi chạy song song với Playwright → chạy lại tuần tự.
+- **Không chạy Commerce dev server bằng `.env` nguyên trạng:** `.env` có `AWS_ACCESS_KEY_ID`, `SQS_QUEUE_URL`, `SQS_AI_RESULTS_QUEUE_URL` thật (chỉ đọc tên biến, không đọc giá trị). Thêm `services/commerce/perf/no-aws.cjs` (preload) làm rỗng các biến AWS/SQS/S3 trước khi dotenv chạy và trỏ SDK vào cổng đóng `127.0.0.1:9`; đã kiểm `config.sqsQueueUrl`, `aiWorkerResultQueueUrl`, `sqsAiResultsQueueUrl`, `s3BucketName` đều rỗng.
+- Công cụ dev cài thêm vào Python local: `openpyxl` (sinh xlsx), `radon` (đối chiếu V(G)). Không đổi `requirements*.txt`.
+- **Coverage Commerce trên Windows bị đếm đôi** (135 file xuất hiện 2 lần với `e:`/`E:`), nên C6 xanh nhưng số coverage sai. Không báo số đó; chạy C7 với reporter `json` để gộp chính xác (hợp số lần chạy từng lệnh) – kết quả ở mốc sau.
+- **Ghi D-23 (Thấp, Mở)** thay vì sửa test Commerce: test thuộc nhóm Commerce, sửa cần chủ Commerce; không xoá user id 5 trong `commerce_test_db` của anh (dữ liệu của anh). Đo bằng DB mới `commerce_night_test_db`.
+- Kết quả: xlsx 80 ca (Pass 74, Chưa có test 6, Fail 0), RTM 46 REQ, doc test 13/13.
