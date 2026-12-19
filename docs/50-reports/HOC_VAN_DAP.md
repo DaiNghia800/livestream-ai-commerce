@@ -49,3 +49,15 @@ Câu hỏi dự kiến:
 1. *Integration test này khác unit test của consumer thế nào?* – Unit test mock pg và tự dựng payload; ở đây DB Postgres thật, payload là output thật của service kia. Nó tìm ra điều unit test không thấy: self-heal của `AiResultsConsumerJob` bỏ qua `reason_codes` (4 ca ra đơn sai).
 2. *Vì sao lúc đầu test xanh mà vẫn có lỗi?* – Dữ liệu test: sản phẩm chỉ có biến thể "mặc định" nên ca "size M hay XL" dừng ở kiểm biến thể. Dữ liệu test phải giống điều kiện mà lỗi xảy ra (sản phẩm có nhiều size) – một dạng "test pass vì sai lý do".
 3. *Expected fail có được tính là pass không?* – Không. Báo cáo tách riêng: 13 pass, 4 expected fail. Expected fail nghĩa là test chứng minh lỗi còn đó.
+
+## Mốc 4 – M11.4 CFG và độ phức tạp chu trình
+
+Quyết định:
+1. **Chọn 3 hàm vẽ được tay nhưng có ý nghĩa nghiệp vụ** (`_validate_number` 4, `apply_decision` 9, `_failure_kind` 5), không vẽ `guard_comment` (radon 28). Lý do: CFG để chứng minh hiểu phương pháp; hàm lớn đã phủ bằng coverage nhánh + mutation.
+2. **Tính V(G) bằng 3 cách và kiểm hạng ma trận đường** (script `cfg_check.py`). Lý do: số khớp nhau mà đường không độc lập tuyến tính thì tập ca vẫn thiếu; script làm phép kiểm lặp lại được thay vì tin bản vẽ.
+3. **Giữ chênh lệch radon 15 ↔ 9 và giải thích**, không "chỉnh" bản vẽ cho khớp công cụ. Lý do: radon đo CFG mức điều kiện (mỗi `and`/`or` là một nhánh ngắn mạch); bản vẽ là mức câu lệnh.
+
+Câu hỏi dự kiến:
+1. *V(G) cho biết gì?* – Số đường độc lập tuyến tính tối thiểu cần để phủ cơ sở = cận dưới số ca cho basis path testing; cũng là thước đo độ khó bảo trì (> 10 nên tách hàm).
+2. *Bảng quyết định có 13 cột, sao chỉ cần 9 đường?* – Đường cơ sở phủ cấu trúc; 4 cột còn lại (mã chỉ có khoảng trắng; số lượng 101, `True`; R12) đi lại đường đã có nhưng là giá trị biên/điều kiện con khác – hộp đen bổ sung cho hộp trắng chứ không trùng lặp.
+3. *Vì sao không lật riêng được D7, D8?* – Chúng phụ thuộc dữ liệu vào các quyết định trước (D7 đúng khi có lý do; D8 đúng khi có `invalid_quantity`), nên đường chỉ lật D7 là không khả thi; chọn đường lật nhiều quyết định (B9) để vẫn đủ 9 đường độc lập.

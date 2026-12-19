@@ -40,3 +40,9 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - **Phát hiện fixture che lỗi:** với SKU duy nhất "mặc định", ca nhiều size/màu bị chặn ở `invalid_variant` nên test xanh dù TD-18 có thật. Đổi fixture: ca nhiều size/màu dùng A12 có đúng các biến thể đó (đúng kịch bản D-14). Sau đó 4 ca đỏ, đều có log "Self-healed" → `it.fails` `[TD-18 self-heal]`. Không "sửa" kỳ vọng.
 - **Vitest JSON không đánh dấu `it.fails`** → quy ước tiêu đề `[TD-xx …]`; builder xlsx ghi "Expected fail", không gộp vào Pass.
 - Kết quả: golden 13 pass + 4 expected fail; pytest 1112 passed + 1 doc test đỏ đúng dự kiến (G.1) → sửa → xanh.
+
+## Mốc 4 – M11.4 CFG + V(G) (01:00)
+- **Báo cáo V(G) = 9 cho `apply_decision` (mức câu lệnh), ghi radon = 15 và giải thích** thay vì chọn số nào "đẹp": radon đếm cả 6 toán tử `and`/`or` (mức điều kiện). Cả hai đúng theo định nghĩa riêng.
+- **Thêm bước kiểm hạng ma trận đường–cạnh** (`scripts/testdocs/cfg_check.py`) – V(G) đúng mà tập đường không độc lập thì vẫn sai; B9 (R13) được chọn chính vì D7/D8 không lật riêng được.
+- **Kiểm đường thật bằng `sys.settrace`** thay vì chỉ suy luận: 13 cột bảng quyết định đi đúng nút đã vẽ.
+- Sơ suất: `CFG.md` lọt vào commit M11.3 (`fb04675`) do `git add docs`; không force-push để tách (cấm), commit này thêm script kiểm và cập nhật tiến độ.
