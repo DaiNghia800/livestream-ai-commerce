@@ -108,7 +108,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-M7.1 Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1107 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+M7.1 (cập nhật PR #102: +1 test tài liệu) Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1108 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -150,7 +150,7 @@ Cách xếp mức:
 | `test_quantity_validation.py` | unit | 78 | 0 |
 | `test_regex_confidence.py` | unit | 4 | 0 |
 | `test_sqs_worker.py` | unit | 3 | 0 |
-| `test_test_plan_doc.py` | doc | 6 | 0 |
+| `test_test_plan_doc.py` | doc | 7 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
 | `test_white_box_branches.py` | unit | 24 | 0 |
@@ -162,8 +162,8 @@ Tổng theo mức:
 | unit | 898 | 0 |
 | integration | 185 | 0 |
 | package | 12 | 0 |
-| doc | 12 | 0 |
-| **Tổng** | **1107** | **0** |
+| doc | 13 | 0 |
+| **Tổng** | **1108** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -304,7 +304,7 @@ Biên lấy từ validation thật của Commerce, không tự đặt. Test: `te
 (clarify = `needs_clarification`.) Quy tắc rút ra: có `quantity_issue` thì không thêm `missing_quantity` hay `uncertain_intent`; chỉ R2 ra đơn (`test_only_one_column_allows_an_order`).
 
 ### D. Ma trận truy vết yêu cầu ↔ test (M3.5)
-Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract `contracts/examples/*.v1.json` (CT), ADR trong [ARCHITECTURE.md](ARCHITECTURE.md), và giới hạn đối chiếu với Commerce (CM). Mỗi ô test có dạng `file::test`; `tests/test_test_plan_doc.py::test_traceability_references_exist` kiểm các tham chiếu này còn tồn tại.
+Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract `contracts/examples/*.v1.json` (CT), ADR trong [ARCHITECTURE.md](ARCHITECTURE.md), và giới hạn đối chiếu với Commerce (CM). Mỗi ô test có dạng `file::test`; `tests/test_test_plan_doc.py::test_traceability_references_exist` kiểm các tham chiếu này còn tồn tại; `test_requirement_count_matches_progress_and_report` kiểm số dòng REQ và số yêu cầu chưa có test khớp `PROGRESS.md` (M3.5) và `report/KIEM_THU.md`. Lúc đóng M3.5 (`513720e`) ma trận có 25 yêu cầu và 3 chưa có test; M4.0 (`a875c84`) thêm REQ-26 và chuyển yêu cầu Docker thành REQ-27.
 
 | Mã | Yêu cầu | Nguồn | Test |
 |---|---|---|---|
@@ -406,6 +406,8 @@ Hai điểm (từ M5, D-20):
 | M5, sau chạy lại 17 timeout (thay bởi dòng M7.0) | `efb5b24` | 938 | 855 | 0 | 83 | — | 91.2% |
 | **M7.0, cấu hình đo v2, lượt chính — SỐ CHÍNH THỨC** | `d6c8163` | 764 | 717 | 2 | 45 | **94.1%** | — |
 | **M7.0, cấu hình đo v2, sau chạy lại 2 timeout — SỐ CHÍNH THỨC** | `d6c8163` | 764 | 717 | 0 | 47 | — | **93.8%** |
+| Tái lập M7.0, lượt chính (PR #102, 2026-12-19) | `d6c8163` | 764 | 717 | 9 | 38 | 95.0% | — |
+| Tái lập M7.0, sau chạy lại 9 timeout | `d6c8163` | 764 | 717 | 0 | 47 | — | **93.8%** |
 
 **Vì sao thay 97.1% (D-20, 2026-12-17).** Lượt M4.3 chạy song song với việc khác trên cùng máy. mutmut tính giới hạn thời gian từ thời gian chạy test đo được, nên khi máy bận, mutant không bị giết vẫn chạy quá giới hạn và bị ghi là timeout, rồi được cộng vào điểm như "đã phát hiện". Bằng chứng: trên cùng commit, số bị giết đúng bằng 812 ở mọi lượt, còn timeout + sống luôn là 111 (84 + 27 = 14 + 97 = 22 + 89); chạy lại 14 timeout từng cái với giới hạn dài hơn thì 3 bị giết, 11 sống. 27 mutant sống ghi ở M4.3 đều có trong 108 mutant sống của lượt đo lại; 81 mutant còn lại trước đó nằm trong nhóm "timeout". Hai dòng đầu giữ làm lịch sử, không dùng làm số báo cáo. Dòng "ban đầu" chưa đo lại vì commit trước test M4.3 không còn là mốc cần báo cáo.
 
@@ -424,8 +426,8 @@ Hai điểm (từ M5, D-20):
   - AI trả `quantity` 0.
   - `source`/`raw` của kết quả "không có ý định mua".
 
-27 mutant còn sống, đều tương đương hoặc không đổi hành vi:
-- **Chỉ đổi nội dung log (13):** `parse_purchase_intent` 45–48 và 67–71 (`logger.info`/`logger.warning`). Log chỉ cần không chứa comment, và điều đó đã được `test_log_privacy.py` kiểm.
+27 mutant còn sống, đều tương đương hoặc không đổi hành vi (9 + 3 + 10 + 5 = 27; bản trước ghi nhóm log là 13 trong khi chỉ liệt kê 9 mutant, tổng thành 31; kiểm lại bằng `mutmut show` trên `d6c8163` ở PR #102: nhóm log đúng 9, ba nhóm còn lại đúng như ghi):
+- **Chỉ đổi nội dung log (9):** `parse_purchase_intent` 45–48 và 67–71 (`logger.info`/`logger.warning`). Log chỉ cần không chứa comment, và điều đó đã được `test_log_privacy.py` kiểm.
 - **Nhánh chết (3):** `parse_purchase_intent` 34, 35, 42 (`confidence == "high"` đổi chuỗi; `apply_decision(None)` ở dòng 106). `_regex_parse` chỉ trả `high` hoặc `low`, nên khi lệch `high` vẫn rơi vào nhánh `!= "low"` và cho cùng kết quả; dòng 106 không bao giờ tới được (phụ lục E).
 - **Thứ tự sort không ảnh hưởng (10):** `_extract_size` 4, 5, 7, 8, 9 và `_has_several_sizes` 6, 7, 9, 10, 11. Pattern có lookaround nguyên token (`(?<![\w-])…(?![\w-])`, `(?!\w)`), nên thứ tự các lựa chọn không đổi kết quả khớp.
 - **Tương đương theo ngữ nghĩa (5):**
@@ -458,10 +460,25 @@ Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code
 
 47 mutant sống ở `d6c8163`, đều đã phân loại ở trên: 27 của M4.3; `_try_ai` 3–7, `AIRestFallbackError` 1–2, `_try_gemini` 27 (log); `_try_gemini` 3, `_no_intent` 1–2, `_ground_ai_result` 15, 48–50 (tương đương); `ai_provider` 10 (chỉ trên Windows); `_try_openai` 2, 7, 8, 9: chỉ đổi thông điệp của lỗi D-19, thông điệp chỉ nằm trong trường `message` cho người đọc, Lambda không publish kết quả lỗi và không nhánh nào đọc trường này.
 
+**Tái lập (PR #102, 2026-12-19).** `run_mutation.py --rev d6c8163`: điểm chặt giống hệt (717 bị giết, đúng 47 mutant sống như danh sách trên); lượt chính có 9 timeout thay vì 2 nên điểm thường thành 95.0%, cả 9 chạy lại đều sống. Điểm thường tiếp tục dao động theo tải máy (D-20); số báo cáo vẫn là dòng chính thức, điểm chặt là số tái lập được.
+
+47 mutant sống ở `d6c8163` theo nhóm (mỗi mutant đã xem bằng `mutmut show`):
+
+| Nhóm | Số | Mutant |
+|---|---|---|
+| Chỉ đổi log | 17 | `parse_purchase_intent` 45–48, 67–71; `_try_ai` 3–7; `AIRestFallbackError.__init__` 1, 2; `_try_gemini` 27 |
+| Tương đương ngữ nghĩa | 10 | `_has_several_sizes` 41, 49; `_regex_parse` 34, 46, 81; `_try_gemini` 3; `_no_intent` 1, 2; `_ground_ai_result` 15, 48 |
+| Thứ tự sort không ảnh hưởng | 10 | `_extract_size` 4, 5, 7, 8, 9; `_has_several_sizes` 6, 7, 9, 10, 11 |
+| Chỉ đổi thông điệp lỗi D-19 | 4 | `_try_openai` 2, 7, 8, 9 |
+| Nhánh chết | 3 | `parse_purchase_intent` 34, 35, 42 |
+| Chỉ thêm khoá thừa Commerce không đọc | 2 | `_ground_ai_result` 49, 50 |
+| Chỉ tương đương trên Windows | 1 | `ai_provider` 10 |
+| **Tổng** | **47** | |
+
 ### G. Số liệu tổng hợp cho báo cáo (M7.1)
 Đo ngày 2026-12-19 trên nhánh `feat/ai-worker-m7-report`. Code ai-worker không đổi kể từ `d6c8163` (từ đó chỉ sửa tài liệu và test tài liệu), nên số mutation chính thức đo trên `d6c8163` áp dụng cho code hiện tại. Mỗi số dưới đây có lệnh hoặc commit làm nguồn; `tests/test_test_plan_doc.py` kiểm tổng số test khớp phụ lục A và bảng lỗi khớp `DEFECTS.md`.
 
-**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1107 test** thu thập, 1107 passed, 0 skip, 0 xfail, 0 failed, 79–85 s trên Windows, Python 3.13.3. Theo mức (phụ lục A): unit 898, integration 185, package 12, doc 12. Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
+**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1108 test** thu thập, 1108 passed, 0 skip, 0 xfail, 0 failed, 79–87 s trên Windows, Python 3.13.3. Theo mức (phụ lục A): unit 898, integration 185, package 12, doc 13 (doc 12 lúc đóng M7.1; PR #102 thêm test đếm REQ). Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 **G.2 Coverage.** Lệnh ở phụ lục E (`--cov=services/ai-worker --cov-branch`), chỉ tính code (bỏ `tests/`). `scripts/run_mutation.py` không có trong bảng vì không test nào import nó.
 
