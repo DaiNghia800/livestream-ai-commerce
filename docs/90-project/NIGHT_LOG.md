@@ -22,3 +22,8 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - **Coverage Commerce trên Windows bị đếm đôi** (135 file xuất hiện 2 lần với `e:`/`E:`), nên C6 xanh nhưng số coverage sai. Không báo số đó; chạy C7 với reporter `json` để gộp chính xác (hợp số lần chạy từng lệnh) – kết quả ở mốc sau.
 - **Ghi D-23 (Thấp, Mở)** thay vì sửa test Commerce: test thuộc nhóm Commerce, sửa cần chủ Commerce; không xoá user id 5 trong `commerce_test_db` của anh (dữ liệu của anh). Đo bằng DB mới `commerce_night_test_db`.
 - Kết quả: xlsx 80 ca (Pass 74, Chưa có test 6, Fail 0), RTM 46 REQ, doc test 13/13.
+
+## Mốc 2 – M11.2 k6 local + đo worker offline (bắt đầu 00:40)
+- **Hai commit cho mốc này thay vì một:** PROGRESS M11.2 yêu cầu ngưỡng nằm trong TEST_PLAN "từ commit trước lần chạy" để chứng minh không chỉnh ngưỡng theo kết quả. Quy tắc "1 commit/mốc" của đêm nay xung đột; chọn phương án an toàn hơn cho tính toàn vẹn số liệu: commit ngưỡng + script k6 trước, commit kết quả sau.
+- **k6 chạy bằng Docker image `grafana/k6` (v2.4.0)**, không cài k6 vào máy: không có k6 trên PATH; image tách khỏi hệ thống, gỡ được bằng `docker rmi`.
+- **DB riêng `commerce_perf_db`** (migrate + `scripts/seed-livestream-data.ts`), không đụng `commerce_db` dev. Commerce chạy với `perf/no-aws.cjs`, cổng 8010.

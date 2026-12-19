@@ -68,6 +68,23 @@ Không đạt khi có bất kỳ điều sau:
 - Log chứa nội dung comment.
 - Gói ZIP import module ngoài `MODULES` hoặc cần site-packages.
 
+### 6.1 Ngưỡng hiệu năng (M11.2, ghi và commit **trước** lần chạy k6 đầu tiên)
+Áp cho Commerce chạy local (`perf/no-aws.cjs`, Postgres Docker), k6 `services/commerce/perf/k6/livestream-load.js`, mỗi endpoint 20 VU trong 2 phút, chạy lần lượt:
+
+| Endpoint | `http_req_failed` | `http_req_duration` p(95) |
+|---|---|---|
+| `GET /api/livestreams/:id/products` | < 1% | < 500 ms |
+| `GET /api/livestreams/:id/comments` | < 1% | < 500 ms |
+| `POST /api/livestreams/:id/comments` (Bearer token từ `POST /api/auth/login`) | < 1% | < 500 ms |
+
+Thêm cho đường ghi: tỷ lệ check `201` > 99% (để không tính nhầm phản hồi lỗi nhanh là đạt).
+
+Điều kiện hợp lệ của lần chạy: `setup()` đưa phiên về `live` và kiểm lại trước khi bắn tải (comment vào phiên `scheduled`/`ended` bị từ chối); nội dung comment khác nhau mỗi lượt (`__VU`/`__ITER`) để không rơi vào bộ chống trùng 2 s. Mỗi ngưỡng được báo cáo đạt / không đạt; **không sửa ngưỡng sau khi thấy kết quả** – nếu không đạt thì ghi nhận và phân tích.
+
+Giới hạn: Commerce local giả lập SQS (không gửi AWS) nên số đo không gồm độ trễ SQS/Lambda/Gemini; k6 chạy trong Docker gọi `host.docker.internal`.
+
+Worker (không có HTTP): đo `process_comment_event(use_ai=False)` offline bằng `services/ai-worker/scripts/bench_offline.py` (10 000 comment), báo p50/p95/p99 và comment/giây. Không đặt ngưỡng đạt/không đạt cho số này (chỉ để tham chiếu năng lực xử lý).
+
 ## 7. Tiêu chí tạm dừng / tiếp tục
 - Tạm dừng khi: gặp quyết định nghiệp vụ chưa rõ (ví dụ một test skip mà hành vi mong muốn không suy ra được từ code, contract hay CLAUDE.md); gặp ĐIỂM DỪNG CỨNG (aws, terraform, deploy, workflows, infra, migration, force push, secret); CI đỏ vì lý do ngoài ai-worker.
 - Tiếp tục khi leader trả lời và câu trả lời được ghi vào Nhật ký PROGRESS.md.
