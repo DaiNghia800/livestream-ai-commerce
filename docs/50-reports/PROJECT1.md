@@ -2,7 +2,7 @@
 
 Dàn ý, không phải bài viết. Mỗi mục gồm: **Trình bày** (ý cần viết), **Bằng chứng** (số liệu, commit, file), **Hình/bảng** (kèm Mermaid nếu là sơ đồ), **Vấn đáp** (câu giảng viên có thể hỏi). Phần phân tích do tác giả tự viết. Phần kiểm thử chi tiết nằm ở [KIEM_THU.md](KIEM_THU.md); ở đây chỉ dẫn số chốt.
 
-Nguồn: [ARCHITECTURE.md](../ARCHITECTURE.md), [PROGRESS.md](../PROGRESS.md), [DEFECTS.md](../DEFECTS.md), [TEST_PLAN.md](../TEST_PLAN.md), [docs/TECH_DEBT.md](../../../../docs/TECH_DEBT.md), [CLAUDE.md](../../../../CLAUDE.md), [AGENTS.md](../../../../AGENTS.md), [.github/workflows/ci.yml](../../../../.github/workflows/ci.yml).
+Nguồn: [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md), [PROGRESS.md](../90-project/PROGRESS.md), [DEFECTS.md](../40-defects/DEFECTS.md), [TEST_PLAN.md](../10-test-plan/TEST_PLAN.md), [docs/TECH_DEBT.md](../40-defects/TECH_DEBT.md), [CLAUDE.md](../../CLAUDE.md), [AGENTS.md](../../AGENTS.md), [.github/workflows/ci.yml](../../.github/workflows/ci.yml).
 
 ---
 
@@ -17,7 +17,7 @@ Nguồn: [ARCHITECTURE.md](../ARCHITECTURE.md), [PROGRESS.md](../PROGRESS.md), [
 
 **Bằng chứng**
 - CLAUDE.md gốc, mục "AI Worker"; ARCHITECTURE.md mục 1.
-- Ví dụ đầu vào: [contracts/examples/comment-created.v1.json](../../../../contracts/examples/comment-created.v1.json); [examples/](../../examples/) (ca demo, ca smoke).
+- Ví dụ đầu vào: [contracts/examples/comment-created.v1.json](../../contracts/examples/comment-created.v1.json); [examples/](../../services/ai-worker/examples) (ca demo, ca smoke).
 
 **Hình/bảng**
 - Bảng 5–6 comment mẫu → decision → reason (lấy từ TEST_PLAN phụ lục C.2).
@@ -69,7 +69,7 @@ flowchart LR
 - Bảng `error_type` → hành vi (input lỗi, lỗi AI tạm thời, cấu hình/xác thực, `ai_unavailable`).
 
 **Bằng chứng**
-- ARCHITECTURE.md mục 2 (bảng module, cột ZIP), mục 3, mục 5; [scripts/build_lambda_zip.py](../../scripts/build_lambda_zip.py).
+- ARCHITECTURE.md mục 2 (bảng module, cột ZIP), mục 3, mục 5; [scripts/build_lambda_zip.py](../../services/ai-worker/scripts/build_lambda_zip.py).
 - ZIP 25 100 byte nén / 67 005 byte chưa nén (Nhật ký M5.2).
 - `test_architecture_doc.py` giữ tài liệu khớp code.
 
@@ -119,7 +119,7 @@ flowchart TB
 - Hai consumer song song ở Commerce (TD-07) và rủi ro TD-18.
 
 **Bằng chứng**
-- ARCHITECTURE.md mục 4.1, 4.2; [lambda_handler.py](../../lambda_handler.py); TD-07, TD-18.
+- ARCHITECTURE.md mục 4.1, 4.2; [lambda_handler.py](../../services/ai-worker/lambda_handler.py); TD-07, TD-18.
 - Test: `test_lambda_handler.py::test_mixed_batch_reports_only_failures_and_continues`, `test_sqs_worker.py::test_input_is_deleted_only_after_result_send`.
 
 **Hình**
@@ -223,7 +223,7 @@ flowchart TD
   | #101 | M7 Số liệu báo cáo | `185d8b2` |
 
 - PR #92 (tách CLAUDE.md, sửa D-08) vẫn mở.
-- [.github/workflows/ci.yml](../../../../.github/workflows/ci.yml); commitlint config ở gốc repo.
+- [.github/workflows/ci.yml](../../.github/workflows/ci.yml); commitlint config ở gốc repo.
 - Lệnh kiểm: `git log --merges --oneline --first-parent dev`.
 
 **Hình**
@@ -356,7 +356,7 @@ flowchart LR
 - Truy vết đóng góp: trailer `Co-Authored-By` trong commit.
 
 **Bằng chứng**
-- [.claude/commands/next.md](../../../../.claude/commands/next.md), [.claude/commands/wrap.md](../../../../.claude/commands/wrap.md); [AGENTS.md](../../../../AGENTS.md) (giải thích tiếng Việt, lập kế hoạch trước, một task nhỏ mỗi lần).
+- [.claude/commands/next.md](../../.claude/commands/next.md), [.claude/commands/wrap.md](../../.claude/commands/wrap.md); [AGENTS.md](../../AGENTS.md) (giải thích tiếng Việt, lập kế hoạch trước, một task nhỏ mỗi lần).
 - PROGRESS.md đầu file (quy ước) và Nhật ký các lần dừng.
 - Lệnh đếm commit có trailer: `git log --format=%B 1fdc03d..185d8b2 | grep -c "Co-Authored-By: Claude"` → 51 commit có trailer; 49 commit không phải merge chạm `services/ai-worker` trong cùng dải (đo 2026-12-19).
 

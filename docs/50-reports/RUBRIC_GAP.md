@@ -4,9 +4,9 @@ Ngày lập: 2026-12-19. Hạn nộp 24/12, đóng băng code tối 22/12.
 Chỉ đọc repo và log CI, không sửa code, không sửa PROGRESS.md.
 
 Nguồn số liệu:
-- AI Worker: [TEST_PLAN.md](../TEST_PLAN.md) phụ lục A–G, [PROGRESS.md](../PROGRESS.md) Nhật ký (1108 test, đo 2026-12-19).
+- AI Worker: [TEST_PLAN.md](../10-test-plan/TEST_PLAN.md) phụ lục A–G, [PROGRESS.md](../90-project/PROGRESS.md) Nhật ký (1108 test, đo 2026-12-19).
 - Commerce + Web: log CI run `50501290585` (push vào `dev`, merge PR #102, 2026-12-19, xanh).
-- Nợ kỹ thuật: [docs/TECH_DEBT.md](../../../../docs/TECH_DEBT.md).
+- Nợ kỹ thuật: [docs/40-defects/TECH_DEBT.md](../40-defects/TECH_DEBT.md).
 
 Giả định phạm vi: đề chấm **cả hệ thống**. AI Worker không có HTTP API và không có UI, nên các loại API, UI/E2E và hiệu năng HTTP phải lấy bằng chứng từ Commerce và Web. Nếu đề chỉ chấm AI Worker thì xem câu hỏi Q1 ở cuối.
 

@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-19, nhánh `feat/ai-worker-m7-report`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- **M11.1** Test Case Excel + RTM Sheets. Làm M11 theo đúng thứ tự M11.1 → M11.8 (leader duyệt 2026-12-19, xem [report/RUBRIC_GAP.md](report/RUBRIC_GAP.md)). Đóng băng code tối 22/12, hạn nộp 24/12.
+- **M11.1** Test Case Excel + RTM Sheets. Làm M11 theo đúng thứ tự M11.1 → M11.8 (leader duyệt 2026-12-19, xem [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md)). Đóng băng code tối 22/12, hạn nộp 24/12.
 - M6, M8 (bản staging), M9, M10 chuyển sang **Hướng mở rộng**, không làm trước hạn nộp. M8 được thay bằng M11.2 (k6 local).
 - Phạm vi: toàn hệ thống; ai-worker kiểm thử sâu, Commerce/Web có dòng trong RTM. Worker phải > 90% cả coverage lệnh và nhánh. Mọi sửa Commerce phải kèm test (nhánh Commerce đang 90.09%, sát ngưỡng CI).
 
@@ -31,7 +31,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 
 ### M2. TEST_PLAN
 - [x] M2.0 (D-07, leader yêu cầu làm đầu tiên) Hồi sinh `test_ai_provider.py::test_low_confidence_goes_to_openai_when_key_is_set` (đang skip, TD-14) → chạy để chứng minh nó fail vì D-07 → sửa `parse_intent._ai_result` dùng đúng tham số `source`. Xong khi: test đó chạy (không skip) và pass, D-07 chuyển "Đã sửa" kèm commit, số skip giảm 1. Commit `cf8a13f`.
-- [x] M2.1 Hoàn thiện [TEST_PLAN.md](TEST_PLAN.md): phạm vi, hạng mục test, tiêu chí đạt/dừng. Xong khi: mọi mục IEEE 829 rút gọn có nội dung, không còn "TODO". Commit: xem Nhật ký 2026-12-16.
+- [x] M2.1 Hoàn thiện [TEST_PLAN.md](../10-test-plan/TEST_PLAN.md): phạm vi, hạng mục test, tiêu chí đạt/dừng. Xong khi: mọi mục IEEE 829 rút gọn có nội dung, không còn "TODO". Commit: xem Nhật ký 2026-12-16.
 - [x] M2.2 Kiểm kê test hiện có theo file và theo mức (unit/integration/package). Xong khi: tổng trong bảng khớp `pytest --collect-only -q`.
 - [x] M2.3 (TD-14) Phân loại 33 test skip (ban đầu 34, M2.0 gỡ 1): xoá / sửa cho chạy / `xfail(strict=True, reason="TD-14: ...")`. Xong khi: có bảng 33 dòng trong TEST_PLAN.md, mỗi dòng có quyết định + lý do. Quyết định nghiệp vụ chưa rõ thì dừng hỏi. Xong 2026-12-16 sau khi leader trả lời Q1/Q2; đã áp dụng luôn (suite không còn skip), nên M3.1 chỉ còn sửa D-11.
 
@@ -71,7 +71,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [ ] M10.2 Worker: `process_comment` nhận cả v1 và v2; khi có `catalog_codes` thì nhận dạng mã bằng đối chiếu danh sách. Xong khi: test v1/v2 pass; mã bịa đúng dạng ra `needs_clarification` ở v2; TD-10, TD-11 đóng.
 
 ### M11. Bổ sung theo đề môn Kiểm thử (leader duyệt 2026-12-19, làm đúng thứ tự)
-Nguồn: [report/RUBRIC_GAP.md](report/RUBRIC_GAP.md). Phạm vi toàn hệ thống: ai-worker sâu, Commerce/Web có dòng trong RTM.
+Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ thống: ai-worker sâu, Commerce/Web có dòng trong RTM.
 - [ ] M11.1 Test Case Excel + RTM Sheets (kèm tab Test Plan, đề bắt buộc). Test Case: khoảng 80–120 ca đại diện (EP, BVA, bảng quyết định, CFG, Unit, Integration, API, UI, Perf), cột ID / REQ / loại / kỹ thuật / tiền điều kiện / bước / dữ liệu vào / mong đợi / thực tế / trạng thái / test tự động. RTM: 27 REQ worker + REQ Commerce/Web (TD-17, TD-18, API comment, UI xác nhận đơn, hiệu năng), cột loại test. Xong khi: mỗi REQ có ≥ 1 ca hoặc ghi lý do; mỗi ca trỏ được tới test tự động hoặc ghi "thủ công".
 - [ ] M11.2 k6 local (thay M8 bản staging). **Bước đầu, trước khi chạy:** ghi ngưỡng vào TEST_PLAN mục 6 (`http_req_failed < 1%`, `p(95) < 500 ms` cho từng endpoint) và commit, để ngưỡng không bị chỉnh theo kết quả. Đích: `GET /api/livestreams/:id/products`, `GET /api/livestreams/:id/comments`, `POST /api/livestreams/:id/comments` (token từ `POST /api/auth/login`). `setup()` phải đưa phiên về trạng thái `live` (comment vào phiên `scheduled`/`ended` bị từ chối, k6 sẽ chỉ đo đường lỗi) và kiểm lại trạng thái trước khi bắn tải. Nội dung comment mỗi lượt khác nhau (vd. ghép `__VU`/`__ITER`), để không rơi vào bộ chống gửi trùng 2 s (`duplicate_flood`). Ở local Commerce giả lập SQS nên số đo không gồm độ trễ AWS; ghi giới hạn này. Thêm script đo `process_comment_event(use_ai=False)` offline (p50/p95/p99, comment/giây). Xong khi: ngưỡng đã có trong TEST_PLAN từ commit trước lần chạy; có kết quả chạy thật (JSON/ảnh); mỗi ngưỡng ghi đạt/không đạt.
 - [ ] M11.3 Golden file liên service: script ở ai-worker chạy `process_comment_event(use_ai=False)` cho các ca đại diện (mua hợp lệ, hỏi lại nhiều size D-14, số lượng 0/101 D-17, câu điều kiện, nhiều mã, không mua) và lưu **output thật** dạng envelope `ai-worker.intent-result` v1 thành file JSON; test integration Commerce (DB thật `commerce_test_db`) đọc các file này vào **cả** `ConsumeAiResultsJob` (`AiResultProcessor.process`) và `AiResultsConsumerJob` (`processSingleMessage`). Kết quả mong đợi đúng nghiệp vụ: chỉ ca mua hợp lệ ra đơn/đề nghị, mọi ca hỏi lại không tạo đơn. Ca đang sai vì TD-18 (self-heal) ghi bằng `it.fails` kèm mã TD, gỡ ở M11.7; ca sai schema dành cho M11.8. Có test kiểm file golden khớp output hiện tại của worker, để đổi worker mà quên sinh lại file thì test đỏ. Xong khi: `npx vitest run` file integration mới pass; số ca `it.fails` khớp danh sách TD-18.

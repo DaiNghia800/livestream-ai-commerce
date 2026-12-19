@@ -2,7 +2,7 @@
 
 Ngày kiểm tra: 2026-10-04. Phạm vi: A1/A2, môi trường và test; chưa sang Phase B.
 
-Đây là bản ghi tại thời điểm review A1/A2 (138 test). Lượt triển khai tiếp theo về phủ định/câu hỏi và decision được ghi tại [AI Worker intent decisions](ai-worker-intent-decisions.md), với 187 test sau thay đổi.
+Đây là bản ghi tại thời điểm review A1/A2 (138 test). Lượt triển khai tiếp theo về phủ định/câu hỏi và decision được ghi tại [AI Worker intent decisions](../00-overview/adr/ai-worker-intent-decisions.md), với 187 test sau thay đổi.
 
 ## Hiện trạng được kiểm chứng
 

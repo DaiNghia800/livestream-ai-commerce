@@ -1,6 +1,6 @@
 # Kế hoạch kiểm thử AI Worker (IEEE 829 rút gọn)
 
-Trạng thái: **đã hoàn thiện phần kế hoạch ở M2.1**. Các phụ lục được điền dần theo mốc trong [PROGRESS.md](PROGRESS.md).
+Trạng thái: **đã hoàn thiện phần kế hoạch ở M2.1**. Các phụ lục được điền dần theo mốc trong [PROGRESS.md](../90-project/PROGRESS.md).
 
 ## 1. Định danh
 - Mã: TP-AIW-01. Phiên bản 0.2 (2026-12-16). Bản 0.1 (2026-12-12) chỉ có khung.
@@ -11,8 +11,8 @@ Trạng thái: **đã hoàn thiện phần kế hoạch ở M2.1**. Các phụ l
 Mục tiêu: chứng minh AI Worker phân loại comment livestream đúng luật nghiệp vụ, không bao giờ tạo `purchase_candidate` khi thiếu bằng chứng hoặc khi AI không khả dụng, và gói Lambda chạy được không cần site-packages.
 
 Tham chiếu:
-- [ARCHITECTURE.md](ARCHITECTURE.md): thành phần, luồng xử lý, bảng `error_type` → hành vi, ADR.
-- [DEFECTS.md](DEFECTS.md): sổ lỗi. [docs/TECH_DEBT.md](../../../docs/TECH_DEBT.md): nợ kỹ thuật (TD-12, TD-13, TD-14).
+- [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md): thành phần, luồng xử lý, bảng `error_type` → hành vi, ADR.
+- [DEFECTS.md](../40-defects/DEFECTS.md): sổ lỗi. [docs/40-defects/TECH_DEBT.md](../40-defects/TECH_DEBT.md): nợ kỹ thuật (TD-12, TD-13, TD-14).
 - Contract: `contracts/examples/comment-created.v1.json` (input), `contracts/examples/comment-analyzed.v1.json` (output liên quan).
 - `CLAUDE.md` gốc, mục "AI Worker": luật nghiệp vụ dùng cho ma trận truy vết (M3.5).
 
@@ -74,7 +74,7 @@ Không đạt khi có bất kỳ điều sau:
 
 ## 8. Sản phẩm bàn giao
 - TEST_PLAN.md (tài liệu này) kèm phụ lục kiểm kê, phân loại skip, lớp tương đương, giá trị biên, bảng quyết định.
-- [DEFECTS.md](DEFECTS.md), ma trận truy vết (M3.5), số liệu coverage/mutation (M4), tổng hợp số liệu (M7).
+- [DEFECTS.md](../40-defects/DEFECTS.md), ma trận truy vết (M3.5), số liệu coverage/mutation (M4), tổng hợp số liệu (M7).
 
 ## 9. Nhiệm vụ kiểm thử
 Danh sách task và tiêu chí xong nằm ở PROGRESS.md, mốc M2–M9. Thứ tự phụ thuộc: M2.3 (phân loại skip) → M3.1 (áp dụng) → M3.2–M3.5 → M4 → M5 → M7. M6, M8, M9 chỉ bắt đầu sau khi leader duyệt.
@@ -214,7 +214,7 @@ Quyết định:
 Tổng: Bỏ skip 21, Sửa code 2 (D-10 đã sửa; D-11 để M3.1, đang `xfail` strict), Viết lại 10 (Q1: 8, Q2: 2). Áp dụng xong ngày 2026-12-16: suite không còn `skip`.
 
 Leader trả lời (2026-12-16):
-- **Q1. Guard-first hay AI-first?** Giữ guard-first (ADR-03 trong [ARCHITECTURE.md](ARCHITECTURE.md)). Không xoá 8 test AI-first mà viết lại thành test khẳng định AI không được gọi cho từng loại.
+- **Q1. Guard-first hay AI-first?** Giữ guard-first (ADR-03 trong [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md)). Không xoá 8 test AI-first mà viết lại thành test khẳng định AI không được gọi cho từng loại.
 - **Q2. `AO-SM-LUA`**: kiểm tra seed/schema/migration Commerce (chỉ đọc). `AO-SM-LUA` là mã sản phẩm thật trong `services/commerce/scripts/seed-livestream-data.ts`, nên không chặn trước AI. Kiểm tra cũng cho thấy ngữ pháp mã MVP loại nhiều mã thật khác (D-13, chờ leader); TD-11 đã được cập nhật.
 
 ### C. Lớp tương đương, giá trị biên, bảng quyết định (M3.1–M3.4)
@@ -304,7 +304,7 @@ Biên lấy từ validation thật của Commerce, không tự đặt. Test: `te
 (clarify = `needs_clarification`.) Quy tắc rút ra: có `quantity_issue` thì không thêm `missing_quantity` hay `uncertain_intent`; chỉ R2 ra đơn (`test_only_one_column_allows_an_order`).
 
 ### D. Ma trận truy vết yêu cầu ↔ test (M3.5)
-Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract `contracts/examples/*.v1.json` (CT), ADR trong [ARCHITECTURE.md](ARCHITECTURE.md), và giới hạn đối chiếu với Commerce (CM). Mỗi ô test có dạng `file::test`; `tests/test_test_plan_doc.py::test_traceability_references_exist` kiểm các tham chiếu này còn tồn tại; `test_requirement_count_matches_progress_and_report` kiểm số dòng REQ và số yêu cầu chưa có test khớp `PROGRESS.md` (M3.5) và `report/KIEM_THU.md`. Lúc đóng M3.5 (`513720e`) ma trận có 25 yêu cầu và 3 chưa có test; M4.0 (`a875c84`) thêm REQ-26 và chuyển yêu cầu Docker thành REQ-27.
+Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract `contracts/examples/*.v1.json` (CT), ADR trong [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md), và giới hạn đối chiếu với Commerce (CM). Mỗi ô test có dạng `file::test`; `tests/test_test_plan_doc.py::test_traceability_references_exist` kiểm các tham chiếu này còn tồn tại; `test_requirement_count_matches_progress_and_report` kiểm số dòng REQ và số yêu cầu chưa có test khớp `PROGRESS.md` (M3.5) và `report/KIEM_THU.md`. Lúc đóng M3.5 (`513720e`) ma trận có 25 yêu cầu và 3 chưa có test; M4.0 (`a875c84`) thêm REQ-26 và chuyển yêu cầu Docker thành REQ-27.
 
 | Mã | Yêu cầu | Nguồn | Test |
 |---|---|---|---|
@@ -506,7 +506,7 @@ So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 �
 
 **G.3 Mutation score.** Nguồn: phụ lục F, dòng "SỐ CHÍNH THỨC", commit `d6c8163`, `scripts/run_mutation.py` với cấu hình đo v2 (21 file test), đích `parse_intent.py` và `intent_policy.py`: 764 mutant, 717 bị giết, 47 sống. **Điểm thường 94.1%**, **điểm chặt 93.8%**. Cả 47 mutant sống đã được phân loại (chỉ đổi log, tương đương, nhánh chết, chỉ tương đương trên Windows); không còn mutant sống nào chưa phân tích. Số 97.1% của M4.3 không dùng (D-20).
 
-**G.4 Lỗi theo mức độ.** Nguồn: `docs/DEFECTS.md`, D-01 đến D-22. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
+**G.4 Lỗi theo mức độ.** Nguồn: `docs/40-defects/DEFECTS.md`, D-01 đến D-22. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
 
 | Mức độ | Tổng | Đã sửa | Mở | Chuyển sang TD |
 |---|---|---|---|---|
@@ -516,4 +516,4 @@ So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 �
 
 Tổng 22 lỗi: 19 đã sửa, 2 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"; D-22, Cao: Commerce log nội dung comment, thêm 2026-12-19, sửa ở M11.7), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17), đọc code Commerce (D-22).
 
-Nợ kỹ thuật phía Commerce còn chặn system test (M6): TD-17, TD-18 (`docs/TECH_DEBT.md`).
+Nợ kỹ thuật phía Commerce còn chặn system test (M6): TD-17, TD-18 (`docs/40-defects/TECH_DEBT.md`).

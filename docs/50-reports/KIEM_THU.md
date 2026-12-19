@@ -2,7 +2,7 @@
 
 Dàn ý, không phải bài viết. Mỗi mục gồm: **Trình bày** (ý cần viết), **Bằng chứng** (số liệu, commit, file), **Hình/bảng** (kèm Mermaid nếu là sơ đồ), **Vấn đáp** (câu giảng viên có thể hỏi). Phần phân tích do tác giả tự viết.
 
-Nguồn số liệu duy nhất: [TEST_PLAN.md](../TEST_PLAN.md) (phụ lục A–G), [DEFECTS.md](../DEFECTS.md), [PROGRESS.md](../PROGRESS.md) (Nhật ký), [ARCHITECTURE.md](../ARCHITECTURE.md), [docs/TECH_DEBT.md](../../../../docs/TECH_DEBT.md). Số chốt ở phụ lục G, đo 2026-12-19; code ai-worker không đổi từ `d6c8163`.
+Nguồn số liệu duy nhất: [TEST_PLAN.md](../10-test-plan/TEST_PLAN.md) (phụ lục A–G), [DEFECTS.md](../40-defects/DEFECTS.md), [PROGRESS.md](../90-project/PROGRESS.md) (Nhật ký), [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md), [docs/TECH_DEBT.md](../40-defects/TECH_DEBT.md). Số chốt ở phụ lục G, đo 2026-12-19; code ai-worker không đổi từ `d6c8163`.
 
 ## Số liệu chốt (dùng cho trang tóm tắt)
 
@@ -71,9 +71,9 @@ flowchart LR
 - Kế hoạch chia theo mốc M0–M10, mỗi task có cột "Xong khi" kiểm chứng được.
 
 **Bằng chứng**
-- [TEST_PLAN.md](../TEST_PLAN.md) mục 1–14.
-- [PROGRESS.md](../PROGRESS.md) checklist M0–M10.
-- [tests/conftest.py](../../tests/conftest.py).
+- [TEST_PLAN.md](../10-test-plan/TEST_PLAN.md) mục 1–14.
+- [PROGRESS.md](../90-project/PROGRESS.md) checklist M0–M10.
+- [tests/conftest.py](../../services/ai-worker/tests/conftest.py).
 
 **Hình/bảng**
 - Bảng mức kiểm thử × kỹ thuật × mốc (TEST_PLAN mục 5).
@@ -115,7 +115,7 @@ flowchart LR
 - Kết quả: phát hiện D-14 (Cao, nhiều size/màu vẫn chốt đơn) và D-15 (TB, màu không dấu).
 
 **Bằng chứng**
-- TEST_PLAN phụ lục C.1, C.2; [tests/test_equivalence_classes.py](../../tests/test_equivalence_classes.py) (33 test), [tests/test_accent_free.py](../../tests/test_accent_free.py).
+- TEST_PLAN phụ lục C.1, C.2; [tests/test_equivalence_classes.py](../../services/ai-worker/tests/test_equivalence_classes.py) (33 test), [tests/test_accent_free.py](../../services/ai-worker/tests/test_accent_free.py).
 - D-11 sửa `5e6c4b3`; D-14, D-15 sửa ở M4.0 (PR #99, `5bb6777`).
 - Nhật ký 2026-12-16: "M3.2 … 32 lớp … ghi D-14 (Cao), D-15 | 950 passed, 5 xfailed".
 
@@ -136,7 +136,7 @@ flowchart LR
 - Kết quả: D-16 (Cao) — 101 ra `purchase_candidate` nhưng Commerce chỉ nhận ≤ 100. Xem case study 5.3.
 
 **Bằng chứng**
-- TEST_PLAN phụ lục C.3; [tests/test_boundaries.py](../../tests/test_boundaries.py) (30 test), `test_product_code_rule.py::test_rule_boundaries`.
+- TEST_PLAN phụ lục C.3; [tests/test_boundaries.py](../../services/ai-worker/tests/test_boundaries.py) (30 test), `test_product_code_rule.py::test_rule_boundaries`.
 - Nguồn biên: `consume-ai-results.job.ts` (`quantity` ≤ 100), `livestream-comment.schema.ts` (1–1000 ký tự).
 - D-16 sửa `4728727`.
 
@@ -163,7 +163,7 @@ flowchart LR
 - Quy tắc rút ra: có `quantity_issue` thì không thêm `missing_quantity`/`uncertain_intent`; `bool` không tính là `int`; `invalid_quantity` → `quantity = null` (D-17).
 
 **Bằng chứng**
-- TEST_PLAN phụ lục C.4; [tests/test_decision_table.py](../../tests/test_decision_table.py) (14 test).
+- TEST_PLAN phụ lục C.4; [tests/test_decision_table.py](../../services/ai-worker/tests/test_decision_table.py) (14 test).
 
 **Hình/bảng**
 - Bảng C.4 nguyên bản (13 cột).
@@ -219,7 +219,7 @@ flowchart TD
 
 **Bằng chứng**
 - TEST_PLAN phụ lục E (M4.2) và G.2 (số chốt); lệnh ở phụ lục E.
-- [requirements-dev.txt](../../requirements-dev.txt) (`pytest-cov` 7.1.0, `mutmut` 3.10.0).
+- [requirements-dev.txt](../../services/ai-worker/requirements-dev.txt) (`pytest-cov` 7.1.0, `mutmut` 3.10.0).
 - `test_white_box_branches.py` (M4.2, 3 nhánh).
 
 **Hình/bảng**
@@ -251,7 +251,7 @@ xychart-beta
 
 **Bằng chứng**
 - TEST_PLAN phụ lục F (bảng 8 lượt đo, phân loại từng nhóm), G.3.
-- [scripts/run_mutation.py](../../scripts/run_mutation.py) (`330e2f6`), test giết mutant `ab390ae` (M4.3), `efb5b24` (M5), xoá code chết `d6c8163`.
+- [scripts/run_mutation.py](../../services/ai-worker/scripts/run_mutation.py) (`330e2f6`), test giết mutant `ab390ae` (M4.3), `efb5b24` (M5), xoá code chết `d6c8163`.
 
 **Hình/bảng**
 - Bảng các lượt đo (phụ lục F) — nhấn dòng gạch bỏ 97.1%.
@@ -303,7 +303,7 @@ pie showData
 - Phân tích "kỹ thuật nào tìm ra lỗi gì" (bảng dưới).
 
 **Bằng chứng**
-- [DEFECTS.md](../DEFECTS.md) D-01..D-22; TEST_PLAN phụ lục G.4.
+- [DEFECTS.md](../40-defects/DEFECTS.md) D-01..D-22; TEST_PLAN phụ lục G.4.
 
 **Hình/bảng**
 - Bảng mức độ × trạng thái (G.4).
@@ -395,7 +395,7 @@ sequenceDiagram
 - Ảnh hưởng quy trình: deploy Lambda bị chặn tới khi D-10 merge (PR #97).
 
 **Bằng chứng**
-- DEFECTS.md D-10, D-12; TD-16; [tests/test_log_privacy.py](../../tests/test_log_privacy.py) (29 test); REQ-18, REQ-19 ở phụ lục D.
+- DEFECTS.md D-10, D-12; TD-16; [tests/test_log_privacy.py](../../services/ai-worker/tests/test_log_privacy.py) (29 test); REQ-18, REQ-19 ở phụ lục D.
 
 **Hình/bảng**
 - Bảng "chuỗi đánh dấu" — cách test: comment chứa marker → bắt log mức DEBUG → khẳng định marker không xuất hiện.
@@ -484,7 +484,7 @@ flowchart TD
 - Diễn biến số test qua các mốc; số giảm ở M7.0 do xoá 11 test của code chết (có chủ ý).
 
 **Bằng chứng**
-- PROGRESS.md Nhật ký (cột số liệu test); [.github/workflows/ci.yml](../../../../.github/workflows/ci.yml) job `ai-worker-test`.
+- PROGRESS.md Nhật ký (cột số liệu test); [.github/workflows/ci.yml](../../.github/workflows/ci.yml) job `ai-worker-test`.
 
 **Hình**
 ```mermaid
@@ -513,8 +513,8 @@ xychart-beta
 - Bài học D-05: harness phải mô phỏng đúng môi trường thật (`ModuleNotFoundError`, không phải `AssertionError`).
 
 **Bằng chứng**
-- [tests/test_contracts.py](../../tests/test_contracts.py) (43 test), [tests/test_lambda_package.py](../../tests/test_lambda_package.py) (12 test).
-- [contracts/examples/](../../../../contracts/examples/); DEFECTS.md D-17, D-18, D-19, D-05; TD-19.
+- [tests/test_contracts.py](../../services/ai-worker/tests/test_contracts.py) (43 test), [tests/test_lambda_package.py](../../services/ai-worker/tests/test_lambda_package.py) (12 test).
+- [contracts/examples/](../../contracts/examples); DEFECTS.md D-17, D-18, D-19, D-05; TD-19.
 
 **Hình**
 ```mermaid

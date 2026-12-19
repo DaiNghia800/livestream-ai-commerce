@@ -70,7 +70,7 @@ def _check_rate_limit():
     sớm thì không chờ (Lambda tính tiền theo thời gian chạy) mà báo
     ai_rate_limit để parse_intent quay về regex.
     Hạn chế: bộ đếm chỉ nằm trong một process; nhiều Lambda chạy song song
-    không chia sẻ nó (xem docs/TECH_DEBT.md, TD-12).
+    không chia sẻ nó (xem docs/40-defects/TECH_DEBT.md, TD-12).
     """
     global _last_request_time
     min_interval = _get_min_interval()
