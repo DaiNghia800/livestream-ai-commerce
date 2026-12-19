@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test (2026-12-19, nhánh `feat/ai-worker-m7-report`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- **Mốc 9** viết lại KIEM_THU.md theo cấu trúc đề. Làm M11 theo đúng thứ tự M11.1 → M11.8 (leader duyệt 2026-12-19, xem [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md)). Đóng băng code tối 22/12, hạn nộp 24/12.
+- **M11 xong (2026-12-20).** Việc còn lại cần người: điền phân công thành viên (KIEM_THU 1.4), quyết định TD-20, push + PR. Làm M11 theo đúng thứ tự M11.1 → M11.8 (leader duyệt 2026-12-19, xem [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md)). Đóng băng code tối 22/12, hạn nộp 24/12.
 - M6, M8 (bản staging), M9, M10 chuyển sang **Hướng mở rộng**, không làm trước hạn nộp. M8 được thay bằng M11.2 (k6 local).
 - Phạm vi: toàn hệ thống; ai-worker kiểm thử sâu, Commerce/Web có dòng trong RTM. Worker phải > 90% cả coverage lệnh và nhánh. Mọi sửa Commerce phải kèm test (nhánh Commerce đang 90.09%, sát ngưỡng CI).
 
@@ -127,3 +127,4 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 | 2026-12-20 | M11.6 E2E thật (auth) | 2 ca không stub, run1–3 đều 2 passed, run4 JSON 2 passed; lần thử đầu đỏ do locator của test | typecheck + lint web xanh; CI không nhặt `e2e/` |
 | 2026-12-20 | M11.7 TD-18 + D-22 + TD-16 (+ D-24) | self-heal theo reason_codes; bỏ nội dung comment khỏi 9 dòng log; ghi TD-20 | Commerce C8 1 fail thời gian (D-23) → C9 1698/1698; nhánh gộp 4399/4884 = 90.06% |
 | 2026-12-20 | M11.8 TD-17 cả hai consumer | JSON hỏng/ZodError → REJECTED INVALID_AI_RESULT (consumer 1) hoặc xoá (consumer 2); lỗi DB vẫn giao lại | C10 1724/1724; nhánh gộp 4430/4915 = 90.13% |
+| 2026-12-20 | Mốc 9: KIEM_THU.md viết lại theo cấu trúc đề (6 mục), workbook dựng lại từ W4/C10/P1/E4 | 80 ca: Pass 78, Pass (chạy tay) 2, Expected fail 0, Fail 0 | Worker W4 1140 passed; doc test 13/13 |

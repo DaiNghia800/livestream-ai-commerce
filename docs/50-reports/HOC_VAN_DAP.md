@@ -109,3 +109,15 @@ Câu hỏi dự kiến:
 1. *Poison message là gì, xử lý thế nào?* – Message không bao giờ xử lý được (sai định dạng); nếu không loại, nó bị giao lại tới `maxReceiveCount` rồi vào DLQ, mỗi lần tốn một lượt xử lý. Cách làm ở đây: ghi kết quả từ chối để khách thấy lý do, rồi xác nhận (xoá) message.
 2. *Làm sao test "lỗi DB vẫn giao lại"?* – Mock `pool.query` ném lỗi: `process()` phải ném ra, và ở mức job `runOnce` không gửi `DeleteMessageCommand` (đếm số lần `send`). Ngược lại với message sai schema: lần `send` thứ hai là `DeleteMessageCommand`.
 3. *Vì sao consumer thứ hai không ghi REJECTED?* – Nó không có `PurchaseRequestService` và báo khách qua IVS chat; nối thêm là đổi kiến trúc consumer, cần chủ Commerce. Đã xoá message độc (phần an toàn) và ghi giới hạn vào TD-17 thay vì làm quá phạm vi.
+
+## Mốc 9 – Báo cáo KIEM_THU.md
+
+Quyết định:
+1. **Mỗi con số gắn mã lượt chạy** (W4, C10, P1, K1…) tra được trong sổ lượt chạy. Lý do: giảng viên hỏi "số này ở đâu ra" thì mở được bằng chứng, và tránh trộn số của các lần chạy khác nhau.
+2. **Giữ các lượt đỏ trong báo cáo** (C1, C3–C5, C8, E0) kèm nguyên nhân thay vì chỉ đưa lượt xanh cuối. Lý do: lượt đỏ chính là bằng chứng của D-23 và cho thấy không có ngưỡng nào bị nới.
+3. **Không đo lại mutation trong đêm**, ghi rõ là số cũ và chứng minh code đích không đổi. Lý do: đo lại mất nhiều giờ và chiếm máy làm lệch các phép đo thời gian khác (bài học D-20).
+
+Câu hỏi dự kiến:
+1. *Năm loại test của nhóm là gì, khác nhau ở đâu?* – Unit (hàm, pg giả), Integration (DB thật, liên service bằng golden), API/Contract (HTTP và hợp đồng message), UI/E2E (stub cho CI và một luồng thật), Hiệu năng (k6 + đo worker). Khác ở phạm vi tích hợp và thứ bị giả lập.
+2. *Coverage Commerce 47% hay 95%?* – 47.55% là báo cáo gốc trên Windows đếm mỗi file hai lần (ổ `e:` và `E:`, một bản 0%); gộp theo đường dẫn bằng istanbul-lib-coverage ra 95.11% lệnh, 90.13% nhánh. CI Linux không bị lỗi này và có cổng 90%.
+3. *Expected fail là gì, sao không tính là pass?* – Test ghi `it.fails`/`xfail(strict)` cho lỗi đã biết chưa sửa: test "xanh" nghĩa là lỗi vẫn còn. Gộp vào pass sẽ giấu lỗi; lúc M11.3 có 4 expected fail (TD-18), sau M11.7 về 0.

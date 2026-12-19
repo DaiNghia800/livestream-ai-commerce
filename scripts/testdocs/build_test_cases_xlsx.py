@@ -124,7 +124,7 @@ def resolve(link, results):
     return ("Fail" if fails else hits[0]), f"{fails}/{len(hits)} lượt fail" if fails else ", ".join(hits)
 
 
-FILL = {"Pass": "C6EFCE", "Fail": "FFC7CE", "Expected fail": "FFEB9C",
+FILL = {"Pass": "C6EFCE", "Pass (chạy tay)": "C6EFCE", "Fail": "FFC7CE", "Expected fail": "FFEB9C",
         "Chưa có test": "D9D9D9", "Chưa chạy": "D9D9D9"}
 
 
@@ -150,6 +150,7 @@ def main():
     ap.add_argument("--junit")
     ap.add_argument("--vitest")
     ap.add_argument("--playwright")
+    ap.add_argument("--playwright-e2e")
     ap.add_argument("--run-note", default="")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -159,6 +160,8 @@ def main():
     results.update(load_vitest(args.vitest, "tests/"))
     for k, v in load_vitest(args.playwright, "apps/web/tests/").items():
         results[k] = v
+    for k, v in load_vitest(args.playwright_e2e, "apps/web/e2e/").items():
+        results[k] = v
     # vitest paths are relative to services/commerce
     results = {("services/commerce/" + k if k.startswith("tests/") else k): v for k, v in results.items()}
 
@@ -166,7 +169,12 @@ def main():
     rows, by_req, counts = [], defaultdict(list), defaultdict(int)
     for c in CASES:
         assert c["req"] in req_ids, c["id"]
-        if c["link"]:
+        if c["link"].startswith("docs/"):
+            # Đo tay (k6, bench): link tới file kết quả đã commit, số lấy từ file đó.
+            if not (ROOT / c["link"]).exists():
+                raise SystemExit(f"linked result file missing: {c['link']}")
+            status, actual, link = "Pass (chạy tay)", c["manual"], c["link"]
+        elif c["link"]:
             status, actual = resolve(c["link"], results)
             link = c["link"]
         else:
@@ -191,7 +199,7 @@ def main():
     auto = appendix_d_tests()
     for req, name, source, types in REQUIREMENTS:
         cases = by_req.get(req, [])
-        ok = [cid for cid, _, s in cases if s in ("Pass", "Expected fail")]
+        ok = [cid for cid, _, s in cases if s in ("Pass", "Pass (chạy tay)", "Expected fail")]
         cover = "Có ca pass" if ok else ("Có ca, chưa có test tự động" if cases else
                 "Không có ca trong sheet; test tự động ở TEST_PLAN phụ lục D")
         rtm.append([req, name, source, types, ", ".join(cid for cid, *_ in cases),
@@ -216,10 +224,10 @@ def main():
         ["Tiêu chí vào", "Code đã merge vào nhánh kiểm thử; commerce_test_db đã migrate; không cần AWS"],
         ["Tiêu chí ra", "0 test fail; worker coverage lệnh và nhánh > 90%; Commerce CI ≥ 90% (4 chỉ số); mỗi REQ có ≥ 1 ca hoặc lý do; k6 đạt ngưỡng TEST_PLAN mục 6"],
         ["Tạm dừng", "Cần AWS/deploy/secret; quyết định nghiệp vụ chưa rõ"],
-        ["Rủi ro", "Commerce nhánh 90.09% sát ngưỡng; Playwright có thể flaky do tranh chấp; local không đo được độ trễ SQS/Lambda"],
+        ["Rủi ro", "Commerce nhánh sát ngưỡng 90% (gộp local 90.13% sau M11.8); Playwright có thể flaky do tranh chấp; local không đo được độ trễ SQS/Lambda; TD-20 reconciler còn mở"],
         ["Lịch", "Đóng băng code 22/12, nộp 24/12 (PROGRESS.md M11)"],
         ["Sheet này", f"{total} ca; Pass {counts['Pass']}, Fail {counts['Fail']}, Expected fail {counts['Expected fail']}, "
-                      f"Chưa chạy {counts['Chưa chạy']}, Chưa có test {counts['Chưa có test']}"],
+                      f"Pass (chạy tay) {counts['Pass (chạy tay)']}, Chưa chạy {counts['Chưa chạy']}, Chưa có test {counts['Chưa có test']}"],
         ["Nguồn kết quả", args.run_note or "(không ghi)"],
     ]
     write_sheet(wb.create_sheet("TestPlan"), ["Mục", "Nội dung"], plan, [22, 110])

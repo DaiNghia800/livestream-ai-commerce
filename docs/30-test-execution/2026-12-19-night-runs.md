@@ -9,6 +9,7 @@ Máy: Windows 10, Python 3.13.3, Node 20.12.2 (CI dùng Node 22), Postgres 16 tr
 | W1 | `5564549` (sau Mốc 0) | `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` | **1108 passed**, 0 fail, 0 skip, 0 xfail (197 s) |
 | W2 | `5564549` | như trên + `--junitxml=<tmp> --cov=services/ai-worker --cov-branch` | **1108 passed** (180 s). Coverage chỉ tính code (bỏ `tests/`): lệnh **1082/1165 (92.9%)**, nhánh **355/402 (88.3%)** – khớp số ở TEST_PLAN G.2 |
 | W3 | sau `4836cf1` + test M11.5 | như W2 (`--junitxml --cov=services/ai-worker --cov-branch`) | **1140 passed** (111 s). Coverage chỉ tính code: lệnh **1209/1267 (95.4%)**, nhánh **387/424 (91.3%)**. Mẫu số lớn hơn W2 vì có `scripts/bench_offline.py`, `scripts/generate_golden.py` |
+| W4 | sau `2ebc2a9` (M11.8; code worker không đổi từ W3) | như W3 | **1140 passed**, 0 fail, 0 skip, 0 xfail (109 s). Coverage chỉ tính code: lệnh 1209/1267 (95.4%), nhánh 387/424 (91.3%) – giống W3. Đây là số chốt của báo cáo |
 
 ## 2. Commerce (Vitest, `npx vitest run --coverage`)
 
@@ -41,4 +42,18 @@ Kết luận: các test fail ở C1–C5 đều tái hiện được nguyên nh�
 
 ## 4. Hiệu năng
 
-Xem [perf/README.md](perf/README.md): k6 3 endpoint × 20 VU × 2 phút, 7/7 ngưỡng đạt; worker offline 2 157 comment/s.
+| Lượt | Nội dung | Kết quả |
+|---|---|---|
+| K0 | k6 smoke (`k6-smoke-summary.json`) | Kiểm kịch bản trước lượt tải; lần đầu 409 `MerchantAlreadyLiveError` với phiên scheduled → dùng phiên đang live |
+| K1 | k6 load: 3 kịch bản × 20 VU × 2 phút (`k6-load-summary.json`, `k6-load-stdout.txt`) | **57 455 request, 0 lỗi, 7/7 ngưỡng đạt**; p95 products 245.52 ms, GET comments 178.03 ms, POST comments 340.63 ms |
+| B1 | `scripts/bench_offline.py` (`worker-bench-offline.json`) | p50 0.362 ms, p95 1.047 ms, p99 2.573 ms, 2157 comment/s |
+
+Chi tiết cấu hình: [perf/README.md](perf/README.md).
+
+## 5. E2E không stub (M11.6)
+
+| Lượt | Kết quả |
+|---|---|
+| E0 (3 lượt thử đầu) | 1 pass, 1 fail mỗi lượt – lỗi locator của test, xem [e2e/README.md](e2e/README.md) |
+| E1, E2, E3 | **2 passed** mỗi lượt (13.4 s, 12.1 s, 13.1 s), retries 0 |
+| E4 | 2 passed, reporter JSON cho workbook |

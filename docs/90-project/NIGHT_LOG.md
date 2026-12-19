@@ -81,3 +81,10 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - Đổi kỳ vọng 3 test cũ đang khẳng định hành vi TD-17 (ném lỗi / không xoá message); ý "không đụng DB khi ID không hợp lệ" giữ nguyên.
 - Nhánh `if (client && queueUrl)` mới thêm không thể sai (đầu hàm đã `return 0`) → đổi thành non-null assertion có chú thích, tránh nhánh chết làm tụt coverage đang sát 90%.
 - C10: 1724/1724, nhánh gộp 90.13%. Commit cục bộ (push vẫn bị chặn bởi credential).
+
+## Mốc 9 – KIEM_THU.md (03:20)
+- Viết lại theo đúng 6 mục của đề; nội dung cũ (EP, BVA, bảng quyết định, mutation, case study) giữ phần cốt lõi, gom vào mục 3–5. Số liệu chỉ lấy từ lượt chạy trong đêm, mỗi số ghi mã lượt (W4, C10, P1, E1–E4, K1, B1) tra được ở `2026-12-19-night-runs.md`.
+- Mutation 94.1%/93.8% **không đo lại trong đêm** (mất vài giờ) → ghi rõ "đo trước đêm" kèm bằng chứng 2 module đích không đổi từ `d6c8163`.
+- Tự soát trước khi chốt: sửa 2 chỗ viết trước khi có số (thời gian W4, số ca Playwright) và thêm mã lượt E/K/B còn thiếu vào sổ lượt chạy.
+- Workbook dựng lại từ W4 + C10 + P1 + E4: 80 ca, Pass 78, Pass (chạy tay) 2 (k6, đo worker – trỏ file kết quả đã commit), Expected fail 0, Fail 0.
+- Mục phân công thành viên để placeholder theo yêu cầu.
