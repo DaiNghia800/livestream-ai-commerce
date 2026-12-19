@@ -88,3 +88,37 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - Tự soát trước khi chốt: sửa 2 chỗ viết trước khi có số (thời gian W4, số ca Playwright) và thêm mã lượt E/K/B còn thiếu vào sổ lượt chạy.
 - Workbook dựng lại từ W4 + C10 + P1 + E4: 80 ca, Pass 78, Pass (chạy tay) 2 (k6, đo worker – trỏ file kết quả đã commit), Expected fail 0, Fail 0.
 - Mục phân công thành viên để placeholder theo yêu cầu.
+
+---
+
+## KẾT THÚC – Tóm tắt đêm (03:30, 2026-12-20)
+
+### Mốc đã xong
+| Mốc | Commit | Kết quả kiểm chứng | Đã push? |
+|---|---|---|---|
+| 0 – Chuẩn hoá docs/ | `5564549` | 10 `git mv`, 0 link hỏng mới; pytest 1108 passed | Có |
+| M11.1 Workbook + RTM | `ded036b` | 80 ca, 46 yêu cầu, 3 sheet | Có |
+| M11.2 Hiệu năng | `c7a0719` (ngưỡng, trước khi chạy) + `526499b` (kết quả) | k6 57 455 request, 0 lỗi, 7/7 ngưỡng; worker 2157 comment/s | Có |
+| M11.3 Golden liên service | `fb04675` | 13 pass + 4 expected fail (TD-18) | Có |
+| M11.4 CFG + V(G) | `4836cf1` | V(G) 4/9/5 khớp 3 cách; radon 4/15/5 đã giải thích | Có |
+| M11.5 Coverage worker | `920cdb7` | nhánh 387/424 = 91.3%, lệnh 95.4% | Có |
+| M11.6 E2E không stub | `78cedcb` | 2/2 × 3 lượt liên tiếp | **Chưa** |
+| M11.7 TD-18 + D-22 + TD-16 (+ D-24) | `4db5de7` | Commerce C9 1698/1698; golden hết expected fail | **Chưa** |
+| M11.8 TD-17 | `2ebc2a9` | Commerce C10 1724/1724, nhánh gộp 90.13% | **Chưa** |
+| 9 – KIEM_THU.md | `4921838` | doc test 13/13; workbook 78 Pass + 2 Pass (chạy tay) | **Chưa** |
+
+Không mốc nào bị bỏ qua. Không mốc nào kẹt quá 30 phút. Việc vướng duy nhất: **push** bị chặn từ M11.6 do credential GitHub cần đăng nhập tương tác.
+
+### Việc cần làm sáng mai
+1. **Đăng nhập lại GitHub rồi push**: `git push origin chore/ai-worker-report-outline` (đang chờ đẩy 5 commit từ `78cedcb` tới commit tóm tắt này). Sau đó mở PR vào `dev` (đêm nay không tạo PR, không merge).
+2. **Quyết định TD-20** (Cao, mở): reconciler "Zero-Drop" vẫn có thể tạo đơn cho comment mà worker đã hỏi lại (kết quả AI đến sau 3 s, hoặc phiên không có chat room). Đề xuất trong TECH_DEBT.md TD-20.
+3. **Xem lại thay đổi nghiệp vụ của M11.7/M11.8** trước khi merge: self-heal chặn mọi reason ngoài `uncertain_intent`/`missing_action_keyword`; 4 test cũ đã đổi kỳ vọng (1 ở M11.7, 3 ở M11.8) vì chúng khẳng định hành vi lỗi. Consumer thứ hai chỉ xoá message độc, không ghi REJECTED (giới hạn ghi ở TD-17).
+4. **Coverage nhánh Commerce sát ngưỡng**: gộp local 90.13% (CI chặn 90%). Xem kết quả job CI thật (Linux, Node 22) sau khi push; máy local chạy Node 20.12.2.
+5. **D-23**: test integration Commerce phụ thuộc DB/tải máy (user id 5, outbox theo thời gian). Khi chạy local dùng DB test mới tạo, đặt `COMMERCE_TEST_DATABASE_URL` (không phải `COMMERCE_DATABASE_URL`).
+6. **Điền phân công thành viên** ở KIEM_THU.md mục 1.4.
+7. **Upload `docs/20-test-design/test-cases.xlsx` lên Google Sheets** nếu đề yêu cầu nộp dạng Sheets.
+8. **Build lại web trước khi demo**: `apps/web/.next` đang build với `NEXT_PUBLIC_COMMERCE_API_URL=http://localhost:8100` (cho E2E).
+9. Dọn tuỳ chọn: DB local tạo trong đêm (`commerce_night_test_db`, `commerce_perf_db`, `commerce_e2e_db`); thư mục ngoài repo `C:/tmp_night/` (log, JSON kết quả, trace E2E có token – xoá khi không cần làm bằng chứng). Docker Desktop và các container compose vẫn đang chạy. `commerce_test_db` đã bị global-setup dọn (truncate) một lần trong đêm.
+
+### Không làm (đúng quy tắc)
+Không chạm AWS/staging, không deploy, không đọc/ghi secrets (chỉ đọc **tên** biến trong `.env`), không merge, không force-push, không sửa ngưỡng sau khi thấy kết quả.
