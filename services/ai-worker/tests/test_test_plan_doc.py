@@ -97,3 +97,29 @@ def test_report_test_total_matches_inventory():
     reported = re.search(r"\*\*(\d+) test\*\*", _report_section())
     assert total and reported
     assert reported.group(1) == total.group(1)
+
+
+PROGRESS = SERVICE_DIR / "docs" / "PROGRESS.md"
+KIEM_THU = SERVICE_DIR / "docs" / "report" / "KIEM_THU.md"
+
+
+def test_requirement_count_matches_progress_and_report():
+    section = TEST_PLAN.read_text(encoding="utf-8").split("### D. Ma trận truy vết", 1)[1]
+    section = section.split("\n### ", 1)[0]
+    reqs = re.findall(r"^\| REQ-(\d+) \|", section, re.MULTILINE)
+    assert [int(n) for n in reqs] == list(range(1, len(reqs) + 1))
+    untested = section.split("Yêu cầu chưa có test tự động:", 1)[1]
+    n_untested = len(re.findall(r"^- \*\*", untested, re.MULTILINE))
+
+    m35 = next(line for line in PROGRESS.read_text(encoding="utf-8").splitlines()
+               if line.startswith("- [x] M3.5"))
+    current = re.search(r"Hiện tại: (\d+) yêu cầu \(REQ-01\.\.REQ-(\d+)\), (\d+) chưa có test", m35)
+    assert current, "PROGRESS M3.5 must state the current requirement count"
+    assert tuple(map(int, current.groups())) == (len(reqs), len(reqs), n_untested)
+
+    report = KIEM_THU.read_text(encoding="utf-8")
+    summary = re.search(r"^\| Yêu cầu truy vết \| (\d+) yêu cầu có test; (\d+) yêu cầu", report, re.MULTILINE)
+    chapter = re.search(r"^- (\d+) yêu cầu REQ-01\.\.REQ-(\d+) ", report, re.MULTILINE)
+    assert summary and chapter
+    assert tuple(map(int, summary.groups())) == (len(reqs), n_untested)
+    assert tuple(map(int, chapter.groups())) == (len(reqs), len(reqs))

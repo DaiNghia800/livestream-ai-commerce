@@ -8,7 +8,7 @@ Nguồn số liệu duy nhất: [TEST_PLAN.md](../TEST_PLAN.md) (phụ lục A�
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 1107 (unit 898, integration 185, package 12, doc 12); 0 skip, 0 xfail, 0 fail | TEST_PLAN phụ lục A, G.1 |
+| Số test | 1108 (unit 898, integration 185, package 12, doc 13); 0 skip, 0 xfail, 0 fail | TEST_PLAN phụ lục A, G.1 |
 | Đầu dự án | 832 test, 33 skip (`9ed6c5b`, M2.2) | TEST_PLAN phụ lục A |
 | Coverage lệnh / nhánh (toàn code) | 1082/1165 (92.9%) / 355/402 (88.3%) | phụ lục G.2 |
 | Coverage nhánh 2 module lõi | `intent_policy` 46/46 (100%), `parse_intent` 52/54 (96.3%) | phụ lục G.2 |
@@ -80,11 +80,11 @@ flowchart LR
 - Biểu đồ cơ cấu test theo mức:
 ```mermaid
 pie showData
-    title Cơ cấu 1107 test theo mức (phụ lục A)
+    title Cơ cấu 1108 test theo mức (phụ lục A)
     "unit" : 898
     "integration" : 185
     "package" : 12
-    "doc" : 12
+    "doc" : 13
 ```
 - Thứ tự phụ thuộc các mốc:
 ```mermaid
@@ -244,7 +244,8 @@ xychart-beta
 - Công cụ `mutmut` 3.10, đích 2 module lõi, chạy trong bản sao tạm (không bẩn repo).
 - Hai điểm: điểm thường (mặc định mutmut, tính timeout là phát hiện) và điểm chặt (chỉ tính bị giết, timeout sau khi chạy lại vẫn sống thì tính sống).
 - Lịch sử số: 92.2% → 97.1% (M4.3, không tái lập được) → đo lại 89.5% / 88.3% → 92.9% / 91.2% (M5) → **94.1% / 93.8%** chính thức (`d6c8163`).
-- Phân loại 47 mutant sống: chỉ đổi log, tương đương ngữ nghĩa, nhánh chết, chỉ tương đương trên Windows.
+- Phân loại 47 mutant sống (bảng dưới, phụ lục F): không mutant nào là thiếu test cho hành vi Commerce dùng tới.
+- Tái lập trên `d6c8163` (PR #102): điểm chặt giữ nguyên 93.8%, lượt chính có 9 timeout nên điểm thường thành 95.0%. Đây là thêm một bằng chứng cho D-20: điểm chặt mới là số tái lập được.
 - Mutation phát hiện code chết D-21 (29 mutant không giết được bằng hành vi thật) → xoá.
 - D-20 là case study ở 5.5.
 
@@ -254,6 +255,19 @@ xychart-beta
 
 **Hình/bảng**
 - Bảng các lượt đo (phụ lục F) — nhấn dòng gạch bỏ 97.1%.
+- 47 mutant sống theo nhóm (phụ lục F):
+
+  | Nhóm | Số | Ví dụ |
+  |---|---|---|
+  | Chỉ đổi log | 17 | `logger.info("Low confidence…")` đổi chuỗi |
+  | Tương đương ngữ nghĩa | 10 | `SIZE\|SZ` khi đã bật `IGNORECASE` |
+  | Thứ tự sort không ảnh hưởng | 10 | `sorted(known_sizes, key=len, reverse=False)` |
+  | Chỉ đổi thông điệp lỗi D-19 | 4 | thông điệp `AIParsingError` viết hoa |
+  | Nhánh chết | 3 | `confidence == "HIGH"` |
+  | Chỉ thêm khoá thừa Commerce không đọc | 2 | `result["QUANTITY"] = None` |
+  | Chỉ tương đương trên Windows | 1 | `openai_api_key` chữ thường |
+  | **Tổng** | **47** | |
+
 - Diễn biến điểm:
 ```mermaid
 xychart-beta
