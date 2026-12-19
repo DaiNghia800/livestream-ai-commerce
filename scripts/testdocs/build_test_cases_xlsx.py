@@ -14,6 +14,7 @@ does not exist, so a renamed test cannot silently drop out of the sheet.
 
 import argparse
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -74,8 +75,10 @@ def load_vitest(path, prefix):
             for a in suite["assertionResults"]:
                 status = {"passed": "Pass", "failed": "Fail", "skipped": "Skip",
                           "pending": "Skip", "todo": "Skip"}.get(a["status"], a["status"])
-                if a.get("fails") or "fails" in (a.get("meta") or {}):
-                    status = "Expected fail" if status == "Pass" else status
+                # Vitest JSON does not flag it.fails; by convention every it.fails title
+                # carries the debt/defect code, e.g. "... [TD-18 self-heal]".
+                if status == "Pass" and re.search(r"\[(TD|D)-\d+", a["title"]):
+                    status = "Expected fail"
                 out[rel][a["title"]] = status
         return out
 

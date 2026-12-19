@@ -37,3 +37,15 @@ Câu hỏi dự kiến:
 1. *Vì sao dùng p95 mà không dùng trung bình?* – Trung bình che đuôi chậm; p95 nói 95% người dùng nhận phản hồi trong bao lâu. Ví dụ POST comment: trung bình 201 ms nhưng max 647 ms; p95 340.6 ms.
 2. *Kết quả local có nói được gì về production không?* – Chỉ về năng lực của Commerce + Postgres: không gồm SQS/Lambda/Gemini, một máy dev, k6 qua mạng ảo Docker, Node 20. Dùng làm mốc so sánh hồi quy, không phải cam kết SLA.
 3. *Sao worker không dùng k6?* – Worker không có HTTP (Lambda nhận từ SQS); đo trực tiếp hàm `process_comment_event(use_ai=False)` bằng `time.perf_counter`: p95 ≈ 1 ms, ~2 157 comment/giây một luồng, nên nút thắt nằm ở Commerce/AI chứ không ở regex.
+
+## Mốc 3 – M11.3 Test tích hợp liên service bằng golden file
+
+Quyết định:
+1. **Golden file là output thật của worker** (`process_comment_event(use_ai=False)` bọc bằng đúng hàm `_result_message` của Lambda), không viết tay JSON. Lý do: test liên service chỉ có nghĩa khi bên nhận đọc đúng cái bên gửi thật sự gửi; JSON viết tay chính là cách D-17 lọt qua (contract đúng theo người viết, sai theo code).
+2. **Guard hai phía:** pytest `test_golden_files.py` đỏ nếu đổi worker mà quên sinh lại file; vitest đọc cùng file vào **cả hai** consumer (`ConsumeAiResultsJob`, `AiResultsConsumerJob`). Lý do: staging chạy consumer thứ hai, chỉ test consumer thứ nhất sẽ cho kết luận sai.
+3. **Lỗi đã biết ghi bằng `it.fails` kèm mã TD, không xoá ca, không đổi kỳ vọng.** Lý do: ca vẫn chạy mỗi lần; khi M11.7 sửa TD-18, `it.fails` sẽ tự đỏ (vì test bắt đầu pass) buộc gỡ nhãn – vòng phát hiện → sửa → hồi quy.
+
+Câu hỏi dự kiến:
+1. *Integration test này khác unit test của consumer thế nào?* – Unit test mock pg và tự dựng payload; ở đây DB Postgres thật, payload là output thật của service kia. Nó tìm ra điều unit test không thấy: self-heal của `AiResultsConsumerJob` bỏ qua `reason_codes` (4 ca ra đơn sai).
+2. *Vì sao lúc đầu test xanh mà vẫn có lỗi?* – Dữ liệu test: sản phẩm chỉ có biến thể "mặc định" nên ca "size M hay XL" dừng ở kiểm biến thể. Dữ liệu test phải giống điều kiện mà lỗi xảy ra (sản phẩm có nhiều size) – một dạng "test pass vì sai lý do".
+3. *Expected fail có được tính là pass không?* – Không. Báo cáo tách riêng: 13 pass, 4 expected fail. Expected fail nghĩa là test chứng minh lỗi còn đó.

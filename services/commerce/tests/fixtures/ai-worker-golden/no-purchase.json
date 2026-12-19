@@ -1,0 +1,31 @@
+{
+  "case": "no-purchase",
+  "expected_commerce_outcome": "no_order",
+  "why": "không có từ mua",
+  "generated_by": "services/ai-worker/scripts/generate_golden.py (process_comment_event use_ai=False)",
+  "message": {
+    "schema_name": "ai-worker.intent-result",
+    "schema_version": 1,
+    "event_id": "00000001-0000-4000-8000-000000000008",
+    "comment_id": "00000002-0000-4000-8000-000000000008",
+    "session_id": "00000003-0000-4000-8000-000000000008",
+    "customer_id": "00000004-0000-4000-8000-000000000008",
+    "source_schema_version": 1,
+    "occurred_at": "2026-12-19T12:00:00Z",
+    "content": "shop ơi áo A12 đẹp quá",
+    "intent": {
+      "has_intent": false,
+      "confidence": null,
+      "source": "regex",
+      "product_code": null,
+      "color": null,
+      "size": null,
+      "quantity": null,
+      "raw": "shop ơi áo A12 đẹp quá",
+      "decision": "no_purchase",
+      "reason_codes": [
+        "no_purchase_intent"
+      ]
+    }
+  }
+}

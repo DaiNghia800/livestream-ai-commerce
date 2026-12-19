@@ -125,7 +125,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-M7.1 (cập nhật PR #102: +1 test tài liệu; M11.2: +2 test `test_bench_offline.py`) Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1110 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+M7.1 (cập nhật PR #102: +1 test tài liệu; M11.2: +2 test `test_bench_offline.py`; M11.3: +3 test `test_golden_files.py`) Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1113 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -153,6 +153,7 @@ Cách xếp mức:
 | `test_gemini_rest.py` | unit | 9 | 0 |
 | `test_gemini_retry_config.py` | integration | 19 | 0 |
 | `test_gemini_smoke.py` | unit | 27 | 0 |
+| `test_golden_files.py` | integration | 3 | 0 |
 | `test_intent_decision.py` | unit | 58 | 0 |
 | `test_lambda_handler.py` | unit | 74 | 0 |
 | `test_lambda_package.py` | package | 12 | 0 |
@@ -178,10 +179,10 @@ Tổng theo mức:
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
 | unit | 900 | 0 |
-| integration | 185 | 0 |
+| integration | 188 | 0 |
 | package | 12 | 0 |
 | doc | 13 | 0 |
-| **Tổng** | **1110** | **0** |
+| **Tổng** | **1113** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -496,7 +497,7 @@ Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code
 ### G. Số liệu tổng hợp cho báo cáo (M7.1)
 Đo ngày 2026-12-19 trên nhánh `feat/ai-worker-m7-report`. Code ai-worker không đổi kể từ `d6c8163` (từ đó chỉ sửa tài liệu và test tài liệu), nên số mutation chính thức đo trên `d6c8163` áp dụng cho code hiện tại. Mỗi số dưới đây có lệnh hoặc commit làm nguồn; `tests/test_test_plan_doc.py` kiểm tổng số test khớp phụ lục A và bảng lỗi khớp `DEFECTS.md`.
 
-**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1110 test** thu thập (đo lại 2026-12-20 sau M11.2: 1110 passed, 0 skip, 0 xfail, 0 failed, 108 s, Python 3.13.3; lượt M7.1 2026-12-19: 1108 passed, 79–87 s). Theo mức (phụ lục A): unit 900 (898 + 2 test `test_bench_offline.py` của M11.2), integration 185, package 12, doc 13 (doc 12 lúc đóng M7.1; PR #102 thêm test đếm REQ). Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
+**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1113 test** thu thập (đo lại 2026-12-20 sau M11.3: 1113 passed, 0 skip, 0 xfail, 0 failed, 105 s, Python 3.13.3; lượt M7.1 2026-12-19: 1108 passed, 79–87 s). Theo mức (phụ lục A): unit 900 (898 + 2 test `test_bench_offline.py` của M11.2), integration 188 (185 + 3 test `test_golden_files.py` của M11.3), package 12, doc 13 (doc 12 lúc đóng M7.1; PR #102 thêm test đếm REQ). Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 **G.2 Coverage.** Lệnh ở phụ lục E (`--cov=services/ai-worker --cov-branch`), chỉ tính code (bỏ `tests/`). `scripts/run_mutation.py` không có trong bảng vì không test nào import nó.
 

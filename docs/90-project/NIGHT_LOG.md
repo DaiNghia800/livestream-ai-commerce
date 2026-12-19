@@ -33,3 +33,10 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - **Đo worker sau khi dừng Commerce** để không nhiễu (lần thử khi Vitest/Playwright chạy song song có p99 95 ms, không dùng).
 - `test_bench_offline.py` thêm 2 test để script đo nằm trong phép đo coverage mà không kéo tụt số (không loại file khỏi phép đo).
 - Kết quả: k6 7/7 ngưỡng đạt; worker 2 157 comment/s; pytest 1109 passed + 1 doc test đỏ đúng dự kiến (G.1 còn 1108) → sửa G.1, chạy lại doc test xanh.
+
+## Mốc 3 – M11.3 Golden file liên service (bắt đầu 00:50)
+- **Golden file đặt ở `services/commerce/tests/fixtures/ai-worker-golden/`, không ở `contracts/`** – `contracts/test-fixtures` dành cho event sai; `contracts/` dùng chung cần chủ Commerce đồng ý (TD-19). Guard pytest ở worker bắt lệch output.
+- **Chỉ thay ID mờ (session/customer/comment/event) trong test, giữ nguyên `intent` và `content`** – để các ca không đụng nhau và chạy lại được; vẫn là output thật.
+- **Phát hiện fixture che lỗi:** với SKU duy nhất "mặc định", ca nhiều size/màu bị chặn ở `invalid_variant` nên test xanh dù TD-18 có thật. Đổi fixture: ca nhiều size/màu dùng A12 có đúng các biến thể đó (đúng kịch bản D-14). Sau đó 4 ca đỏ, đều có log "Self-healed" → `it.fails` `[TD-18 self-heal]`. Không "sửa" kỳ vọng.
+- **Vitest JSON không đánh dấu `it.fails`** → quy ước tiêu đề `[TD-xx …]`; builder xlsx ghi "Expected fail", không gộp vào Pass.
+- Kết quả: golden 13 pass + 4 expected fail; pytest 1112 passed + 1 doc test đỏ đúng dự kiến (G.1) → sửa → xanh.
