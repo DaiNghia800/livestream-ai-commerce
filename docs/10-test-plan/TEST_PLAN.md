@@ -539,4 +539,4 @@ So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 �
 
 Tổng 24 lỗi: 21 đã sửa (D-22 và D-24 – Commerce log nội dung comment – sửa ở M11.7, 2026-12-20), 2 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"; D-23, Thấp: test integration Commerce phụ thuộc trạng thái DB/tải máy, thêm 2026-12-20), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17), đọc code Commerce (D-22), grep toàn bộ log khi sửa (D-24).
 
-Nợ kỹ thuật phía Commerce còn chặn system test (M6): TD-17 (sửa ở M11.8) và TD-20 (reconciler tạo đơn từ comment thô); TD-18 đã sửa ở M11.7 (`docs/40-defects/TECH_DEBT.md`).
+Nợ kỹ thuật phía Commerce còn chặn system test (M6): TD-20 (reconciler tạo đơn từ comment thô); TD-18 đã sửa ở M11.7, TD-17 ở M11.8 (`docs/40-defects/TECH_DEBT.md`).

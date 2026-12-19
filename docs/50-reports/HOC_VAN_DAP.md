@@ -97,3 +97,15 @@ Câu hỏi dự kiến:
 1. *Vì sao phải đọc `reason_codes`, không chỉ `decision`?* – `decision=needs_clarification` gộp nhiều lý do khác nhau; chỉ `reason_codes` cho biết worker hỏi vì không chắc (có thể phục hồi) hay vì câu có hai lựa chọn/điều kiện (không được đoán thay khách).
 2. *Sửa test cũ có phải "sửa test cho xanh"?* – Test đó kỳ vọng ra đơn khi reason là `missing_variant` – chính là lỗi TD-18. Yêu cầu đổi (M11.7) đến trước kết quả; test mới vẫn giữ ca khôi phục với reason được phép, và ca cũ trở thành ca bị chặn.
 3. *Làm sao chứng minh log không lộ comment?* – Chuỗi đánh dấu `PRIVACYMARK` trong comment, spy `console.log/warn/error/info/debug`, đi qua từng nhánh (lọc chat, host, đẩy SQS, giả lập SQS, consumer, reconciler), khẳng định chuỗi không xuất hiện và dòng log vẫn có `commentId` để truy vết.
+
+## Mốc 8 – M11.8 TD-17 message độc (poison message)
+
+Quyết định:
+1. **Phân loại lỗi theo khả năng tự khỏi**: `SyntaxError`/`ZodError` là lỗi của chính message – giao lại bao nhiêu lần cũng vậy → ghi REJECTED rồi xoá. Lỗi DB/mạng có thể tự khỏi → ném ra để SQS giao lại. Lý do: nếu gộp chung, hoặc mất đơn (xoá khi DB chập chờn) hoặc kẹt queue (giữ message độc tới DLQ).
+2. **Chỉ ghi REJECTED khi ID đúng kiểu UUID và phiên tồn tại.** Lý do: ID sai kiểu làm câu INSERT lỗi → lại bị coi là lỗi hạ tầng → vòng lặp giao lại mà ta đang muốn phá.
+3. **Không lưu/log giá trị lỗi Zod, chỉ đường dẫn + mã** (`intent.quantity:too_big`). Lý do: thông điệp Zod có thể chứa giá trị nhận được, mà message có nội dung comment (luật riêng tư của M11.7).
+
+Câu hỏi dự kiến:
+1. *Poison message là gì, xử lý thế nào?* – Message không bao giờ xử lý được (sai định dạng); nếu không loại, nó bị giao lại tới `maxReceiveCount` rồi vào DLQ, mỗi lần tốn một lượt xử lý. Cách làm ở đây: ghi kết quả từ chối để khách thấy lý do, rồi xác nhận (xoá) message.
+2. *Làm sao test "lỗi DB vẫn giao lại"?* – Mock `pool.query` ném lỗi: `process()` phải ném ra, và ở mức job `runOnce` không gửi `DeleteMessageCommand` (đếm số lần `send`). Ngược lại với message sai schema: lần `send` thứ hai là `DeleteMessageCommand`.
+3. *Vì sao consumer thứ hai không ghi REJECTED?* – Nó không có `PurchaseRequestService` và báo khách qua IVS chat; nối thêm là đổi kiến trúc consumer, cần chủ Commerce. Đã xoá message độc (phần an toàn) và ghi giới hạn vào TD-17 thay vì làm quá phạm vi.

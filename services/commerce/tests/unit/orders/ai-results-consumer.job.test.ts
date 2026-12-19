@@ -277,6 +277,8 @@ describe("AiResultsConsumerJob - Unit Tests", () => {
     );
   });
 
+  // TD-17 (M11.8): JSON hỏng không bao giờ tự hết khi giao lại → message bị xoá
+  // (trước đây processed = 0 và message quay lại tới DLQ).
   it("handles malformed message JSON gracefully without crashing", async () => {
     mockSqsClient.send
       .mockResolvedValueOnce({
@@ -300,8 +302,9 @@ describe("AiResultsConsumerJob - Unit Tests", () => {
     );
 
     const processed = await job.pollAndProcess();
-    expect(processed).toBe(0);
+    expect(processed).toBe(1);
     expect(mockDraftOrderService.createDraftOrder).not.toHaveBeenCalled();
+    expect(mockSqsClient.send).toHaveBeenCalledTimes(2);
   });
 
   it("start and stop management", () => {

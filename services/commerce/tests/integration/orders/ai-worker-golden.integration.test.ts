@@ -170,6 +170,42 @@ describe("ConsumeAiResultsJob (AiResultProcessor.process) with real worker outpu
   }
 });
 
+describe("TD-17: worker output broken in transit (schema-invalid variants of valid-order)", () => {
+  // Not worker output (the worker never emits these): valid-order with one field broken,
+  // as a buggy publisher or a manual SQS message would produce. Before M11.8 process()
+  // threw, nothing was recorded and SQS redelivered the message until the DLQ.
+  const processor = new AiResultProcessor(pool, new PurchaseRequestService(pool, createDraftOrderService(pool)));
+  const valid = goldens.find((g) => g.case === "valid-order")!;
+  const broken: Array<[string, (m: Record<string, unknown>) => Record<string, unknown>]> = [
+    ["quantity 101", (m) => ({ ...m, intent: { ...(m.intent as object), quantity: 101 } })],
+    ["unknown decision", (m) => ({ ...m, intent: { ...(m.intent as object), decision: "maybe" } })],
+    ["missing intent", (m) => ({ ...m, intent: undefined })],
+  ];
+
+  for (const [label, breakIt] of broken) {
+    it(`${label}: records REJECTED INVALID_AI_RESULT and creates no order`, async () => {
+      await useVariants(DEFAULT_VARIANTS);
+      const sessionId = await freshSession();
+      const message = breakIt(withFreshIds(valid, sessionId)) as ReturnType<typeof withFreshIds>;
+      await expect(processor.process(JSON.stringify(message))).resolves.toBeUndefined();
+      expect(await ordersFor(sessionId, message.customer_id)).toBe(0);
+      const recorded = await pool.query<{ status: string; reject_reason: string }>(
+        "SELECT status, reject_reason FROM purchase_requests WHERE comment_id = $1",
+        [message.comment_id]
+      );
+      expect(recorded.rows).toEqual([{ status: "REJECTED", reject_reason: "INVALID_AI_RESULT" }]);
+      // Redelivery of the same broken message is a no-op (still exactly one row).
+      await processor.process(JSON.stringify(message));
+      const again = await pool.query("SELECT 1 FROM purchase_requests WHERE comment_id = $1", [message.comment_id]);
+      expect(again.rows).toHaveLength(1);
+    });
+  }
+
+  it("invalid JSON: nothing recorded, no throw (the job deletes the message)", async () => {
+    await expect(processor.process("{ not json")).resolves.toBeUndefined();
+  });
+});
+
 describe("AiResultsConsumerJob (processSingleMessage) with real worker output", () => {
   for (const golden of goldens) {
     const expected = golden.expected_commerce_outcome === "order" ? 1 : 0;

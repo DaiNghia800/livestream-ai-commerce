@@ -200,8 +200,35 @@ export class AiResultsConsumerJob {
       const processingPromises = messages.map(async (msg) => {
         if (!msg.Body || !msg.ReceiptHandle) return false;
 
+        // TD-17: message hỏng (JSON lỗi, không phải object) không bao giờ tự
+        // hết khi giao lại → xoá luôn, chỉ log messageId (không in nội dung).
+        let parsed: unknown;
         try {
-          const payload = JSON.parse(msg.Body) as AiWorkerResultPayload;
+          parsed = JSON.parse(msg.Body);
+        } catch {
+          parsed = undefined;
+        }
+        if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+          console.warn(
+            `[AiResultsConsumerJob] Dropping invalid AI result message ${msg.MessageId} (not a JSON object)`
+          );
+          try {
+            // client/queueUrl đã được kiểm ở đầu pollAndProcess (return 0 nếu thiếu).
+            await this.client!.send(
+              new DeleteMessageCommand({ QueueUrl: this.queueUrl!, ReceiptHandle: msg.ReceiptHandle })
+            );
+            return true;
+          } catch (deleteErr) {
+            console.error(
+              `[AiResultsConsumerJob] Failed to delete invalid message ${msg.MessageId}:`,
+              deleteErr
+            );
+            return false;
+          }
+        }
+
+        try {
+          const payload = parsed as AiWorkerResultPayload;
           console.log(
             `[TRACE-SQS-RECEIVE] 📨 Đã nhận message từ SQS: msgId=${msg.MessageId}, commentId=${payload.comment_id}, customerId=${payload.customer_id}`
           );

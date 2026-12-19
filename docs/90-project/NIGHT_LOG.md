@@ -69,3 +69,15 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - C8 đỏ 1 ca outbox theo thời gian (D-23); chạy riêng 17/17; chạy lại toàn bộ C9 xanh 1698/1698. Không đổi ngưỡng.
 - Lượt chạy thử golden đầu tiên lỡ dùng `commerce_test_db` (biến đúng là `COMMERCE_TEST_DATABASE_URL`, không phải `COMMERCE_DATABASE_URL`) → global-setup đã truncate DB test local đó (đúng hành vi của `npm test`, DB có `_test`). Từ C8 dùng `commerce_night_test_db`.
 - Push M11.6 (`78cedcb`) bị treo do mạng; đẩy lại cùng M11.7.
+
+### Sự cố push (02:15)
+- Từ `78cedcb` (M11.6) push treo; `GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git push` báo `could not read Username for 'https://github.com'` → credential manager cần đăng nhập tương tác (token hết hạn). `git ls-remote` vẫn chạy (đọc công khai).
+- Quyết định: **không** đụng credential (quy tắc cấm đọc/ghi secrets), tiếp tục 1 commit/mốc ở máy; remote đang dừng ở `920cdb7` (M11.5). Sáng mai: đăng nhập lại rồi `git push origin chore/ai-worker-report-outline`.
+
+## Mốc 8 – M11.8 TD-17 (02:45)
+- Ghi REJECTED **chỉ khi** đọc được `comment_id` và `session_id`/`customer_id` đúng dạng UUID và phiên tồn tại: nếu ID sai kiểu thì câu INSERT lỗi kiểu dữ liệu, lại thành lỗi "hạ tầng" và message quay lại mãi – đúng thứ cần tránh. Thiếu ID → chỉ log + xoá.
+- `ai_result` của dòng REJECTED chỉ chứa đường dẫn + mã lỗi Zod (vd. `intent.quantity:too_big`), không lưu body/nội dung comment; log cũng vậy (thông điệp Zod có thể chứa giá trị nhận được).
+- Consumer thứ hai: không có Zod và không có `PurchaseRequestService` → chỉ xoá message không phải JSON object. **Không** tự nối thêm kênh ghi `purchase_requests` vào job này (đổi kiến trúc consumer, cần chủ Commerce). Ghi giới hạn vào TD-17.
+- Đổi kỳ vọng 3 test cũ đang khẳng định hành vi TD-17 (ném lỗi / không xoá message); ý "không đụng DB khi ID không hợp lệ" giữ nguyên.
+- Nhánh `if (client && queueUrl)` mới thêm không thể sai (đầu hàm đã `return 0`) → đổi thành non-null assertion có chú thích, tránh nhánh chết làm tụt coverage đang sát 90%.
+- C10: 1724/1724, nhánh gộp 90.13%. Commit cục bộ (push vẫn bị chặn bởi credential).
