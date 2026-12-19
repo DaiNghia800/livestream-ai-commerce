@@ -18,7 +18,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { config } from "../../../src/config.js";
 import { AiResultProcessor } from "../../../src/modules/order/jobs/consume-ai-results.job.js";
 import { AiResultsConsumerJob } from "../../../src/modules/order/jobs/ai-results-consumer.job.js";
@@ -41,15 +41,14 @@ const goldens: Golden[] = fs.readdirSync(GOLDEN_DIR)
   .map((f) => JSON.parse(fs.readFileSync(path.join(GOLDEN_DIR, f), "utf8")));
 
 /**
- * TD-18: AiResultsConsumerJob "self-heals" needs_clarification into an order when the
- * comment has a buy verb and a code-like token, without reading reason_codes.
- * These cases are known to be wrong today and are written with it.fails; M11.7 removes
- * them from this set once the self-heal rule is narrowed.
+ * TD-18 (fixed in M11.7): AiResultsConsumerJob used to "self-heal" needs_clarification into
+ * an order whenever the comment had a buy verb and a code-like token, ignoring reason_codes.
+ * In M11.3 the cases conditional / several-codes / several-colors / several-sizes were
+ * it.fails (wrong order created), and quantity-zero / quantity-101 passed only by accident
+ * (self-healed, then stopped later). Self-heal is now allowed only when reason_codes is
+ * empty or only uncertain_intent / missing_action_keyword, so every no-order case must
+ * also show that the self-heal path was NOT taken.
  */
-const TD18_SELF_HEAL = new Set<string>(["conditional", "several-codes", "several-colors", "several-sizes"]);
-// quantity-zero and quantity-101 also take the self-heal path (log "Self-healed …") but end
-// without an order for other reasons (quantity 0 rejected; 101 exceeds the per-session
-// hold cap), so they pass today by accident, not because reason_codes are respected.
 
 const PRODUCT_CODE = "A12"; // the code every golden comment names
 const pool = new pg.Pool({ connectionString: config.databaseUrl });
@@ -180,13 +179,16 @@ describe("AiResultsConsumerJob (processSingleMessage) with real worker output", 
       await useVariants(VARIANTS[golden.case] ?? DEFAULT_VARIANTS);
       const sessionId = await freshSession();
       const message = withFreshIds(golden, sessionId);
-      await job.processSingleMessage(message);
+      const logSpy = vi.spyOn(console, "log");
+      try {
+        await job.processSingleMessage(message);
+      } finally {
+        logSpy.mockRestore();
+      }
       expect(await ordersFor(sessionId, message.customer_id)).toBe(expected);
+      const selfHealed = logSpy.mock.calls.some((c) => String(c[0]).includes("Self-healed"));
+      expect(selfHealed).toBe(false);
     };
-    if (TD18_SELF_HEAL.has(golden.case)) {
-      it.fails(`${title} [TD-18 self-heal]`, body);
-    } else {
-      it(title, body);
-    }
+    it(title, body);
   }
 });

@@ -112,6 +112,8 @@ Danh sách các điểm lệch giữa code, tài liệu và cấu hình được
 - **Người phụ trách:** chủ service Commerce. Không sửa từ nhánh ai-worker.
 - **Đề xuất:** bỏ `content` khỏi dòng log, chỉ giữ ID. Tham khảo `services/ai-worker/tests/test_log_privacy.py`: test bắt log ở mức DEBUG trên mọi nhánh và khẳng định một chuỗi đánh dấu trong comment không xuất hiện trong log; Commerce có thể viết test tương tự với vitest bằng cách spy `console`/logger.
 
+- **Trạng thái:** Đã sửa 2026-12-20 (M11.7): bỏ `content` khỏi cả dòng giả lập và dòng gửi SQS thật; test `services/commerce/tests/unit/privacy/comment-log-privacy.test.ts`. Cùng đợt sửa D-22, D-24.
+
 ## TD-17. Commerce giao lại mãi kết quả AI sai schema
 - **Mô tả:** `services/commerce/src/modules/order/jobs/consume-ai-results.job.ts`: `AiResultProcessor.process` gọi `aiResultSchema.parse`; nếu kết quả không khớp schema (vd. `quantity` > 100, `event_id` không phải UUID) thì ném lỗi, `runOnce` chỉ `console.error` và không xoá message. SQS giao lại tới khi hết `maxReceiveCount` (nếu có DLQ, xem TD-13), và không có dòng `purchase_requests` nào được ghi. Phát hiện khi làm D-16 (2026-12-16).
 - **Rủi ro:** khách thấy "đang xử lý" vô hạn; mỗi lần giao lại tốn một lượt xử lý; message độc chiếm chỗ trong queue.
@@ -131,8 +133,16 @@ Danh sách các điểm lệch giữa code, tài liệu và cấu hình được
 - **Người phụ trách:** chủ service Commerce. Không sửa từ nhánh ai-worker.
 - **Đề xuất:** chỉ self-heal khi `reason_codes` rỗng hoặc chỉ có `uncertain_intent`/`missing_action_keyword`; hoặc bỏ hẳn khi chọn xong consumer chính (TD-07).
 
+- **Trạng thái:** Đã sửa 2026-12-20 (M11.7). `allowsSelfHeal(reason_codes)` trong `ai-results-consumer.job.ts`: chỉ self-heal khi `reason_codes` vắng/rỗng hoặc chỉ gồm `uncertain_intent` / `missing_action_keyword`; giá trị không phải mảng hay phần tử không phải chuỗi → chặn. Dòng log self-heal chỉ còn `commentId`, mã và số lượng. Test: `tests/unit/orders/self-heal-reason-codes.test.ts` (37 ca: 13 reason chặn ở mức hàm và mức `processSingleMessage`, 1 ca vẫn self-heal, log không chứa comment); golden M11.3 bỏ `it.fails`, 17/17 pass và mọi ca không ra đơn còn khẳng định không đi đường self-heal. Test cũ "Chốt mã số 1 số lượng: 3" dùng `missing_variant` để kỳ vọng ra đơn (khẳng định đúng hành vi lỗi) → đổi sang `uncertain_intent`. Phần còn lại chưa xử lý: reconciler, xem TD-20.
+
 ## TD-19. Example `comment-analyzed.v1.json` lệch với output thật của worker
 - **Mô tả:** `contracts/examples/comment-analyzed.v1.json` mô tả một đơn hai mã: `intent.items` có 2 dòng, có `intent.kind`, `source: openai`. Output thật của worker (`sqs_worker.build_result`, `lambda_handler._result_message`) không có `items`/`kind` và trả `needs_clarification` khi câu có nhiều mã (ADR-03). Ngược lại, output thật có `has_intent`, `raw`, `reason_codes`, mà example không có. Phát hiện bằng contract test M5.1 (D-18, 2026-12-17). (`intent_policy.apply_ai_decision` từng sinh `items`/`kind` nhưng không được gọi ở đâu; đã xoá ở M7.0, D-21.)
 - **Rủi ro:** ai viết consumer theo example sẽ nghĩ worker gửi nhiều dòng hàng, hoặc bỏ qua `reason_codes` (gốc của TD-18). Commerce hiện coi `items` là optional nên không gãy.
 - **Người phụ trách:** chủ service Commerce cùng AI Worker. `contracts/` là phần dùng chung: sửa ở PR riêng sau khi chủ Commerce đồng ý, không sửa từ nhánh ai-worker.
 - **Đề xuất:** đổi example thành output thật của worker cho `comment-created.v1.json` (có `reason_codes`), hoặc thêm một example `needs_clarification`. Khi sửa, cập nhật characterization `services/ai-worker/tests/test_contracts.py::test_example_fields_worker_never_sends_are_documented`.
+
+## TD-20. Reconciler "Zero-Drop" tạo đơn từ comment thô, không cần kết quả AI
+- **Mô tả:** `AiResultsConsumerJob.start()` bật `startReconciler()` (mỗi 3.5 s). `reconcileMissingOrders()` lấy comment `buyer` của phiên `live` trong 3 phút gần nhất, cũ hơn 3 s, chưa có khoá `ai-comment-<id>` trong `order_idempotency_keys`, rồi dùng cùng regex self-heal cũ (từ chốt + mã, không phủ định) để **tạo đơn** – không đọc `decision` hay `reason_codes`. Nhánh hỏi lại (`handleNeedsClarification`) chỉ ghi khoá này **sau khi** broadcast IVS thành công và `return` sớm khi phiên không có `chat_room_arn`. Phát hiện khi sửa TD-18 (M11.7, 2026-12-20).
+- **Rủi ro:** các ca worker cố ý hỏi lại (nhiều size/màu, nhiều mã, câu điều kiện) vẫn có thể ra đơn: (1) kết quả AI đến sau 3 s (Lambda khởi động lạnh, SQS chậm) – reconciler chạy trước; (2) phiên không có chat room hoặc broadcast lỗi – khoá không được ghi. Mức: **Cao** (cùng hậu quả với TD-18, chỉ xảy ra khi job này chạy – staging, xem TD-18).
+- **Người phụ trách:** chủ service Commerce. **Không sửa trong đêm 2026-12-20** vì Zero-Drop là tính năng có chủ đích (đổi nghiệp vụ cần quyết định).
+- **Đề xuất:** ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI (trước mọi nhánh, kể cả `no_purchase`); reconciler chỉ tạo đơn cho comment chưa có kết quả AI sau một ngưỡng dài hơn độ trễ worker, hoặc chỉ đẩy lại comment vào queue thay vì tự tạo đơn. Test cần: integration với `livestream_comments` thật + golden `several-sizes` để reconciler chạy trước kết quả AI.

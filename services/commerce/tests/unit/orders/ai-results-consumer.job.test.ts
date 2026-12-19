@@ -1310,7 +1310,10 @@ describe("AiResultsConsumerJob - Unit Tests", () => {
       intent: {
         has_intent: true,
         decision: "needs_clarification",
-        reason_codes: ["missing_variant"],
+        // TD-18 (M11.7): trước đây dùng "missing_variant" và vẫn ra đơn; nay
+        // reason đó chặn self-heal (xem self-heal-reason-codes.test.ts), nên ca
+        // khôi phục "mã số N" dùng reason duy nhất còn được phép.
+        reason_codes: ["uncertain_intent"],
       },
     });
 

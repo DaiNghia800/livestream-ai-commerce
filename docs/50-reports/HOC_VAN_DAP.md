@@ -85,3 +85,15 @@ Câu hỏi dự kiến:
 1. *Test có stub và E2E thật khác nhau ở đâu, sao cần cả hai?* – Stub kiểm UI với mọi phản hồi (kể cả lỗi hiếm), nhanh, chạy CI; E2E thật kiểm hợp đồng UI ↔ API ↔ DB (tên trường, mã lỗi 401, CORS, migrate) – thứ stub không phát hiện được.
 2. *Lần đầu đỏ, sao không tính là lỗi?* – Đã đọc log: banner lỗi đúng nội dung có hiện, nhưng locator khớp 2 phần tử (route announcer rỗng của Next.js) – lỗi của script. Sửa locator, giữ nguyên điều kiện, chạy lại 3 lượt mới; ghi lại cả lần đỏ.
 3. *Vì sao không làm E2E luồng đặt hàng?* – Cần SQS và AI Worker; quy tắc không dùng AWS thật. Phần đó phủ bằng test integration golden (output thật của worker → 2 consumer Commerce → DB thật).
+
+## Mốc 7 – M11.7 TD-18 self-heal, log riêng tư (D-22, TD-16, D-24)
+
+Quyết định:
+1. **Danh sách cho phép (allowlist), không phải danh sách chặn.** Self-heal chỉ khi reason thuộc `{uncertain_intent, missing_action_keyword}`; reason mới mà worker thêm sau này mặc định bị chặn. Lý do: lỗi "hỏi lại thừa" chỉ làm khách gõ lại; lỗi "tạo đơn sai" giữ hàng sai và mất niềm tin.
+2. **Grep toàn bộ log thay vì chỉ sửa dòng đã biết** → tìm thêm 6 dòng (D-24), có dòng in mọi comment kèm username. Lý do: lỗi riêng tư theo mẫu thì phải rà theo mẫu; test dùng chuỗi đánh dấu và spy mọi `console.*` để chặn tái phát.
+3. **Không sửa reconciler Zero-Drop, chỉ ghi TD-20.** Lý do: đó là tính năng có chủ đích (không bỏ sót đơn) và đổi nó là quyết định nghiệp vụ; sửa trong đêm không ai duyệt là vượt quyền.
+
+Câu hỏi dự kiến:
+1. *Vì sao phải đọc `reason_codes`, không chỉ `decision`?* – `decision=needs_clarification` gộp nhiều lý do khác nhau; chỉ `reason_codes` cho biết worker hỏi vì không chắc (có thể phục hồi) hay vì câu có hai lựa chọn/điều kiện (không được đoán thay khách).
+2. *Sửa test cũ có phải "sửa test cho xanh"?* – Test đó kỳ vọng ra đơn khi reason là `missing_variant` – chính là lỗi TD-18. Yêu cầu đổi (M11.7) đến trước kết quả; test mới vẫn giữ ca khôi phục với reason được phép, và ca cũ trở thành ca bị chặn.
+3. *Làm sao chứng minh log không lộ comment?* – Chuỗi đánh dấu `PRIVACYMARK` trong comment, spy `console.log/warn/error/info/debug`, đi qua từng nhánh (lọc chat, host, đẩy SQS, giả lập SQS, consumer, reconciler), khẳng định chuỗi không xuất hiện và dòng log vẫn có `commentId` để truy vết.

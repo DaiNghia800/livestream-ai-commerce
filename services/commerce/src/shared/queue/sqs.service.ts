@@ -61,7 +61,7 @@ export class SqsService implements ISqsService {
     if (!this.client || !this.queueUrl) {
       // Chế độ mô phỏng khi chưa cấu hình AWS SQS thật ở local
       console.log(
-        `[SqsService] Simulated comment.created event to queue: comment_id=${event.comment_id}, content="${event.content}"`
+        `[SqsService] Simulated comment.created event to queue: comment_id=${event.comment_id}`
       );
       return true;
     }
@@ -84,7 +84,7 @@ export class SqsService implements ISqsService {
 
       const result = await this.client.send(command);
       console.log(
-        `[SqsService] Pushed to real AWS SQS: sqs_message_id=${result.MessageId}, comment_id=${event.comment_id}, content="${event.content}"`
+        `[SqsService] Pushed to real AWS SQS: sqs_message_id=${result.MessageId}, comment_id=${event.comment_id}`
       );
       return true;
     } catch (error) {

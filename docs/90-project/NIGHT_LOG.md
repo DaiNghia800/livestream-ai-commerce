@@ -60,3 +60,12 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - Lần thử đầu: ca sai mật khẩu đỏ 3/3 do locator `getByRole("alert")` khớp thêm `__next-route-announcer__` của Next.js – lỗi của test, không phải app. Sửa locator (lọc theo nội dung), ý kiểm tra không đổi, chạy lại 3 lượt mới đều xanh. Ghi đủ trong README e2e.
 - **Không commit trace**: trace có token thật do server ký bằng SECRET_KEY local → lưu `C:/tmp_night/e2e-traces/`, ghi SHA-256.
 - `apps/web/.next` hiện build cho `:8100` – cần build lại trước khi chạy demo.
+
+## Mốc 7 – M11.7 TD-18 + D-22 + TD-16 (02:10)
+- Luật self-heal làm **đúng chữ** PROGRESS: chỉ khi `reason_codes` vắng/rỗng hoặc chỉ gồm `uncertain_intent`/`missing_action_keyword`. Thêm: giá trị không phải mảng → chặn (hướng an toàn, không tạo đơn khi dữ liệu lạ).
+- **Đổi một test cũ**: "Chốt mã số 1 số lượng: 3" kỳ vọng ra đơn với `missing_variant` – tức khẳng định chính hành vi TD-18. Đổi reason sang `uncertain_intent` (giữ ca khôi phục "mã số N"), `missing_variant` chuyển vào danh sách ca bị chặn. Đây là thay đổi kỳ vọng của test do đổi nghiệp vụ đã được duyệt trong M11.7, không phải nới tiêu chí.
+- **Mở rộng phạm vi log** từ 3 dòng (D-22, TD-16, self-heal) lên 9 dòng sau khi grep toàn bộ `console.*`: cùng luật, rủi ro thấp (chỉ đổi chuỗi log). Ghi D-24 (Cao, đã sửa). Bỏ cả username ở `[TRACE-COMMENT-IN]`.
+- **Không sửa reconciler Zero-Drop** dù thấy nó vẫn có thể tạo đơn cho ca hỏi lại (kết quả AI đến sau 3 s, hoặc phiên không có chat room nên khoá idempotency không được ghi). Là tính năng có chủ đích → ghi TD-20 (Cao, mở) để chủ Commerce quyết.
+- C8 đỏ 1 ca outbox theo thời gian (D-23); chạy riêng 17/17; chạy lại toàn bộ C9 xanh 1698/1698. Không đổi ngưỡng.
+- Lượt chạy thử golden đầu tiên lỡ dùng `commerce_test_db` (biến đúng là `COMMERCE_TEST_DATABASE_URL`, không phải `COMMERCE_DATABASE_URL`) → global-setup đã truncate DB test local đó (đúng hành vi của `npm test`, DB có `_test`). Từ C8 dùng `commerce_night_test_db`.
+- Push M11.6 (`78cedcb`) bị treo do mạng; đẩy lại cùng M11.7.
