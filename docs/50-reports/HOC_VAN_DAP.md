@@ -73,3 +73,15 @@ Câu hỏi dự kiến:
 1. *Coverage 91% có nghĩa là ít lỗi?* – Không. `sqs_worker.py` 9/10 nhánh nhưng vẫn còn lỗi mở D-09; coverage chỉ nói code đã chạy, mutation score (94.1%) mới nói test có bắt được thay đổi hay không.
 2. *Vì sao dùng coverage nhánh thay vì lệnh?* – `if` không có `else` có thể đạt 100% lệnh mà chưa từng đi nhánh sai; ví dụ HTTP 600 rơi vào "4xx khác" chỉ lộ ra khi đo nhánh.
 3. *Nhánh nào cố ý không phủ?* – `if __name__ == "__main__"` của `sqs_worker`, 2 nhánh `parse_intent` chỉ chạy trong ZIP Lambda/không tới được (phụ lục E), `prompt_text` (định dạng prompt khi gọi AI thật).
+
+## Mốc 6 – M11.6 E2E không stub
+
+Quyết định:
+1. **Tách config và thư mục `e2e/`, không trộn vào `tests/`.** Lý do: 372 ca hiện có stub API để chạy trong CI không cần backend; ca thật cần Postgres + Commerce nên chỉ chạy tay, nếu trộn thì CI đỏ vì thiếu môi trường.
+2. **`retries: 0` và trace `on`.** Lý do: config thường có retry 1 để chống tranh chấp; với tiêu chí "pass 3 lần liên tiếp" retry sẽ giấu flaky. Trace bật luôn để có bằng chứng cả khi xanh.
+3. **Kiểm "không stub" bằng code**: `afterEach` khẳng định mọi request `/api/` đi tới `localhost:8100`, và kiểm token bằng `POST /api/auth/refresh` lên chính backend. Lý do: chỉ thấy UI chuyển trang thì chưa chứng minh dữ liệu đã vào DB.
+
+Câu hỏi dự kiến:
+1. *Test có stub và E2E thật khác nhau ở đâu, sao cần cả hai?* – Stub kiểm UI với mọi phản hồi (kể cả lỗi hiếm), nhanh, chạy CI; E2E thật kiểm hợp đồng UI ↔ API ↔ DB (tên trường, mã lỗi 401, CORS, migrate) – thứ stub không phát hiện được.
+2. *Lần đầu đỏ, sao không tính là lỗi?* – Đã đọc log: banner lỗi đúng nội dung có hiện, nhưng locator khớp 2 phần tử (route announcer rỗng của Next.js) – lỗi của script. Sửa locator, giữ nguyên điều kiện, chạy lại 3 lượt mới; ghi lại cả lần đỏ.
+3. *Vì sao không làm E2E luồng đặt hàng?* – Cần SQS và AI Worker; quy tắc không dùng AWS thật. Phần đó phủ bằng test integration golden (output thật của worker → 2 consumer Commerce → DB thật).

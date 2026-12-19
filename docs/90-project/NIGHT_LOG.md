@@ -52,3 +52,11 @@ Quyết định ghi theo dạng: **Quyết định** – lý do (phương án an
 - Chỉ thêm test, không sửa code: 27 test cho bảng HTTP → `error_type` của `gemini_rest` và nhánh cấu hình của `sqs_worker.main()`. `main()` được test bằng `boto3` giả trong `sys.modules` và `dotenv` đã bị chặn ở `conftest.py` → không đọc `.env`, không gọi AWS.
 - Kết quả W3: 1140 passed; lệnh 1209/1267 (95.4%), nhánh 387/424 (91.3%).
 - Sơ suất đã sửa trước commit: script thay bảng coverage lần đầu khớp nhầm bảng của phụ lục E (xoá mất phụ lục E–F); phát hiện qua `git diff --stat`, `git checkout` rồi làm lại giới hạn trong G.2.
+
+## Mốc 6 – M11.6 E2E thật (01:40)
+- Docker chạy được nên **không bỏ qua**: Commerce trên host (:8100, `perf/no-aws.cjs`), DB riêng `commerce_e2e_db`; không dùng `commerce_db`/`commerce_test_db`.
+- **Chọn luồng xác thực** (đăng ký → đăng nhập → refresh token), không chọn luồng đặt hàng: luồng đặt hàng cần SQS + worker, không làm được trong trình duyệt mà không chạm AWS; đã có test golden M11.3 phủ phần đó.
+- **Config riêng, retries 0** để "3 lần liên tiếp" có nghĩa; CI không chạy (`--list` của config mặc định ra 0 ca).
+- Lần thử đầu: ca sai mật khẩu đỏ 3/3 do locator `getByRole("alert")` khớp thêm `__next-route-announcer__` của Next.js – lỗi của test, không phải app. Sửa locator (lọc theo nội dung), ý kiểm tra không đổi, chạy lại 3 lượt mới đều xanh. Ghi đủ trong README e2e.
+- **Không commit trace**: trace có token thật do server ký bằng SECRET_KEY local → lưu `C:/tmp_night/e2e-traces/`, ghi SHA-256.
+- `apps/web/.next` hiện build cho `:8100` – cần build lại trước khi chạy demo.
