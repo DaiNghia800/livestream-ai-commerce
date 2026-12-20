@@ -9,16 +9,16 @@ Tài liệu khác tham chiếu bảng này. "Local" = máy Windows 10, Python 3.
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
 | AI Worker – số test (local) | 1140 passed, 0 fail, 0 skip, 0 xfail (unit 927, integration 188, package 12, doc 13) | lượt W4 (sau `2ebc2a9`); TEST_PLAN phụ lục A, G.1 |
-| AI Worker – số test (CI) | HEAD `b382701`: 1139 passed, **1 failed** (`test_test_plan_doc.py::test_report_defect_table_matches_defects_md`, bảng G.4 chưa có D-25 – sửa ở commit này). Sau commit này: [CI PR#103] | CI run `50643039793`, job AI Worker — Pytest |
+| AI Worker – số test (CI) | HEAD `b382701`: 1139 passed, **1 failed** (`test_test_plan_doc.py::test_report_defect_table_matches_defects_md`, bảng G.4 chưa có D-25 – sửa ở commit này). Hiện tại: HEAD `25fdda3` **1140 passed** | CI run `50643039793` (lịch sử đỏ); CI run `50645296882` (hiện tại), job AI Worker — Pytest |
 | AI Worker – coverage (chỉ code, bỏ `tests/`) | lệnh 1209/1267 (95.4%), nhánh 387/424 (91.3%) | W4 (`pytest --cov=services/ai-worker --cov-branch`); CI không đo coverage worker |
 | `intent_policy.py` / `parse_intent.py` | nhánh 46/46 (100%) / 52/54 (96.3%) | W4; TEST_PLAN G.2 |
 | Mutation (2 module lõi) | 764 mutant, 717 bị giết, 47 sống; điểm thường 94.1%, điểm chặt 93.8% | TEST_PLAN phụ lục F, G.3, commit `d6c8163`; `git log d6c8163..HEAD -- parse_intent.py intent_policy.py` rỗng (kiểm 2026-12-20) |
-| Commerce – số test (chính thức) | **1724 passed / 103 file**, 0 fail | CI run `50643039793` (PR #103, `b382701`), job Commerce — Vitest (success) |
-| Commerce – coverage (chính thức) | **lệnh 94.14%, nhánh 90.29%, hàm 96.58%, dòng 94.14%** (cổng 90%) | CI run `50643039793`, dòng `All files` |
+| Commerce – số test (chính thức) | **1724 passed / 103 file**, 0 fail | CI run `50645296882` (PR #103, HEAD `25fdda3`, cả 6 job xanh), job Commerce — Vitest; cùng số với run `50643039793` (`b382701`) |
+| Commerce – coverage (chính thức) | **lệnh 94.14%, nhánh 90.29%, hàm 96.58%, dòng 94.14%** (cổng 90%) | CI run `50645296882` (cùng số run `50643039793`), dòng `All files` |
 | Commerce – CI trước M11.7/M11.8 | 1636 passed / 99 file; 94 / 90.09 / 96.56 / 94 | CI run `50500628417` (PR #102, `988652b`) và `50501290585` (push `dev`, `2fded1d`) |
 | Commerce – local (tham khảo) | 1724/1724 (unit 1065, integration 467, API 192); gộp `e:`/`E:`: lệnh 18383/19327 (95.11%), nhánh 4430/4915 (90.13%), hàm 924/961 (96.14%) | C10; báo cáo V8 gốc trên Windows đếm đôi đường dẫn `e:\` và `E:\` (47.55%, sai), gộp bằng `scripts/testdocs/merge_coverage_case.cjs` |
 | Golden liên service | 21 pass, 0 expected fail (lượt M11.3: 13 pass + 4 expected fail `it.fails` TD-18) | C10/CI; PROGRESS M11.3, M11.7, M11.8 |
-| Web Playwright (API stub) | Local: 374 lượt = 359 passed + 2 flaky + 13 skipped, 0 failed. CI: 360 passed, 1 flaky, 13 skipped | P1; CI run `50643039793`, job Web — Playwright E2E (success) |
+| Web Playwright (API stub) | Local: 374 lượt = 359 passed + 2 flaky + 13 skipped, 0 failed. CI hiện tại: 361 passed, 13 skipped, 0 flaky; CI trước: 360 passed, 1 flaky, 13 skipped. Run `50644459573` (`2904aa5`): `customer-livestream.spec.ts:647` fail cả 2 lượt, chạy lại bị hủy do push mới → coi là test flaky, chưa sửa (KIEM_THU 5.1) | P1; CI run `50645296882` (hiện tại), `50643039793`, `50644459573`, job Web — Playwright E2E |
 | E2E không stub | 2/2 passed × 3 lượt liên tiếp (retries 0) + E4 2/2 | E1–E4, `docs/30-test-execution/e2e/README.md` |
 | k6 (Commerce local) | 57 455 request, 0 lỗi, 7/7 ngưỡng đạt; p95 245.52 / 178.03 / 340.63 ms | K1, `docs/30-test-execution/perf/README.md`; ngưỡng commit `c7a0719` trước lần chạy |
 | Worker offline | p50 0.362 ms, p95 1.047 ms, p99 2.573 ms, 2157 comment/s | B1, `docs/30-test-execution/perf/worker-bench-offline.json` |
@@ -65,4 +65,4 @@ Số dòng là dòng sau khi sửa.
 Không sửa (đã kiểm, khớp nguồn): mutation 94.1/93.8 và phân nhóm 47 mutant (KIEM_THU 3.5 = TEST_PLAN F); V(G) 4/9/5 (CFG.md, KIEM_THU, RUBRIC_GAP); k6 và worker offline (perf/README = night-runs = KIEM_THU); 27 REQ / 46 REQ / 80 ca; coverage worker W4 ở mọi file.
 
 ## 3. Placeholder còn lại
-- `[CI PR#103]` – số pytest worker trên CI sau commit soát số liệu này (lượt trước đỏ 1 test tài liệu).
+- (đã điền) `[CI PR#103]` → CI run `50645296882` (HEAD `25fdda3`): cả 6 job xanh, pytest worker 1140 passed.
