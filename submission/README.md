@@ -7,6 +7,7 @@
 | Pull request | https://github.com/DaiNghia800/livestream-ai-commerce/pull/103 (`chore/ai-worker-report-outline` → `dev`) |
 | Nhánh / commit | `chore/ai-worker-report-outline`; bộ nộp nằm ở commit thêm thư mục `submission/` (ngay sau `cee662a`, xem `git log -- submission`) |
 | CI tham chiếu | run `50645296882` (HEAD `25fdda3`) – cả 6 job xanh: https://github.com/DaiNghia800/livestream-ai-commerce/actions/runs/50645296882 |
+| CI của commit bộ nộp | run `50647760813` trên `7714b05` (commit thêm `submission/`) – 6/6 job xanh, số test/coverage giống hệt `50645296882` (1140 / 1724 / 361 passed + 13 skipped; `All files` 94.14 / 90.29 / 96.58 / 94.14): https://github.com/DaiNghia800/livestream-ai-commerce/actions/runs/50647760813 ; run `50648320398` trên `8a4ae33` – 6/6 job xanh |
 | Link Google Sheets (Test Plan, RTM, Test Case) | [EM ĐIỀN] |
 
 ## 1. File nộp
@@ -82,7 +83,7 @@ python -X utf8 services/ai-worker/scripts/run_mutation.py                # mutat
 
 ## 4. Xem CI
 - Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) – commitlint, Gitleaks, web typecheck + lint, Playwright build + test, pytest worker, Commerce typecheck + `test:coverage`.
-- Kết quả: tab **Actions** của repo hoặc tab **Checks** của PR #103; run tham chiếu `50645296882`.
+- Kết quả: tab **Actions** của repo hoặc tab **Checks** của PR #103; run tham chiếu `50645296882`; commit bộ nộp `7714b05`: run `50647760813` (6/6 xanh); `8a4ae33`: run `50648320398` (6/6 xanh). Kiểm: `gh run view <id> --json conclusion,headSha,jobs`.
 - Không có trong CI: E2E không stub, k6, mutation, coverage worker, `tests/contracts/` (schema đề xuất), test `services/realtime`.
 
 ## 5. Dựng lại PDF

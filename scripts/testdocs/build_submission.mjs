@@ -50,13 +50,19 @@ h2 { font-size: 15pt; border-bottom: 1px solid #999; padding-bottom: 2px; margin
 h3 { font-size: 12.5pt; } h4 { font-size: 11pt; }
 h1, h2, h3, h4 { page-break-after: avoid; }
 table { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin: 0.6em 0; table-layout: auto; }
-th, td { border: 1px solid #888; padding: 3px 5px; vertical-align: top; word-break: break-word; overflow-wrap: anywhere; }
+th, td { border: 1px solid #888; padding: 3px 5px; vertical-align: top; word-break: normal; overflow-wrap: break-word; }
+table.wide { font-size: 7pt; }
+table.wide th, table.wide td { padding: 2px 3px; overflow-wrap: break-word; }
+table.wide code { overflow-wrap: break-word; }
+table.long { page-break-inside: auto; break-inside: auto; }
+table.wide code { font-size: 6.5pt; }
 th { background: #eee; }
 tr { page-break-inside: avoid; }
 code { font-family: Consolas, "Courier New", monospace; font-size: 8.5pt; background: #f3f3f3; padding: 0 2px; overflow-wrap: anywhere; }
 pre { background: #f6f6f6; border: 1px solid #ddd; padding: 6px; font-size: 8pt; white-space: pre-wrap; word-break: break-word; }
 pre code { background: none; }
-img { max-width: 100%; height: auto; display: block; margin: 0.6em auto; page-break-inside: avoid; }
+img { max-width: 100%; max-height: 230mm; height: auto; object-fit: contain; display: block; margin: 0.6em auto; }
+img, figure, pre, table { page-break-inside: avoid; break-inside: avoid; }
 blockquote { border-left: 3px solid #aaa; margin-left: 0; padding-left: 10px; color: #333; }
 `;
 
@@ -75,10 +81,33 @@ for (const name of ["KIEM_THU", "PROJECT1"]) {
   const src = join(root, "docs", "50-reports", `${name}.md`);
   const input = join(work, `in_${name}.md`);
   const rendered = join(work, `${name}.md`);
-  copyFileSync(src, input);
+  // Ảnh tham chiếu tương đối (vd img/k6-latency.png) -> đường dẫn file tuyệt đối, vì .md được dựng ở thư mục work.
+  const srcDir = join(root, "docs", "50-reports");
+  const md = readFileSync(src, "utf8").replace(/!\[([^\]]*)\]\((?!https?:|file:|\/)([^)\s]+)\)/g, (_, alt, rel) => {
+    const abs = resolve(srcDir, rel);
+    if (!existsSync(abs)) {
+      console.error(`Thiếu ảnh ${abs}`);
+      process.exit(1);
+    }
+    return `![${alt}](${pathToFileURL(abs).href})`;
+  });
+  writeFileSync(input, md, "utf8");
   // mermaid-cli thay mỗi khối ```mermaid bằng ảnh PNG (scale 2, nền trắng) cạnh file .md đầu ra.
   run(bin("mmdc"), ["-i", input, "-o", rendered, "-e", "png", "-s", "2", "-b", "white"]);
-  const body = marked.parse(readFileSync(rendered, "utf8"), { gfm: true });
+  // Bảng rộng (> 8 cột, vd bảng quyết định 14 cột) gắn class "wide": chữ nhỏ hơn và cho xuống dòng
+  // sau dấu "_" (thẻ <wbr>) thay vì bẻ từng ký tự. Bảng dài (> 15 dòng) gắn "long" để được ngắt trang,
+  // tránh để trống gần cả trang vì quy tắc break-inside: avoid.
+  const body = marked
+    .parse(readFileSync(rendered, "utf8"), { gfm: true })
+    .replace(/<table>([\s\S]*?)<\/table>/g, (whole, inner) => {
+      const head = inner.match(/<tr>([\s\S]*?)<\/tr>/);
+      const cols = head ? (head[1].match(/<th[\s>]/g) || []).length : 0;
+      const rows = (inner.match(/<tr>/g) || []).length;
+      const classes = [cols > 8 ? "wide" : "", rows > 15 ? "long" : ""].filter(Boolean);
+      if (!classes.length) return whole;
+      const body = cols > 8 ? inner.replace(/>([^<]*)</g, (_, t) => `>${t.replace(/_/g, "_<wbr>")}<`) : inner;
+      return `<table class="${classes.join(" ")}">${body}</table>`;
+    });
   const html = join(work, `${name}.html`);
   writeFileSync(
     html,

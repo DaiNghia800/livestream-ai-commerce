@@ -14,10 +14,11 @@
 | Coverage Commerce (CI) | **lệnh 94.14%, nhánh 90.29%, hàm 96.58%, dòng 94.14%** (cổng CI 90%) | CI run `50645296882`, dòng `All files` của `npm run test:coverage` |
 | Coverage Commerce (local, chỉ tham khảo) | lệnh 18383/19327 (95.11%), nhánh 4430/4915 (90.13%), hàm 924/961 (96.14%) – Windows đếm đôi `e:\`/`E:\`, đã gộp bằng `scripts/testdocs/merge_coverage_case.cjs` | lượt C10 |
 | Web (Playwright, API stub) | 374 lượt: 359 passed, 13 skipped, 0 failed, 2 flaky (đỏ rồi xanh khi retry). CI run `50645296882` (`25fdda3`): 361 passed, 13 skipped, 0 flaky (run `50643039793`: 360 passed, 1 flaky) | lượt P1; CI |
-| E2E không stub | 2/2 passed × 3 lượt liên tiếp (retries 0) | E1–E3, [e2e/README.md](../30-test-execution/e2e/README.md) |
+| E2E không stub | 2/2 passed × 3 lượt liên tiếp (retries 0); lượt E4 2 passed (reporter JSON, nguồn kết quả TC-080) | E1–E4, [e2e/README.md](../30-test-execution/e2e/README.md) |
 | k6 (Commerce local) | 57 455 request, 0 lỗi, 7/7 ngưỡng đạt (ngưỡng commit `c7a0719` trước lần chạy) | K1, [perf/README.md](../30-test-execution/perf/README.md) |
 | Mutation (2 module lõi) | điểm thường 94.1%, điểm chặt 93.8% – **đo trước đêm** (`d6c8163`); 2 module đích không đổi từ commit đó (`git log d6c8163..HEAD` rỗng) | TEST_PLAN phụ lục F, G.3 |
 | Lỗi | 25 (Cao 10, TB 7, Thấp 8): 21 đã sửa, 3 mở (D-09, D-23, D-25), 1 chuyển TD-19 | DEFECTS.md D-01..D-25, TEST_PLAN G.4 |
+| CI của bộ nộp | run `50647760813` trên commit `7714b05` (commit thêm `submission/`) – **6/6 job xanh**, cùng số với `50645296882`: pytest 1140 passed; Commerce 103 file / 1724 passed, `All files` 94.14 / 90.29 / 96.58 / 94.14; Playwright 361 passed, 13 skipped. Run `50648320398` trên `8a4ae33` – 6/6 job xanh | `gh run view <id> --json conclusion,headSha,jobs`; `gh run view 50647760813 --log` |
 | Yêu cầu truy vết | 27 yêu cầu có test; 2 yêu cầu thuộc Commerce không có test tự động trong bộ worker (đã có ca Commerce trong workbook) | TEST_PLAN phụ lục D; workbook sheet RTM |
 | Workbook test case | 80 ca: Pass 78, Pass (chạy tay – k6, đo worker) 2, Expected fail 0, Fail 0, Chưa có test 0; kỹ thuật EP 46, BVA 19, DT 8, CFG 5, không áp dụng 2 | [test-cases.xlsx](../20-test-design/test-cases.xlsx) sheet TestCases |
 
@@ -151,15 +152,16 @@ Toàn bộ: 5 trường đầu vào (mã, số lượng, từ chốt, màu, size
 | EC-Q8 | hai số lượng | Không hợp lệ | `Chốt A12 2 cái 3 cái` | `needs_clarification` + `ambiguous_quantity` |
 | EC-Q10 | số viết bằng chữ | Không hợp lệ | `Chốt A12 hai cái` | `needs_clarification` + `missing_quantity`, `uncertain_intent` |
 
-Ca test (một ca cho mỗi lớp, tất cả trong `test_equivalence_classes.py::test_code_quantity_and_keyword_classes[<mã lớp>]`; ca workbook tương ứng TC-005, TC-006, TC-007):
+Ca test (một ca cho mỗi lớp, tất cả trong `test_equivalence_classes.py::test_code_quantity_and_keyword_classes[<mã lớp>]`). Ca workbook (sheet TestCases) có cùng lớp: TC-005 (EC-Q4), TC-006 (EC-Q7), TC-007 (EC-Q8); lớp không có ca workbook riêng ghi "–" (số 0 có ca biên TC-013 ở mục 3.2):
 
-| Ca | Lớp phủ | Dữ liệu | Mong đợi | Thực tế (W4) |
-|---|---|---|---|---|
-| EP-1 | EC-Q1 | `Chốt A12 3 cái` | `purchase_candidate`, 3 | Pass |
-| EP-2 | EC-Q4 | `Chốt A12` | `missing_quantity` | Pass |
-| EP-3 | EC-Q5 | `Chốt A12 0 cái` | `invalid_quantity` (TC-006) | Pass |
-| EP-4 | EC-Q8 | `Chốt A12 2 cái 3 cái` | `ambiguous_quantity` (TC-007) | Pass |
-| EP-5 | EC-Q10 | `Chốt A12 hai cái` | `missing_quantity` (TC-005) | Pass |
+| Ca | Lớp phủ | Dữ liệu | Mong đợi | Thực tế (W4) | Workbook |
+|---|---|---|---|---|---|
+| EP-1 | EC-Q1 | `Chốt A12 3 cái` | `purchase_candidate`, 3 | Pass | – |
+| EP-2 | EC-Q4 | `Chốt A12` | `missing_quantity` | Pass | TC-005 |
+| EP-3 | EC-Q5 | `Chốt A12 0 cái` | `invalid_quantity` | Pass | – (biên: TC-013) |
+| EP-4 | EC-Q7 | `Chốt A12 1.5 cái` | `invalid_quantity` | Pass | TC-006 |
+| EP-5 | EC-Q8 | `Chốt A12 2 cái 3 cái` | `ambiguous_quantity` | Pass | TC-007 |
+| EP-6 | EC-Q10 | `Chốt A12 hai cái` | `missing_quantity` | Pass | – |
 
 Nguyên tắc chọn: các lớp không hợp lệ được thử **riêng từng lớp** (mỗi ca chỉ một trường sai) để biết lý do nào sinh ra `reason_codes` nào.
 
@@ -175,8 +177,8 @@ flowchart LR
 
 | Ca | Vị trí biên | Dữ liệu (`Chốt A12 <x> cái`) | Mong đợi | Test (`test_boundaries.py::test_quantity_boundaries[...]`) | Workbook |
 |---|---|---|---|---|---|
-| BVA-1 | min−2 | −1 | `needs_clarification`, `invalid_quantity`, quantity `null` | `min-2: -1` | TC-013 |
-| BVA-2 | min−1 | 0 | `needs_clarification`, `invalid_quantity` | `min-1: 0` | – |
+| BVA-1 | min−2 | −1 | `needs_clarification`, `invalid_quantity`, quantity `null` | `min-2: -1` | – |
+| BVA-2 | min−1 | 0 | `needs_clarification`, `invalid_quantity` | `min-1: 0` | TC-013 |
 | BVA-3 | min | 1 | `purchase_candidate`, 1 | `min: 1` | TC-014 |
 | BVA-4 | min+1 | 2 | `purchase_candidate`, 2 | `min+1: 2` | – |
 | BVA-5 | max−1 | 99 | `purchase_candidate`, 99 | `max-1: 99` | – |
@@ -213,10 +215,10 @@ Rút gọn: 5 điều kiện cho tối đa 2 × 3 × 4 × 2 × 3 = 144 tổ hợ
 | R1 | `test_apply_decision_table[R1]` | TC-023 |
 | R2 | `test_apply_decision_table[R2]` | TC-024 |
 | R3 | `test_apply_decision_table[R3]` | TC-025 |
-| R6 | `test_apply_decision_table[R6]` | TC-026 |
+| R7 | `test_apply_decision_table[R7]` | TC-026 |
 | R9 | `test_apply_decision_table[R9]` | TC-027 |
 | R12 | `test_apply_decision_table[R12]` | TC-028 |
-| R4, R5, R7, R8, R10, R11, R13 | `test_apply_decision_table[<cột>]` | – |
+| R4, R5, R6, R8, R10, R11, R13 | `test_apply_decision_table[<cột>]` | – |
 
 Bảng quyết định thứ hai (M11.7, phía Commerce): `allowsSelfHeal(reason_codes)` – 6 tổ hợp cho phép, 13 reason chặn, 4 dạng dữ liệu lạ (`services/commerce/tests/unit/orders/self-heal-reason-codes.test.ts`, 37 ca – nguồn TECH_DEBT TD-18).
 
@@ -320,7 +322,7 @@ Tổng Commerce 1065 + 467 + 192 = 1724 = số CI run `50645296882`.
 - **Giới hạn:** unit Commerce dùng `pg` giả nên không bắt được lỗi SQL/ràng buộc (để cho integration); test worker hermetic (`conftest.py` chặn socket, `time.sleep`, xoá key AI) nên không kiểm Gemini thật.
 
 ### 4.2 Integration test
-- **Công cụ:** pytest (worker trong process: CLI + processor + SDK thật với transport HTTP trong bộ nhớ); Vitest + PostgreSQL 16 thật (Commerce, `services/commerce/tests/integration/`, 34 file dùng Supertest trên app nối DB).
+- **Công cụ:** pytest (worker trong process: CLI + processor + SDK thật với transport HTTP trong bộ nhớ); Vitest + PostgreSQL 16 thật (Commerce, `services/commerce/tests/integration/`: 35 file `*.test.ts`, trong đó 32 file dùng Supertest trên app nối DB – đếm bằng `git ls-files` + grep `supertest`).
 - **Lý do chọn (so với JUnit):** giáo trình dùng JUnit kèm DB test (ví dụ DBUnit/Testcontainers). Ở đây giữ cùng framework với unit (pytest/Vitest) để một lệnh chạy cả hai mức và chung báo cáo coverage; DB là Postgres thật (cùng bản với production) thay vì DB nhúng, vì lỗi cần bắt là khoá dòng, ràng buộc unique và giao dịch outbox – DB nhúng không mô phỏng đúng.
 - **Phạm vi:** worker 188 ca (processor, CLI, golden). Commerce 467 ca: luồng đơn nháp, giữ tồn kho song song, outbox, thanh toán sandbox, consumer kết quả AI. **Liên service bằng golden file**: 8 output thật của worker (`services/ai-worker/scripts/generate_golden.py` → `services/commerce/tests/fixtures/ai-worker-golden/*.json`: `valid-order`, `several-sizes`, `several-colors`, `several-codes`, `conditional`, `no-purchase`, `quantity-zero`, `quantity-101`) đưa vào cả hai consumer Commerce với DB thật (`tests/integration/orders/ai-worker-golden.integration.test.ts`, 21 ca).
 - **Cách chạy:**
@@ -335,7 +337,7 @@ Tổng Commerce 1065 + 467 + 192 = 1724 = số CI run `50645296882`.
 - **Giới hạn:** không có SQS/Lambda thật – message được đưa thẳng vào consumer; test phụ thuộc trạng thái DB và tải máy (D-23, mục 5.1) nên phải chạy trên DB mới tạo và không chạy việc nặng song song.
 
 ### 4.3 API test (và contract test)
-API test trong repo được xác định bằng grep: 13 file `services/commerce/tests/api/**/*.api.test.ts` import `supertest` và gọi `createApp(...)` của Express với repository trong bộ nhớ (`InMemoryLivestreamRepository`, `InMemoryIvsService`…), gửi request HTTP thật vào router và kiểm status, body, header. (34 file integration khác cũng dùng Supertest nhưng nối DB thật, tính ở mục 4.2.)
+API test trong repo được xác định bằng grep: 13 file `services/commerce/tests/api/**/*.api.test.ts` import `supertest` và gọi `createApp(...)` của Express với repository trong bộ nhớ (`InMemoryLivestreamRepository`, `InMemoryIvsService`…), gửi request HTTP thật vào router và kiểm status, body, header. (32 trong 35 file integration cũng dùng Supertest nhưng nối DB thật, tính ở mục 4.2.)
 - **Công cụ:** Supertest 7 + Vitest (HTTP Commerce); pytest + bản sao schema zod của Commerce (`services/ai-worker/tests/test_contracts.py`, contract message SQS worker → Commerce).
 - **Lý do chọn (so với công cụ giáo trình):** giáo trình minh hoạ API test bằng Postman/REST Assured (Java, chạy trên JUnit). Supertest là tương đương REST Assured cho Node: gọi app Express **trong process** (không cần mở cổng, không cần server chạy sẵn), nên chạy trong CI cùng lệnh `npm run test:coverage` và được tính coverage; Postman cần server chạy sẵn và không đóng góp coverage. Worker không có HTTP, giao tiếp qua SQS, nên "API" của nó là **hợp đồng message** – kiểm bằng contract test.
 - **Phạm vi:** xác thực (`auth.api.test.ts`: đăng ký, đăng nhập, từ chối sai mật khẩu – TC-070, TC-071), livestream (tạo/sửa/xoá/liệt kê, báo cáo, chat), comment (`livestream-comments.api.test.ts`: 401 không token, 400 sai dữ liệu, 201 và đẩy `comment.created` vào SQS giả – TC-051..TC-054), sản phẩm và lỗi sản phẩm, tồn kho, presign upload. Contract: envelope `comment.analyzed` và `ai-worker.intent-result` của worker so với schema zod phía Commerce (ca `qty_over_limit`, `qty_zero`, `qty_negative`), example trong `contracts/examples/`.
@@ -360,7 +362,7 @@ API test trong repo được xác định bằng grep: 13 file `services/commerc
   NEXT_PUBLIC_COMMERCE_API_URL=http://localhost:8100 npm run build
   npx playwright test -c playwright.e2e.config.ts --reporter=list
   ```
-- **Kết quả:** UI P1 – 374 lượt: 359 passed, 13 skipped (có lý do trong code: 12 `cart-drawer.spec.ts` chờ nối giỏ server, 1 `review-queue.spec.ts` trên mobile), 0 failed, 2 flaky; CI `50645296882`: 361 passed, 13 skipped, 0 flaky (flaky `customer-livestream.spec.ts:647` ở các run trước – mục 5.1). E2E – 2/2 passed ở 3 lượt liên tiếp E1–E3 (13.4 s, 12.1 s, 13.1 s), log `docs/30-test-execution/e2e/run1.txt`..`run3.txt`.
+- **Kết quả:** UI P1 – 374 lượt: 359 passed, 13 skipped (có lý do trong code: 12 `cart-drawer.spec.ts` chờ nối giỏ server, 1 `review-queue.spec.ts` trên mobile), 0 failed, 2 flaky; CI `50645296882`: 361 passed, 13 skipped, 0 flaky (flaky `customer-livestream.spec.ts:647` ở các run trước – mục 5.1). E2E – 2/2 passed ở 3 lượt liên tiếp E1–E3 (13.4 s, 12.1 s, 13.1 s), log `docs/30-test-execution/e2e/run1.txt`..`run3.txt`; lượt E4 (2 passed, reporter JSON) cấp kết quả cho ca TC-080 của workbook.
 - **Giới hạn:** UI test stub API nên chỉ kiểm giao diện, không kiểm tích hợp; E2E không stub chỉ phủ luồng xác thực – luồng đặt hàng từ comment cần SQS/worker, đã phủ ở integration golden thay vì qua trình duyệt; E2E không chạy trong CI; trace E2E chứa token thật nên không commit.
 
 ### 4.5 Performance test (k6)
@@ -393,10 +395,10 @@ API test trong repo được xác định bằng grep: 13 file `services/commerc
 ### 5.1 Bảng pass / fail (expected fail tách cột)
 | Bộ test | Lượt / nguồn | Pass | Fail | Expected fail (`it.fails` / `xfail`) | Skip | Flaky | Ghi chú |
 |---|---|---|---|---|---|---|---|
-| AI Worker (pytest) | W4 | 1140 | 0 | 0 | 0 | – | 109 s; unit 927, integration 188, package 12, doc 13. CI `50645296882`: 1140 passed |
-| Commerce (Vitest) | CI `50645296882` | 1724 | 0 | 0 | 0 | – | 103 file; local C10 cùng số (434 s): unit 1065, integration 467, API 192 |
+| AI Worker (pytest) | W4 | 1140 | 0 | 0 | 0 | – | 109 s; unit 927, integration 188, package 12, doc 13. CI `50645296882` và `50647760813`: 1140 passed |
+| Commerce (Vitest) | CI `50645296882` (= `50647760813`) | 1724 | 0 | 0 | 0 | – | 103 file; local C10 cùng số (434 s): unit 1065, integration 467, API 192 |
 | ↳ Golden liên service (trong Commerce) | C10 / CI | 21 | 0 | 0 | 0 | – | Lượt M11.3 trước khi sửa TD-18: 13 pass + **4 expected fail** |
-| Web Playwright (API stub) | P1 | 359 | 0 | 0 | 13 | 2 | 374 lượt; flaky = đỏ lần 1, xanh khi retry (tranh chấp tài nguyên). CI `50645296882`: 361 passed, 13 skipped, 0 flaky; CI `50643039793`: 360 passed, 1 flaky |
+| Web Playwright (API stub) | P1 | 359 | 0 | 0 | 13 | 2 | 374 lượt; flaky = đỏ lần 1, xanh khi retry (tranh chấp tài nguyên). CI `50645296882` và `50647760813`: 361 passed, 13 skipped, 0 flaky; CI `50643039793`: 360 passed, 1 flaky |
 | E2E không stub | E1–E3 | 2 × 3 | 0 | 0 | 0 | 0 | retries 0; lần thử trước E1 đỏ do locator của test (khớp thêm `__next-route-announcer__`), đã ghi lại |
 | k6 | K1 | 7/7 ngưỡng | 0 | – | – | – | 57 455 request, 0 lỗi |
 
@@ -406,7 +408,7 @@ Các lượt đỏ trong đêm, giữ lại để minh bạch: C1 (11 fail – d
 
 Test flaky trên CI (chưa sửa): `apps/web/tests/customer-livestream.spec.ts:647` – flaky ở run `50643039793` (đỏ lượt 1, xanh khi retry); ở run `50644459573` (`2904aa5`, commit không sửa code ứng dụng) fail **cả 2 lượt** (lượt đầu + retry) nên job Web Playwright đỏ; lượt chạy lại bị hủy vì có push mới; run sau đó `50645296882` (`25fdda3`) xanh, 0 flaky. Kết luận: test flaky (cùng nhóm với D-23 – test phụ thuộc tải máy/thời gian), không mở D-xx mới để giữ số đếm lỗi; chưa sửa, cần chủ Web xem lại chờ/locator của test này.
 
-Trạng thái CI của PR #103 (lịch sử): run `50643039793` (`b382701`) – job Commerce, Web Playwright, Web lint, commitlint xanh; job AI Worker đỏ 1 test tài liệu (bảng G.4 chưa có D-25, sửa ở `748c881`) và Gitleaks đỏ (D-25, xử lý ở `2904aa5`). Run `50644459573` (`2904aa5`) – AI Worker, Commerce, Gitleaks xanh; Web Playwright đỏ do test flaky nói trên. **Hiện tại:** run `50645296882` (HEAD `25fdda3`) – **cả 6 job xanh** (pytest worker 1140 passed; Commerce 1724 test / 103 file, coverage 94.14 / 90.29 / 96.58 / 94.14; Playwright 361 passed, 13 skipped, 0 flaky; Gitleaks xanh).
+Trạng thái CI của PR #103 (lịch sử): run `50643039793` (`b382701`) – job Commerce, Web Playwright, Web lint, commitlint xanh; job AI Worker đỏ 1 test tài liệu (bảng G.4 chưa có D-25, sửa ở `748c881`) và Gitleaks đỏ (D-25, xử lý ở `2904aa5`). Run `50644459573` (`2904aa5`) – AI Worker, Commerce, Gitleaks xanh; Web Playwright đỏ do test flaky nói trên. **Hiện tại:** run `50645296882` (HEAD `25fdda3`) – **cả 6 job xanh** (pytest worker 1140 passed; Commerce 1724 test / 103 file, coverage 94.14 / 90.29 / 96.58 / 94.14; Playwright 361 passed, 13 skipped, 0 flaky; Gitleaks xanh). **Commit chứa bộ nộp:** run `50647760813` (HEAD `7714b05`, commit thêm `submission/`) – 6/6 job xanh, số test và coverage giống hệt `50645296882` (đọc dòng `passed` và `All files` từ `gh run view 50647760813 --log`); run `50648320398` (HEAD `8a4ae33`) – 6/6 job xanh.
 
 ### 5.2 Báo cáo Code Coverage (> 90%)
 | Thành phần | Lệnh | Nhánh | Hàm | Dòng | Nguồn |
@@ -414,11 +416,25 @@ Trạng thái CI của PR #103 (lịch sử): run `50643039793` (`b382701`) – 
 | AI Worker (toàn code, bỏ `tests/`) | 1209/1267 (95.4%) | 387/424 (91.3%) | – | – | W4, đo local (CI không đo coverage worker) |
 | ↳ `intent_policy.py` | 83/83 | 46/46 (100%) | – | – | W4 |
 | ↳ `parse_intent.py` | 159/162 | 52/54 (96.3%) | – | – | W4 |
-| **Commerce (CI, số chính thức)** | **94.14%** | **90.29%** | **96.58%** | **94.14%** | CI `50645296882`, cổng 90% |
+| **Commerce (CI, số chính thức)** | **94.14%** | **90.29%** | **96.58%** | **94.14%** | CI `50645296882` (= `50647760813` trên commit bộ nộp `7714b05`), cổng 90% |
 | Commerce (local, tham khảo) | 18383/19327 (95.11%) | 4430/4915 (90.13%) | 924/961 (96.14%) | 95.11% | C10, gộp `e:`/`E:` |
 
 - **Worker:** lệnh `python -B -m pytest services/ai-worker/tests --cov=services/ai-worker --cov-branch` (TEST_PLAN phụ lục E), đo local. Trước đêm 355/402 nhánh (88.3%, W2); M11.5 thêm 27 test (`gemini_rest` 12/20 → 20/20, `sqs_worker` 4/10 → 9/10); mẫu số tăng vì 2 script mới (`bench_offline.py`, `generate_golden.py`) được giữ lại trong phép đo, không loại file nào.
 - **Commerce:** số chính thức là CI Linux (run `50645296882`, cùng số với run `50643039793`; nhánh 90.29%, dư 0.29 điểm so với cổng 90%). **Cách đo số local:** trên Windows báo cáo V8 đếm mỗi file hai lần (đường dẫn `e:\…` và `E:\…`, khác hoa/thường ký tự ổ đĩa; 135 file), một bản 0%, nên tổng gốc sai (47.55%) và lệnh thoát mã 1 vì ngưỡng. Số local C10 là sau khi gộp theo đường dẫn chữ thường bằng `istanbul-lib-coverage` (`node scripts/testdocs/merge_coverage_case.cjs <coverage-final.json>`), chạy Node 20 (CI Node 22) – chỉ để tham khảo, nhánh thấp hơn CI 0.16 điểm. Cả hai số đều sát ngưỡng – mọi thay đổi Commerce phải kèm test đủ nhánh.
+- **Minh chứng – trích log CI thật** (run `50647760813`, commit `7714b05`, job "Commerce — Vitest", lấy bằng `gh run view 50647760813 --log`, đã bỏ mã màu ANSI và tiền tố thời gian; tên thư mục bị Vitest cắt bằng `...`):
+  ```text
+   Test Files  103 passed (103)
+        Tests  1724 passed (1724)
+  -------------------|---------|----------|---------|---------|
+  File               | % Stmts | % Branch | % Funcs | % Lines |
+  -------------------|---------|----------|---------|---------|
+  All files          |   94.14 |    90.29 |   96.58 |   94.14 |
+   src               |   95.89 |    88.11 |     100 |   95.89 |
+   ...les/order/jobs |    88.9 |    83.39 |   89.13 |    88.9 |
+   ...order/services |   98.03 |    92.91 |     100 |   98.03 |
+   src/shared/queue  |     100 |    96.29 |     100 |     100 |
+  ```
+  Cùng run, job "AI Worker — Pytest": `1140 passed in 5.54s`; job "Web — Playwright E2E": `361 passed (3.2m)`, `13 skipped`.
 - Lịch sử CI: run `50643039793` (`b382701`) cho cùng số coverage; run `50644459573` (`2904aa5`, commit chỉ sửa tài liệu, `.gitleaksignore` và 2 file summary k6, không sửa code) – số coverage không được chép (không dùng làm nguồn). Số chính thức: `50645296882` (`25fdda3`).
 
 ### 5.3 Kết quả kiểm thử tải / hiệu năng
@@ -431,6 +447,10 @@ Trạng thái CI của PR #103 (lịch sử): run `50643039793` (`b382701`) – 
 | `POST /api/livestreams/:id/comments` | 11 911 | 181.64 ms | 340.63 ms | 433.86 ms | 647.09 ms | Đạt | 0.00% – Đạt |
 | Check `201` đường ghi (ngưỡng > 99%) | | | | | | 100.00% – Đạt | |
 | **Tổng** | 57 455 request (gồm 4 của `setup()`) | | | | | **7/7 ngưỡng đạt** | 0 lỗi |
+
+![Biểu đồ p50/p95/p99 theo endpoint, lượt K1](img/k6-latency.png)
+
+*Hình: độ trễ p50/p95/p99 của 3 endpoint (lượt K1), đường đứt là ngưỡng p95 < 500 ms. Dựng bằng `python -X utf8 scripts/testdocs/plot_k6.py` từ `k6-load-summary.json` (metric `http_req_duration{endpoint:…}`, khoá `med`, `p(95)`, `p(99)`).*
 
 Ngưỡng ghi ở TEST_PLAN 6.1 và commit `c7a0719` trước lần chạy; không sửa sau khi có kết quả. Lượt thử đầu (phiên `scheduled`, `setup()` dừng do 409 `MerchantAlreadyLiveError`) **không hợp lệ** và không dùng – k6 vẫn in ✓ khi không có mẫu nào, nên phải đọc số request.
 
@@ -491,7 +511,7 @@ Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11
 ## 6. Kết luận
 
 ### 6.1 Đánh giá chất lượng hệ thống
-- **Đạt tiêu chí ra:** 0 fail ở cả ba bộ (Worker 1140, Commerce 1724, Web 359 + 13 skip); coverage worker lệnh 95.4% / nhánh 91.3% (local W4), Commerce lệnh 94.14% / nhánh 90.29% (CI `50645296882`); k6 đạt 7/7 ngưỡng định trước; E2E thật xanh 3 lượt liên tiếp.
+- **Đạt tiêu chí ra:** 0 fail ở cả ba bộ (Worker 1140, Commerce 1724, Web 361 passed + 13 skip ở CI `50645296882`/`50647760813`; lượt local P1: 359 passed, 13 skip, 2 flaky); coverage worker lệnh 95.4% / nhánh 91.3% (local W4), Commerce lệnh 94.14% / nhánh 90.29% (CI `50645296882`); k6 đạt 7/7 ngưỡng định trước; E2E không stub xanh 3 lượt liên tiếp E1–E3, cộng lượt E4 (2 passed, reporter JSON – kết quả ca TC-080 trong workbook lấy từ lượt E4, [2026-12-19-night-runs.md](../30-test-execution/2026-12-19-night-runs.md)).
 - **Điểm mạnh:** logic quyết định của worker được phủ đủ ba kỹ thuật hộp đen, CFG cho mọi đường cơ sở, nhánh 100% ở `intent_policy.py` và mutation điểm chặt 93.8% (`d6c8163`); cả 10 lỗi mức Cao đã sửa, mỗi lỗi có test hồi quy.
 - **Điểm yếu còn lại:** nhánh Commerce chỉ dư 0.29 điểm so với cổng CI; TD-20 vẫn có thể tạo đơn cho comment mà worker đã hỏi lại; test integration Commerce phụ thuộc môi trường (D-23); chưa kiểm AI thật, AWS thật, độ trễ SQS/Lambda. Hệ thống đủ tốt cho demo và staging có giám sát, chưa đủ để coi là an toàn hoàn toàn cho production khi job reconciler bật.
 
@@ -509,6 +529,7 @@ Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11
 - **D-23:** tạo user riêng trong `beforeAll`, TRUNCATE trước khi chạy, nới ngưỡng thời gian tuyệt đối (cần chủ Commerce).
 - System test trên staging khi được duyệt (M6): SQS/Lambda thật, đo tải có độ trễ SQS; DLQ (TD-13).
 - E2E không stub cho luồng comment → đơn khi có worker chạy local; đưa E2E vào CI.
+- Hiệu năng: hiện chỉ có **một lượt load 20 VU** (K1). Cần thêm kịch bản stress / ramp / spike / soak (`ramping-vus`, `ramping-arrival-rate`) để tìm điểm gãy, và lặp lại nhiều lượt để lấy khoảng dao động (min–max, độ lệch) thay vì một số đơn lẻ.
 - Tăng biên an toàn nhánh Commerce trên 90%; đo coverage worker trong CI.
 
 Tài liệu vấn đáp (quyết định + câu hỏi dự kiến theo từng mốc): [HOC_VAN_DAP.md](HOC_VAN_DAP.md).

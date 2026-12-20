@@ -1,5 +1,7 @@
 # Đối chiếu yêu cầu đề môn Kiểm thử với bằng chứng hiện có
 
+> Ảnh chụp ngày 2026-12-19, số liệu hiện hành xem [SO_LIEU_DOI_CHIEU.md](SO_LIEU_DOI_CHIEU.md).
+
 Ngày lập: 2026-12-19. Hạn nộp 24/12, đóng băng code tối 22/12.
 
 > **Cập nhật 2026-12-20 (sau đêm M11.1–M11.8):** các khoảng trống của bảng dưới đã được xử lý – workbook 80 ca + RTM + TestPlan (M11.1), k6 7/7 ngưỡng và đo worker (M11.2), golden liên service (M11.3), CFG + V(G) (M11.4), coverage worker nhánh 91.3% (M11.5), E2E không stub (M11.6), TD-18/D-22/TD-16 (M11.7), TD-17 (M11.8). Số chốt và nguồn: [KIEM_THU.md](KIEM_THU.md), bảng đối chiếu [SO_LIEU_DOI_CHIEU.md](SO_LIEU_DOI_CHIEU.md) (Commerce CI run `50643039793`: 1724 test, nhánh 90.29%). Bảng dưới giữ nguyên làm ảnh chụp ngày 2026-12-19.

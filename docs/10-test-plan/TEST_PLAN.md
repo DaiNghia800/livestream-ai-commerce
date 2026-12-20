@@ -3,7 +3,7 @@
 Trạng thái: **đã hoàn thiện phần kế hoạch ở M2.1**. Các phụ lục được điền dần theo mốc trong [PROGRESS.md](../90-project/PROGRESS.md).
 
 ## 1. Định danh
-- Mã: TP-AIW-01. Phiên bản 0.2 (2026-12-16). Bản 0.1 (2026-12-12) chỉ có khung.
+- Mã: TP-AIW-01. Phiên bản 0.3 (2026-12-20): mở rộng phạm vi sang toàn hệ thống (Commerce, Web, hiệu năng – M11), trùng phiên bản ở sheet TestPlan của workbook (commit `ded036b`). Bản 0.2 (2026-12-16) chỉ AI Worker; bản 0.1 (2026-12-12) chỉ có khung.
 - Đối tượng: `services/ai-worker` (Python, không DB, không gọi Commerce trực tiếp trừ `catalogue.py`).
 - Nhánh: kế hoạch áp dụng cho code trên `dev` từ PR #94 trở đi; mỗi mốc làm trên nhánh `feat/ai-worker-m<N>-*`.
 
