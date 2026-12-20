@@ -3,3 +3,7 @@
 793f1fd43a0abf9a94877dd9e337988373443a15:services/commerce/tests/unit/orders/ai-results-consumer.job.test.ts:generic-api-key:157
 793f1fd43a0abf9a94877dd9e337988373443a15:services/commerce/tests/unit/orders/ai-results-consumer.job.test.ts:generic-api-key:197
 
+# D-25: JWT local (khoá ký của DB commerce_perf_db, hết hạn 2026-12-21 00:37) lọt vào summary k6 ở commit 526499b.
+# Đã che ở HEAD; lịch sử không viết lại (cấm force push) nên chỉ bỏ qua đúng 2 dấu vân tay này.
+526499b6bb30d316848f7342834abac2adafffcb:docs/30-test-execution/perf/k6-load-summary.json:jwt:3
+526499b6bb30d316848f7342834abac2adafffcb:docs/30-test-execution/perf/k6-smoke-summary.json:jwt:190

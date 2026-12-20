@@ -187,7 +187,7 @@
         }
     },
     "setup_data": {
-        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicm9sZSI6ImN1c3RvbWVyIiwidHlwZSI6ImFjY2VzcyIsImp0aSI6IjBiMGUwM2E5LTQ2MDgtNGM4OC05Yzc5LTVhYmFiOGEyYjYyMyIsImlhdCI6MTc5NzcwMTc5NiwiZXhwIjoxNzk3Nzg4MTk2fQ.THi4h3DfnNVgtdJKhm-D4CG3_B7RXE52Y--0522oxv8",
+        "token": "[REDACTED-D-25]",
         "userId": "1",
         "username": "K6 Perf"
     },

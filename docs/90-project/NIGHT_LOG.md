@@ -132,3 +132,19 @@ Bảng chỗ lệch và số chuẩn: [SO_LIEU_DOI_CHIEU.md](../50-reports/SO_LI
 - **TD-20 ghi theo quyết định leader 2026-12-20** (không sửa; severity Cao, priority Thấp; đánh đổi Zero-Drop; Hướng mở rộng) ở TECH_DEBT, DEFECTS (ghi chú, không thêm dòng D-xx để không đổi số đếm lỗi), KIEM_THU, TEST_PLAN G.4, PROGRESS, PROJECT1.
 - **Không sửa dòng Nhật ký có ngày và ảnh chụp có ngày** (bảng RUBRIC_GAP 2026-12-19, các mốc HOC_VAN_DAP, NIGHT_LOG phần trước) – đó là số tại thời điểm ghi; chỉ sửa câu khẳng định trạng thái hiện tại (PROGRESS "Trạng thái hiện tại"/"Task tiếp theo", PROJECT1 ch. 8–9, KIEM_THU).
 - **Không đụng `docs/30-test-execution/perf/*.json`, `.gitleaksignore`** (Gitleaks/D-25 do phiên chính xử lý).
+
+## Đêm 2026-12-20 – Việc 1: CI
+- PR #102 (nhánh này) đã merge; CI xanh cuối (run 50500628417) chạy trên `988652b`, **không** phủ 15 commit sau đó (gồm sửa code `4db5de7`, `2ebc2a9`). **Quyết định: mở PR draft #103 vào `dev`, không merge** – cách duy nhất để có số coverage từ CI cho HEAD (quy tắc: coverage lấy từ CI); PR draft không đổi gì trên `dev`.
+- CI run 50643039793 (HEAD `b382701`) **đỏ 2 job**:
+  1. *AI Worker — Pytest*: `test_report_defect_table_matches_defects_md` (6,0,0) ≠ (6,1,0) – `b382701` thêm D-25 vào DEFECTS.md nhưng không cập nhật bảng TEST_PLAN G.4. Sửa docs ở `748c881` (việc 2).
+  2. *Secret scan (Gitleaks)*: 2 finding rule `jwt` – đúng D-25, `docs/30-test-execution/perf/k6-load-summary.json:3` và `k6-smoke-summary.json:190`, commit `526499b`.
+- **Quyết định D-25: phương án (b)** (che token ở commit mới + bỏ qua đúng 2 dấu vân tay) – phương án (a) cần force push, bị cấm. Không sửa code ứng dụng, không sửa script k6 (không chạy lại k6 để kiểm chứng được). D-25 giữ trạng thái Mở vì token còn trong lịch sử.
+- Diff tối thiểu:
+  ```diff
+  # docs/30-test-execution/perf/k6-load-summary.json (dòng 3), k6-smoke-summary.json (dòng 190)
+  -        "token": "eyJhbGciOi…"
+  +        "token": "[REDACTED-D-25]"
+  # .gitleaksignore
+  +526499b6bb30d316848f7342834abac2adafffcb:docs/30-test-execution/perf/k6-load-summary.json:jwt:3
+  +526499b6bb30d316848f7342834abac2adafffcb:docs/30-test-execution/perf/k6-smoke-summary.json:jwt:190
+  ```
