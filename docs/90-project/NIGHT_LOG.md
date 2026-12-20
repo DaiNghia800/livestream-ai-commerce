@@ -148,3 +148,29 @@ Bảng chỗ lệch và số chuẩn: [SO_LIEU_DOI_CHIEU.md](../50-reports/SO_LI
   +526499b6bb30d316848f7342834abac2adafffcb:docs/30-test-execution/perf/k6-load-summary.json:jwt:3
   +526499b6bb30d316848f7342834abac2adafffcb:docs/30-test-execution/perf/k6-smoke-summary.json:jwt:190
   ```
+
+## Đêm 2026-12-20 – Việc 3–7 và tổng kết
+Mỗi việc do một subagent riêng làm; phiên chính điều phối, kiểm tra, theo dõi CI. Quyết định chính của từng việc (dạng **Quyết định** – lý do):
+
+- Việc 3 (KIEM_THU, `25fdda3`): **API test = 13 file `services/commerce/tests/api/**` (supertest + `createApp`, repo trong bộ nhớ)**; integration có supertest + DB thật tính vào Integration – tránh đếm trùng (1065 + 467 + 192 = 1724 khớp CI). **Nhãn Mermaid không dấu** – chắc chắn render được bằng mermaid-cli. **EP ghi 31 lớp** – đếm thực tế bảng TEST_PLAN C.2; số 32 trong RUBRIC_GAP là ảnh chụp cũ.
+- Việc 4 (PROJECT1, `cee662a`): **vai leader viết ở ngôi thứ ba + `[CẦN EM DUYỆT]`** – repo không ghi rõ ai là leader. **D-25 phương án (b) ghi là quyết định của lượt tự động**, không gán cho leader. Bảng 6 comment mẫu ở chương 1 được chạy lại offline (`use_ai=False`) trên `25fdda3` để có nguồn tái lập.
+- Việc 5 (gói nộp, `7714b05`): **bỏ md-to-pdf, dùng marked + puppeteer của mermaid-cli** – md-to-pdf lỗi ERR_REQUIRE_ESM trên Node 20.12; vẫn ra PDF thật, không phải lùi về HTML. Công cụ cài ngoài repo (`%TEMP%/pdfkit`); script tái lập `scripts/testdocs/build_submission.mjs`. **Test flaky `customer-livestream.spec.ts:647` không mở D-xx mới** – ghi cùng nhóm D-23 để không đổi số đếm lỗi đang bị test docs kiểm.
+- Việc 6 (HOC_VAN_DAP, `8a4ae33`): 51 câu (6/8/9/10/11/7), đủ 10 câu bắt buộc + 4 câu bẫy. **D-22 không tự gán priority** – DEFECTS.md không có cột priority.
+- Việc 7 (tự chấm): subagent chấm độc lập (chỉ đọc) ước lượng **~8.5/10 sau khi điền placeholder**; kiểm chéo 16 số, 15 khớp. Sửa ở `59c4b83`: ánh xạ mã TC trong ví dụ EP/BVA/DT, số file integration (35, 32 dùng supertest), lệnh docs test trong KICH_BAN_TEST, trích log CI + biểu đồ k6 (`scripts/testdocs/plot_k6.py`), CSS chống cắt hình CFG, TEST_PLAN v0.3, ghi chú ảnh chụp ở RUBRIC_GAP. **Bỏ qua sửa workbook TC-080** – script sinh workbook cần file kết quả gốc không còn trong repo; sửa tay trái quy tắc.
+
+### Sự cố CI trong đêm
+- Run 50644459573 (`2904aa5`): Playwright fail `customer-livestream.spec.ts:647` cả 2 lượt (test này đã flaky ở 50643039793). Commit giữa hai run chỉ đổi docs → **chạy lại job, không sửa test/code**; lượt chạy lại bị hủy vì push mới (concurrency), run sau xanh.
+
+### Bảng commit đêm nay (nhánh `chore/ai-worker-report-outline`, đã push hết)
+| Việc | Commit | CI |
+|---|---|---|
+| 1 – CI: mở PR draft #103, che token D-25 + allowlist | `2904aa5` | Gitleaks/pytest xanh; Playwright flaky (xem trên) |
+| 2 – Soát số liệu | `748c881` | sửa test docs đỏ ở 50643039793 |
+| 3 – KIEM_THU | `25fdda3` | 50645296882 xanh 6/6 |
+| 4 – PROJECT1 | `cee662a` | 50646380799 xanh 6/6 |
+| 5 – Gói nộp `submission/` | `7714b05` | 50647760813 xanh 6/6 |
+| 6 – HOC_VAN_DAP | `8a4ae33` | 50648320398 xanh 6/6 |
+| 7 – Sửa sau tự chấm + PDF mới | `59c4b83` | xem PR #103 |
+| Tổng kết (commit này) | – | xem PR #103 |
+
+Không kẹt việc nào. Không merge, không rebase, không force push, không chạm AWS/secrets/`C:/tmp_night`, không sửa code ứng dụng, không chạy lại k6/E2E. Việc chỉ người làm được: [VIEC_CUA_EM.md](VIEC_CUA_EM.md).
