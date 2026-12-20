@@ -51,7 +51,7 @@ Không kiểm thử trong pytest:
 | Integration | SDK thật + transport HTTP trong bộ nhớ, CLI + processor | đã có, kiểm kê ở M2.2 |
 | Contract / package | đối chiếu `contracts/examples/*.v1.json`, import ZIP không site-packages | M5 |
 | System | staging end-to-end | M6 [cần duyệt] |
-| Hiệu năng | k6/Locust trên staging | M8 [cần duyệt] |
+| Hiệu năng | k6 trên Commerce local + đo worker offline (mục 6.1, kết quả `docs/30-test-execution/perf/`); bản staging là Hướng mở rộng | M11.2 (thay M8) |
 
 Ràng buộc: `tests/conftest.py` chặn socket, `time.sleep`, dotenv và xoá biến AI; mọi I/O phải mock. Test hồi quy cho mỗi lỗi trong DEFECTS.md phải được viết và chạy fail trước khi sửa code.
 
@@ -114,7 +114,7 @@ Mỗi task ≤ 1 buổi; mỗi mốc một nhánh và một PR vào `dev`. Ngày
 | Rủi ro | Giảm thiểu |
 |---|---|
 | Test bị skip che lỗi thật (TD-14 che D-10, D-11) | Đã xử lý hết ở M2 (phụ lục B); không dùng `skip` không có mã TD/D |
-| Ngữ pháp mã không khớp mã thật của Commerce (D-13) | Chờ leader quyết |
+| Ngữ pháp mã không khớp mã thật của Commerce (D-13) | Đã sửa bằng luật định dạng (`a471c04`, phương án 1 của leader); lời giải triệt để ADR-04 (M10, Hướng mở rộng) |
 | Rate limit chỉ trong một process (TD-12) | Đề xuất ở M9 [cần duyệt] |
 | DLQ chưa xác minh (TD-13) | Đề xuất ở M9 [cần duyệt] |
 | Test khớp code thay vì khớp môi trường thật (bài học D-05) | Mô phỏng đúng lỗi của môi trường (`ModuleNotFoundError`), test ZIP trong interpreter cô lập |
@@ -529,14 +529,14 @@ So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 �
 
 **G.3 Mutation score.** Nguồn: phụ lục F, dòng "SỐ CHÍNH THỨC", commit `d6c8163`, `scripts/run_mutation.py` với cấu hình đo v2 (21 file test), đích `parse_intent.py` và `intent_policy.py`: 764 mutant, 717 bị giết, 47 sống. **Điểm thường 94.1%**, **điểm chặt 93.8%**. Cả 47 mutant sống đã được phân loại (chỉ đổi log, tương đương, nhánh chết, chỉ tương đương trên Windows); không còn mutant sống nào chưa phân tích. Số 97.1% của M4.3 không dùng (D-20).
 
-**G.4 Lỗi theo mức độ.** Nguồn: `docs/40-defects/DEFECTS.md`, D-01 đến D-24. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
+**G.4 Lỗi theo mức độ.** Nguồn: `docs/40-defects/DEFECTS.md`, D-01 đến D-25. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
 
 | Mức độ | Tổng | Đã sửa | Mở | Chuyển sang TD |
 |---|---|---|---|---|
 | Cao | 10 | 10 | 0 | 0 |
-| Trung bình | 6 | 6 | 0 | 0 |
+| Trung bình | 7 | 6 | 1 | 0 |
 | Thấp | 8 | 5 | 2 | 1 |
 
-Tổng 24 lỗi: 21 đã sửa (D-22 và D-24 – Commerce log nội dung comment – sửa ở M11.7, 2026-12-20), 2 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"; D-23, Thấp: test integration Commerce phụ thuộc trạng thái DB/tải máy, thêm 2026-12-20), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17), đọc code Commerce (D-22), grep toàn bộ log khi sửa (D-24).
+Tổng 25 lỗi: 21 đã sửa (D-22 và D-24 – Commerce log nội dung comment – sửa ở M11.7, 2026-12-20), 3 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"; D-23, Thấp: test integration Commerce phụ thuộc trạng thái DB/tải máy, thêm 2026-12-20; D-25, Trung bình: summary k6 đã commit chứa JWT local, thêm 2026-12-20, chờ quyết định), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17), đọc code Commerce (D-22), grep toàn bộ log khi sửa (D-24).
 
-Nợ kỹ thuật phía Commerce còn chặn system test (M6): TD-20 (reconciler tạo đơn từ comment thô); TD-18 đã sửa ở M11.7, TD-17 ở M11.8 (`docs/40-defects/TECH_DEBT.md`).
+Nợ kỹ thuật phía Commerce: TD-18 đã sửa ở M11.7, TD-17 ở M11.8; TD-20 (reconciler tạo đơn từ comment thô) là lỗi đã biết, leader chốt 2026-12-20 **không sửa** trước hạn nộp (severity Cao, priority Thấp – đánh đổi Zero-Drop: thà tạo nhầm đơn còn hơn mất đơn), đưa vào Hướng mở rộng cùng M6 (`docs/40-defects/TECH_DEBT.md`).

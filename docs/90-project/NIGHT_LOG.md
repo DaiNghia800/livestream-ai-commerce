@@ -122,3 +122,13 @@ Không mốc nào bị bỏ qua. Không mốc nào kẹt quá 30 phút. Việc v
 
 ### Không làm (đúng quy tắc)
 Không chạm AWS/staging, không deploy, không đọc/ghi secrets (chỉ đọc **tên** biến trong `.env`), không merge, không force-push, không sửa ngưỡng sau khi thấy kết quả.
+
+## Đêm 2026-12-20 – Việc 2: soát số liệu
+Bảng chỗ lệch và số chuẩn: [SO_LIEU_DOI_CHIEU.md](../50-reports/SO_LIEU_DOI_CHIEU.md).
+- **Nguyên nhân CI đỏ job AI Worker — Pytest (run `50643039793`, PR #103, `b382701`: 1 failed, 1139 passed)** – `test_test_plan_doc.py::test_report_defect_table_matches_defects_md`: `assert (6, 0, 0) == (6, 1, 0)` ở mức Trung bình. Commit `b382701` thêm D-25 (Trung bình, Mở) vào DEFECTS.md nhưng không cập nhật bảng TEST_PLAN G.4. Sửa tài liệu (G.4: 25 lỗi, TB 7/6/1/0; KIEM_THU 5.4 cùng số), không sửa test; chạy lại `-k doc`: 21 passed.
+- **Commerce (số test + coverage) lấy từ CI run `50643039793`** (job Commerce — Vitest success: 1724 passed / 103 file; 94.14 / 90.29 / 96.58 / 94.14) – đúng quy tắc "coverage từ CI"; số local C10 (90.13% sau khi gộp `e:`/`E:`) giữ ở dòng riêng "chỉ tham khảo" kèm cách đo.
+- **Web: thêm số CI cùng run (360 passed, 1 flaky, 13 skipped)** cạnh lượt local P1, không thay P1 (P1 là lượt đã dựng workbook).
+- **Worker: số test/coverage vẫn lấy từ lượt local W4** – CI không đo coverage worker; số pytest CI sau commit này để placeholder `[CI PR#103]`.
+- **TD-20 ghi theo quyết định leader 2026-12-20** (không sửa; severity Cao, priority Thấp; đánh đổi Zero-Drop; Hướng mở rộng) ở TECH_DEBT, DEFECTS (ghi chú, không thêm dòng D-xx để không đổi số đếm lỗi), KIEM_THU, TEST_PLAN G.4, PROGRESS, PROJECT1.
+- **Không sửa dòng Nhật ký có ngày và ảnh chụp có ngày** (bảng RUBRIC_GAP 2026-12-19, các mốc HOC_VAN_DAP, NIGHT_LOG phần trước) – đó là số tại thời điểm ghi; chỉ sửa câu khẳng định trạng thái hiện tại (PROGRESS "Trạng thái hiện tại"/"Task tiếp theo", PROJECT1 ch. 8–9, KIEM_THU).
+- **Không đụng `docs/30-test-execution/perf/*.json`, `.gitleaksignore`** (Gitleaks/D-25 do phiên chính xử lý).

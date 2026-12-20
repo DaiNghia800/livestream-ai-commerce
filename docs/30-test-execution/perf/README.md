@@ -26,7 +26,7 @@ Lần thử đầu dùng phiên `scheduled` `00f9baa6…`: `PATCH status=live` t
 Giới hạn:
 - Không gồm độ trễ SQS/Lambda/Gemini (local giả lập SQS); đây là số đo của Commerce + Postgres trên một máy dev.
 - k6 chạy trong Docker gọi `host.docker.internal`, thêm một chặng mạng ảo; Commerce chạy bằng `tsx` (chưa build), Node 20 thay vì 22 như CI.
-- Đường ghi log nội dung comment cho mỗi request (TD-16/D-22) nên I/O log cũng nằm trong số đo.
+- Lúc đo (code trước M11.7), đường ghi log nội dung comment cho mỗi request (TD-16/D-22, đã sửa ở M11.7) nên I/O log cũng nằm trong số đo.
 - Một lượt duy nhất, không lặp lại để lấy khoảng dao động.
 
 ## 2. AI Worker offline (không có HTTP)

@@ -2,7 +2,7 @@
 
 Đối tượng: AI Worker (Python, kiểm thử sâu nhất), Commerce (Express + PostgreSQL), Web (Next.js). Tài liệu theo bộ artefact IEEE 829 / ISO/IEC/IEEE 29119-3, chỉ mục ở [docs/README.md](../README.md).
 
-**Quy tắc số liệu.** Mọi số ở mục 5 lấy từ các lượt chạy thật đêm 2026-12-19 → 20 trên máy local (Windows 10, Python 3.13.3, Node 20.12.2, PostgreSQL 16 trong Docker); mỗi số ghi mã lượt chạy (W*, C*, P*, E*, K*) tra được ở [2026-12-19-night-runs.md](../30-test-execution/2026-12-19-night-runs.md). Số không đo trong đêm (mutation) được đánh dấu rõ kèm nguồn. `it.fails` / `xfail` được báo là **expected fail**, không gộp vào pass.
+**Quy tắc số liệu.** Mọi số ở mục 5 lấy từ các lượt chạy thật đêm 2026-12-19 → 20 trên máy local (Windows 10, Python 3.13.3, Node 20.12.2, PostgreSQL 16 trong Docker); mỗi số ghi mã lượt chạy (W*, C*, P*, E*, K*) tra được ở [2026-12-19-night-runs.md](../30-test-execution/2026-12-19-night-runs.md). Số không đo trong đêm (mutation) được đánh dấu rõ kèm nguồn. `it.fails` / `xfail` được báo là **expected fail**, không gộp vào pass. **Commerce (số test + coverage) lấy từ CI Linux** – run `50643039793` (PR #103, commit `b382701`, job Commerce — Vitest xanh); số local C10 chỉ ghi kèm chú thích vì trên Windows V8 đếm đôi đường dẫn `e:\` và `E:\`. Bảng đối chiếu toàn bộ số và nguồn: [SO_LIEU_DOI_CHIEU.md](SO_LIEU_DOI_CHIEU.md).
 
 ## Số liệu chốt
 
@@ -10,13 +10,14 @@
 |---|---|---|
 | AI Worker | 1140 passed, 0 fail, 0 skip, 0 expected fail (unit 927, integration 188, package 12, doc 13) | lượt W4; TEST_PLAN phụ lục A, G.1 |
 | Coverage Worker (chỉ code, bỏ `tests/`) | lệnh 1209/1267 (95.4%), nhánh 387/424 (91.3%) | W4; TEST_PLAN G.2 |
-| Commerce | 1724 passed, 0 fail, 0 expected fail (unit 1065, integration 467, API 192) | lượt C10 |
-| Coverage Commerce (gộp đường dẫn) | lệnh 18383/19327 (95.11%), nhánh 4430/4915 (90.13%), hàm 924/961 (96.14%) | C10 + `scripts/testdocs/merge_coverage_case.cjs` |
-| Web (Playwright, API stub) | 374 lượt: 359 passed, 13 skipped, 0 failed, 2 flaky (đỏ rồi xanh khi retry) | lượt P1 |
+| Commerce | **1724 passed / 103 file**, 0 fail, 0 expected fail | CI run `50643039793` (`b382701`); local C10 cùng số (unit 1065, integration 467, API 192) |
+| Coverage Commerce (CI) | **lệnh 94.14%, nhánh 90.29%, hàm 96.58%, dòng 94.14%** (cổng CI 90%) | CI run `50643039793`, dòng `All files` của `npm run test:coverage` |
+| Coverage Commerce (local, chỉ tham khảo) | lệnh 18383/19327 (95.11%), nhánh 4430/4915 (90.13%), hàm 924/961 (96.14%) – Windows đếm đôi `e:\`/`E:\`, đã gộp bằng `scripts/testdocs/merge_coverage_case.cjs` | lượt C10 |
+| Web (Playwright, API stub) | 374 lượt: 359 passed, 13 skipped, 0 failed, 2 flaky (đỏ rồi xanh khi retry). CI run `50643039793` (`b382701`): 360 passed, 1 flaky, 13 skipped | lượt P1; CI |
 | E2E không stub | 2/2 passed × 3 lượt liên tiếp (retries 0) | E1–E3, [e2e/README.md](../30-test-execution/e2e/README.md) |
 | k6 (Commerce local) | 57 455 request, 0 lỗi, 7/7 ngưỡng đạt | K1, [perf/README.md](../30-test-execution/perf/README.md) |
 | Mutation (2 module lõi) | điểm thường 94.1%, điểm chặt 93.8% – **đo trước đêm** (`d6c8163`); 2 module đích không đổi từ commit đó (`git log d6c8163..HEAD` rỗng) | TEST_PLAN phụ lục F, G.3 |
-| Lỗi | 24 (Cao 10, TB 6, Thấp 8): 21 đã sửa, 2 mở (D-09, D-23), 1 chuyển TD-19 | DEFECTS.md, TEST_PLAN G.4 |
+| Lỗi | 25 (Cao 10, TB 7, Thấp 8): 21 đã sửa, 3 mở (D-09, D-23, D-25), 1 chuyển TD-19 | DEFECTS.md D-01..D-25, TEST_PLAN G.4 |
 | Yêu cầu truy vết | 27 yêu cầu có test; 2 yêu cầu thuộc Commerce không có test tự động trong bộ worker (đã có ca Commerce trong workbook) | TEST_PLAN phụ lục D; workbook sheet RTM |
 | Workbook test case | 80 ca: Pass 78, Pass (chạy tay – k6, đo worker) 2, Expected fail 0, Fail 0, Chưa có test 0; 4 yêu cầu worker (REQ-05, 09, 10, 19) không có ca trong sheet, test tự động ở TEST_PLAN phụ lục D | [test-cases.xlsx](../20-test-design/test-cases.xlsx) |
 
@@ -147,7 +148,7 @@ Thêm theo chiều ngang: **hồi quy** (mỗi lỗi có test gắn tên trong D
 | Bộ test | Lượt | Pass | Fail | Expected fail | Skip | Ghi chú |
 |---|---|---|---|---|---|---|
 | AI Worker | W4 | 1140 | 0 | 0 | 0 | 109 s |
-| Commerce | C10 | 1724 | 0 | 0 | 0 | 103 file, 434 s |
+| Commerce | CI `50643039793` | 1724 | 0 | 0 | 0 | 103 file; local C10 cùng số (434 s) |
 | Golden liên service (trong C10) | C10 | 21 | 0 | 0 | 0 | Lượt M11.3 trước khi sửa TD-18: 13 pass + **4 expected fail** |
 | Web Playwright (API stub) | P1 | 359 | 0 | 0 | 13 | 2 flaky (đỏ lần 1, xanh khi retry) – tranh chấp tài nguyên, không phải lỗi UI |
 | E2E không stub | E1–E3 | 2 × 3 | 0 | 0 | 0 | Lần thử trước E1 đỏ do locator của test (khớp thêm `__next-route-announcer__`), đã ghi lại |
@@ -159,10 +160,11 @@ Các lượt đỏ trong đêm, giữ lại để minh bạch: C1 (11 fail – d
 |---|---|---|---|---|
 | AI Worker (toàn code) | 1209/1267 (95.4%) | 387/424 (91.3%) | – | W4 |
 | `intent_policy.py` / `parse_intent.py` | 83/83 / 159/162 | 46/46 / 52/54 | – | W4 |
-| Commerce | 18383/19327 (95.11%) | 4430/4915 (90.13%) | 924/961 (96.14%) | C10 |
+| Commerce (CI, số chính thức) | 94.14% | 90.29% | 96.58% | CI `50643039793` |
+| Commerce (local, tham khảo) | 18383/19327 (95.11%) | 4430/4915 (90.13%) | 924/961 (96.14%) | C10, gộp `e:`/`E:` |
 
 - Worker: trước đêm 355/402 nhánh (88.3%). M11.5 chỉ thêm 27 test (`gemini_rest` 12/20 → 20/20, `sqs_worker` 4/10 → 9/10); mẫu số tăng vì 2 script mới được giữ lại trong phép đo.
-- Commerce: trên Windows báo cáo V8 đếm mỗi file hai lần (`e:\` và `E:\`), cho số sai 47.55%; số trên là sau khi gộp theo đường dẫn chữ thường bằng `istanbul-lib-coverage`. CI (Linux) không bị lỗi này và chặn dưới 90%. Nhánh chỉ dư 0.13% – mọi thay đổi Commerce phải kèm test đủ nhánh.
+- Commerce: số chính thức là CI Linux (run `50643039793`, nhánh 90.29%, dư 0.29 điểm so với cổng 90%). Trên Windows báo cáo V8 đếm mỗi file hai lần (`e:\` và `E:\`), cho số sai 47.55%; số local C10 là sau khi gộp theo đường dẫn chữ thường bằng `istanbul-lib-coverage`, chỉ để tham khảo (Node 20, khác CI Node 22). Cả hai số đều sát ngưỡng – mọi thay đổi Commerce phải kèm test đủ nhánh.
 
 ### 5.3 Hiệu năng
 **k6, Commerce local** (lượt K1, Node 20 trên host, Postgres Docker, DB `commerce_perf_db`, AWS bị chặn bằng `perf/no-aws.cjs`):
@@ -182,7 +184,7 @@ Sổ lỗi [DEFECTS.md](../40-defects/DEFECTS.md) (cột "vì sao test cũ khôn
 | Mức | Tổng | Đã sửa | Mở | Chuyển TD |
 |---|---|---|---|---|
 | Cao | 10 | 10 | 0 | 0 |
-| Trung bình | 6 | 6 | 0 | 0 |
+| Trung bình | 7 | 6 | 1 | 0 |
 | Thấp | 8 | 5 | 2 | 1 |
 
 Lỗi/nợ đáng chú ý của đợt này:
@@ -193,7 +195,8 @@ Lỗi/nợ đáng chú ý của đợt này:
 | TD-16 | – | Log nội dung comment khi giả lập SQS | ADR-04 | Sửa M11.7 |
 | TD-17 | – | Kết quả AI sai schema bị giao lại mãi | Giá trị biên D-16 | Sửa M11.8 (consumer 2 chỉ xoá, không ghi REJECTED) |
 | D-23 | Thấp | Test integration Commerce phụ thuộc DB/tải máy | Các lượt C1–C5, C8 | Mở |
-| TD-20 | Cao | Reconciler "Zero-Drop" tạo đơn từ comment thô, không cần kết quả AI | Khi sửa TD-18 | Mở – cần chủ Commerce quyết |
+| TD-20 | Cao (priority Thấp) | Reconciler "Zero-Drop" tạo đơn từ comment thô, không cần kết quả AI | Khi sửa TD-18 | **Không sửa** (leader 2026-12-20): lỗi đã biết, đánh đổi Zero-Drop – thà tạo nhầm đơn còn hơn mất đơn; đưa vào Hướng mở rộng |
+| D-25 | TB | Summary k6 đã commit chứa 2 JWT access token local (đã push); Gitleaks CI đỏ | Rà secret trước PR | Mở – chờ quyết định |
 | D-09 | Thấp | `sqs_worker` log nhầm lỗi AI thành "Invalid comment event" | Đối chiếu tài liệu | Mở |
 
 Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11), EP (D-14, D-15), BVA (D-16), contract (D-17, D-18), package (D-19), mutation (D-20, D-21), golden liên service (TD-18 tái hiện), grep log (D-24).
@@ -202,10 +205,10 @@ Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11
 
 ## 6. Kết luận
 
-- **Đạt tiêu chí ra:** 0 fail ở cả ba bộ (Worker 1140, Commerce 1724, Web 359 + 13 skip); coverage worker lệnh 95.4% / nhánh 91.3%, Commerce lệnh 95.11% / nhánh 90.13%; k6 đạt 7/7 ngưỡng định trước; E2E thật xanh 3 lượt liên tiếp.
+- **Đạt tiêu chí ra:** 0 fail ở cả ba bộ (Worker 1140, Commerce 1724, Web 359 + 13 skip); coverage worker lệnh 95.4% / nhánh 91.3% (local W4), Commerce lệnh 94.14% / nhánh 90.29% (CI `50643039793`); k6 đạt 7/7 ngưỡng định trước; E2E thật xanh 3 lượt liên tiếp.
 - **Kỹ thuật hiệu quả nhất cho lỗi mức Cao:** đặt biên của bên nhận cạnh bên gửi (D-16/D-17) và test liên service bằng output thật (TD-18) – mỗi service tự đúng, ghép lại mới sai.
 - **Bài học quy trình:** `skip` không mã lỗi che lỗi (D-07); số đo phải tái lập được (D-20 mutation, coverage đếm đôi trên Windows); lỗi riêng tư phải rà theo mẫu, không theo từng dòng (D-24).
-- **Còn mở:** TD-20 (reconciler), D-23 (test phụ thuộc môi trường), D-09; chưa kiểm AI thật, AWS thật, độ trễ SQS/Lambda; Commerce nhánh chỉ dư 0.13% so với ngưỡng CI.
-- **Hướng tiếp theo:** quyết định nghiệp vụ cho TD-20 rồi thêm golden "reconciler chạy trước kết quả AI"; system test trên staging khi được duyệt (M6); đo tải có SQS thật.
+- **Còn mở:** D-25 (token trong summary k6, Gitleaks đỏ), D-23 (test phụ thuộc môi trường), D-09; TD-20 là lỗi đã biết, chốt không sửa (severity Cao, priority Thấp); chưa kiểm AI thật, AWS thật, độ trễ SQS/Lambda; Commerce nhánh chỉ dư 0.29 điểm so với ngưỡng CI.
+- **Hướng tiếp theo:** TD-20 (Hướng mở rộng, đã chốt không sửa trước hạn nộp): ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI, rồi thêm golden "reconciler chạy trước kết quả AI"; system test trên staging khi được duyệt (M6); đo tải có SQS thật.
 
 Tài liệu vấn đáp (quyết định + câu hỏi dự kiến theo từng mốc): [HOC_VAN_DAP.md](HOC_VAN_DAP.md).

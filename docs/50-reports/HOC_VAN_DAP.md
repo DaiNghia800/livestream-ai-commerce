@@ -77,7 +77,7 @@ Câu hỏi dự kiến:
 ## Mốc 6 – M11.6 E2E không stub
 
 Quyết định:
-1. **Tách config và thư mục `e2e/`, không trộn vào `tests/`.** Lý do: 372 ca hiện có stub API để chạy trong CI không cần backend; ca thật cần Postgres + Commerce nên chỉ chạy tay, nếu trộn thì CI đỏ vì thiếu môi trường.
+1. **Tách config và thư mục `e2e/`, không trộn vào `tests/`.** Lý do: 374 lượt hiện có (lượt P1: 359 pass + 2 flaky + 13 skip) stub API để chạy trong CI không cần backend; ca thật cần Postgres + Commerce nên chỉ chạy tay, nếu trộn thì CI đỏ vì thiếu môi trường.
 2. **`retries: 0` và trace `on`.** Lý do: config thường có retry 1 để chống tranh chấp; với tiêu chí "pass 3 lần liên tiếp" retry sẽ giấu flaky. Trace bật luôn để có bằng chứng cả khi xanh.
 3. **Kiểm "không stub" bằng code**: `afterEach` khẳng định mọi request `/api/` đi tới `localhost:8100`, và kiểm token bằng `POST /api/auth/refresh` lên chính backend. Lý do: chỉ thấy UI chuyển trang thì chưa chứng minh dữ liệu đã vào DB.
 
@@ -119,5 +119,5 @@ Quyết định:
 
 Câu hỏi dự kiến:
 1. *Năm loại test của nhóm là gì, khác nhau ở đâu?* – Unit (hàm, pg giả), Integration (DB thật, liên service bằng golden), API/Contract (HTTP và hợp đồng message), UI/E2E (stub cho CI và một luồng thật), Hiệu năng (k6 + đo worker). Khác ở phạm vi tích hợp và thứ bị giả lập.
-2. *Coverage Commerce 47% hay 95%?* – 47.55% là báo cáo gốc trên Windows đếm mỗi file hai lần (ổ `e:` và `E:`, một bản 0%); gộp theo đường dẫn bằng istanbul-lib-coverage ra 95.11% lệnh, 90.13% nhánh. CI Linux không bị lỗi này và có cổng 90%.
+2. *Coverage Commerce 47% hay 95%?* – 47.55% là báo cáo gốc trên Windows đếm mỗi file hai lần (ổ `e:` và `E:`, một bản 0%); gộp theo đường dẫn bằng istanbul-lib-coverage ra 95.11% lệnh, 90.13% nhánh (local C10, chỉ tham khảo). Số chính thức là CI Linux (không bị lỗi này, có cổng 90%): run `50643039793` lệnh 94.14%, nhánh 90.29%.
 3. *Expected fail là gì, sao không tính là pass?* – Test ghi `it.fails`/`xfail(strict)` cho lỗi đã biết chưa sửa: test "xanh" nghĩa là lỗi vẫn còn. Gộp vào pass sẽ giấu lỗi; lúc M11.3 có 4 expected fail (TD-18), sau M11.7 về 0.

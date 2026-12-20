@@ -391,9 +391,9 @@ sequenceDiagram
 ## Chương 8. Kết quả (tóm tắt, chi tiết ở KIEM_THU.md)
 
 **Trình bày**
-- Số chốt: 1108 test (0 skip); coverage lệnh 92.9%, nhánh 88.3%; 2 module lõi 100% / 96.3% nhánh; mutation 94.1% / 93.8% chặt; 22 lỗi (9 Cao: 8 đã sửa, D-22 phía Commerce còn mở).
+- Số chốt (2026-12-20, nguồn ở [SO_LIEU_DOI_CHIEU.md](SO_LIEU_DOI_CHIEU.md)): worker 1140 test (0 skip, 0 xfail; lượt W4); coverage worker lệnh 95.4%, nhánh 91.3% (W4); 2 module lõi 100% / 96.3% nhánh; mutation 94.1% / 93.8% chặt (`d6c8163`); Commerce 1724 test, nhánh 90.29% (CI `50643039793`); 25 lỗi (Cao 10 đều đã sửa; 3 mở: D-09, D-23, D-25).
 - Những gì chạy được thật: Lambda ZIP chỉ stdlib, AI bật qua `gemini_rest`, fallback an toàn.
-- Những gì chưa: system test, hiệu năng.
+- Những gì chưa: system test trên staging, hiệu năng có SQS/Lambda/Gemini thật (đã có k6 trên Commerce local, 7/7 ngưỡng – lượt K1).
 
 **Bằng chứng**
 - TEST_PLAN phụ lục G; KIEM_THU.md bảng "Số liệu chốt".
@@ -406,7 +406,7 @@ sequenceDiagram
 ## Chương 9. Hướng phát triển
 
 **Trình bày**
-- **M6** System test end-to-end trên staging — bị chặn bởi TD-17, TD-18 (Commerce); cần duyệt; không tự chạy `aws`/deploy.
+- **M6** System test end-to-end trên staging — TD-17, TD-18 đã sửa ở M11.7/M11.8; còn TD-20 (đã chốt không sửa trước hạn nộp: severity Cao, priority Thấp, đánh đổi Zero-Drop); cần duyệt; không tự chạy `aws`/deploy.
 - **M8** Hiệu năng: k6/Locust đẩy comment vào staging, đo p50/p95 độ trễ và tỷ lệ `ai_unavailable`.
 - **M9** Chi phí và tải AWS: reserved concurrency / rate limit chung (TD-12), DLQ + alarm (TD-13); thay đổi `infra/**` chỉ sau khi duyệt.
 - **M10** ADR-04: `comment.created` v2 có `catalog_codes`; worker nhận v1 và v2; đóng TD-10, TD-11; mã bịa đúng dạng ra `needs_clarification`.
@@ -418,7 +418,7 @@ sequenceDiagram
 **Hình**
 ```mermaid
 flowchart LR
-    NOW["Hiện tại: M0–M5, M7 xong"] --> C1{"Commerce sửa<br/>TD-17, TD-18?"}
+    NOW["Hiện tại: M0–M5, M7, M11 xong"] --> C1{"Duyệt staging<br/>(TD-17, TD-18 đã sửa)?"}
     C1 -->|có| M6["M6 System test staging"]
     M6 --> M8["M8 Hiệu năng"]
     M8 --> M9["M9 Chi phí / DLQ / rate limit"]
