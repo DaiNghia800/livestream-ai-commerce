@@ -20,6 +20,7 @@ import {
 import type { CancelIntentService } from "../services/cancel-intent.service.js";
 import type { OrderLifecycleService } from "../services/order-lifecycle.service.js";
 import type { Order } from "../types/order.types.js";
+import { isValidUuid } from "../../../shared/utils/uuid.util.js";
 
 export class OrderLifecycleController {
   constructor(
@@ -51,10 +52,21 @@ export class OrderLifecycleController {
     try {
       const pick = (v: unknown) =>
         typeof v === "string" && v ? v : undefined;
+      const livestreamId = pick(req.query.livestreamId);
+      // Cột là UUID: chuỗi sai dạng mà xuống tới Postgres sẽ thành lỗi
+      // 500 khó hiểu. Chặn ở đây để trả 400 nói rõ là sai tham số.
+      if (livestreamId && !isValidUuid(livestreamId)) {
+        res.status(400).json({
+          error: "ValidationError",
+          message: "livestreamId phải là UUID",
+        });
+        return;
+      }
       const items = await this.service.listForMerchant({
         merchantId: pick(req.query.merchantId),
         status: pick(req.query.status),
         source: pick(req.query.source),
+        livestreamId,
         limit: Number(req.query.limit) || undefined,
       });
       res.json({ items });

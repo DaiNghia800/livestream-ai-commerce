@@ -672,3 +672,39 @@ test("tạo lại đơn xin đúng SỐ KHÁCH MUỐN rồi chuyển sang đơn 
 
   await expect(page).toHaveURL(/LIVE-20261010-moi999/);
 });
+
+test("Xem đơn hàng từ trang phiên chỉ hiện đơn của phiên đó", async ({ page }) => {
+  const LIVE_ID = "7b2f4c1e-9a3d-4e8b-b6f0-2c5d8e1a9f30";
+  const sessionOrder = { ...ORDER_DRAFT, livestreamId: LIVE_ID };
+  await stubApi(page, { orders: [sessionOrder] });
+
+  // Đăng ký sau stubApi nên được ưu tiên (Playwright khớp route mới trước).
+  await page.route(`**/api/livestreams/${LIVE_ID}`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ id: LIVE_ID, title: "Xả Kho Đón Hè #05", products: [] }),
+    }),
+  );
+
+  const listCall = page.waitForRequest(
+    (r) => new URL(r.url()).pathname === "/api/orders",
+  );
+  await page.goto(`/admin/orders?livestreamId=${LIVE_ID}`);
+
+  // Lọc phải đẩy xuống API, không phải lọc 200 đơn mới nhất tại chỗ.
+  expect(new URL((await listCall).url()).searchParams.get("livestreamId")).toBe(LIVE_ID);
+
+  await expect(page.getByRole("heading", { name: "Đơn hàng của phiên live" })).toBeVisible();
+  const banner = page.getByTestId("session-filter");
+  await expect(banner).toContainText("Xả Kho Đón Hè #05");
+  await expect(banner.getByRole("link", { name: "Về trang phiên" })).toHaveAttribute(
+    "href",
+    `/admin/livestream/${LIVE_ID}`,
+  );
+  await expect(banner.getByRole("link", { name: "Xem tất cả đơn" })).toHaveAttribute(
+    "href",
+    "/admin/orders",
+  );
+  await expect(page.getByText(sessionOrder.orderCode, { exact: true })).toBeVisible();
+});
