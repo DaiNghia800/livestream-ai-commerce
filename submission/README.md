@@ -6,7 +6,7 @@
 | Ngày nộp | 24/12/2026 |
 | Repo | https://github.com/DaiNghia800/livestream-ai-commerce |
 | Pull request | https://github.com/DaiNghia800/livestream-ai-commerce/pull/103 (`chore/ai-worker-report-outline` → `dev`) |
-| Nhánh / commit | `chore/ai-worker-report-outline`; bộ nộp nằm ở commit thêm thư mục `submission/` (ngay sau `cee662a`, xem `git log -- submission`) |
+| Bản nộp (tag) | `kiem-thu-nop-v1`: https://github.com/DaiNghia800/livestream-ai-commerce/tree/kiem-thu-nop-v1 – tag trên commit cuối của nhánh `chore/ai-worker-report-outline` (commit chứa dòng này); CI của commit nội dung ngay trước (`b7d0710`): run `50831303086` 6/6 job xanh |
 | CI tham chiếu | run `50645296882` (HEAD `25fdda3`) – cả 6 job xanh: https://github.com/DaiNghia800/livestream-ai-commerce/actions/runs/50645296882 |
 | CI của commit bộ nộp | run `50647760813` trên `7714b05` (commit thêm `submission/`) – 6/6 job xanh, số test/coverage giống hệt `50645296882` (1140 / 1724 / 361 passed + 13 skipped; `All files` 94.14 / 90.29 / 96.58 / 94.14): https://github.com/DaiNghia800/livestream-ai-commerce/actions/runs/50647760813 ; run `50648320398` trên `8a4ae33` – 6/6 job xanh |
 | Link Google Sheets (Test Plan, RTM, Test Case) | [EM ĐIỀN] |

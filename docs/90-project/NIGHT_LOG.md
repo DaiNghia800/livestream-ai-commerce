@@ -181,3 +181,11 @@ Không kẹt việc nào. Không merge, không rebase, không force push, không
 3. TC-080: báo cáo sửa theo workbook (1/1 lượt, chỉ E4; JSON gốc ngoài repo), 3 lượt E1–E3 dẫn log `run1..3.txt` – `107e30e`.
 4. D-25: không viết lại lịch sử, token đã hết hạn, khoá ký local tách staging [EM XÁC NHẬN]; bài học "lộ secret → xoay khoá, không xoá lịch sử" (có ở HOC_VAN_DAP Q6.4) – `69c4646`. CLAUDE.md: `services/realtime` có code + 7 file test – `26bcc3b`.
 5. VIEC_CUA_EM cập nhật – `5e4e752`. Không sửa code ứng dụng/test, không merge, không force push, không chạm AWS/secrets/`C:/tmp_night`; doc test 21/21 xanh; PDF trong `submission/` chưa dựng lại (việc #7 của em).
+
+## 2026-12-21 – Môn Kiểm thử: D-25, D-27, bộ nộp (tag `kiem-thu-nop-v1`)
+1. D-25 → Đã sửa: `handleSummary` k6 bỏ `setup_data` + chặn chuỗi JWT, xoá `setup_data` ở HEAD, `check_no_jwt_in_results.mjs` (build gọi trước) – `f5854e3`; 5 nhãn [EM XÁC NHẬN] thay bằng dữ kiện khoá ký staging (Terraform → SSM → ECS, chưa kiểm drift AWS).
+2. D-27 (Cao, Mở, không sửa code): khoá ký mặc định công khai, chặn chỉ khi `NODE_ENV=production`; staging hiện được che nhờ `ENV NODE_ENV=production` ở Dockerfile (task ECS không đặt). TD-21 (Thấp): state Terraform giữ khoá dạng rõ. `timingSafeEqual` đúng ở cả 2 chỗ → không thêm lỗi. Lỗi: 27 (22 sửa, 4 mở, 1 chuyển) – `0a821b6`; HOC_VAN_DAP Q6.8 + phụ lục N (5 khái niệm cho người mới) – `f0115a2`.
+3. Tự chấm bằng subagent độc lập: ~8.8/10, số liệu khớp, Mermaid render; đã sửa 6 điểm (EP 31 lớp ở workbook, D-26 ở KICH_BAN, câu `.gitleaksignore`, D-08, DEFECTS) + dựng lại PDF (KIEM_THU 21 trang, PROJECT1 22 trang) – `b7d0710`.
+4. CI `50831303086` (`b7d0710`) 6/6 xanh: pytest 1140 passed; Commerce `All files` 94.16 / 90.27 / 96.58 / 94.16 (khác run chính thức `50645296882` 94.14 / 90.29, vẫn trên cổng 90%; báo cáo giữ số của run đã dẫn); Playwright 360 passed, 13 skipped, 1 flaky (D-26).
+5. Dữ kiện phân công/bìa/link Sheets chưa có giá trị thật (chỉ có ngày nộp 24/12/2026) → giữ `[EM ĐIỀN]` (18 chỗ trong KIEM_THU), không bịa; tag `kiem-thu-nop-v1` gắn trên commit này, không merge, không force push, không chạm AWS/secrets/`C:/tmp_night`.
+
