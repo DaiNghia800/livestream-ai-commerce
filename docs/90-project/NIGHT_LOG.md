@@ -174,3 +174,10 @@ Mỗi việc do một subagent riêng làm; phiên chính điều phối, kiểm
 | Tổng kết (commit này) | – | xem PR #103 |
 
 Không kẹt việc nào. Không merge, không rebase, không force push, không chạm AWS/secrets/`C:/tmp_night`, không sửa code ứng dụng, không chạy lại k6/E2E. Việc chỉ người làm được: [VIEC_CUA_EM.md](VIEC_CUA_EM.md).
+
+## 2026-12-21 – Tóm tắt (6 việc, mỗi việc 1 commit, đã push)
+1. CI PR #103 mới nhất: run `50649876980` (`34cabae`) 6/6 job xanh; Playwright 360 passed, 13 skipped, 1 flaky (`customer-livestream.spec.ts:647`) – `df6489c`.
+2. `customer-livestream.spec.ts:647` là **FAIL** (2/2 lượt ở `50644459573`, dòng 681 không thấy thẻ giữ hàng; đỏ lượt đầu 5/7 run); nguyên nhân từ log + code: race giữa event và hydrate trong test → **D-26** (Thấp, mở); sửa bảng 5.1, tiêu chí ra, G.4 (26 lỗi), workbook sheet TestPlan – `8a105cd`.
+3. TC-080: báo cáo sửa theo workbook (1/1 lượt, chỉ E4; JSON gốc ngoài repo), 3 lượt E1–E3 dẫn log `run1..3.txt` – `107e30e`.
+4. D-25: không viết lại lịch sử, token đã hết hạn, khoá ký local tách staging [EM XÁC NHẬN]; bài học "lộ secret → xoay khoá, không xoá lịch sử" (có ở HOC_VAN_DAP Q6.4) – `69c4646`. CLAUDE.md: `services/realtime` có code + 7 file test – `26bcc3b`.
+5. VIEC_CUA_EM cập nhật – `5e4e752`. Không sửa code ứng dụng/test, không merge, không force push, không chạm AWS/secrets/`C:/tmp_night`; doc test 21/21 xanh; PDF trong `submission/` chưa dựng lại (việc #7 của em).
