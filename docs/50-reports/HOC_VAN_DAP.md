@@ -22,6 +22,8 @@ Tài liệu ôn vấn đáp, sắp theo đúng 6 mục của đề (giống [KIE
 | Bẫy: mutation score (94.1%) là gì? | 5 – Q5.4 |
 | Bẫy: test `customer-livestream.spec.ts:647` – fail hay flaky? (D-26) | 5 – Q5.6 |
 | Bẫy: D-25 lộ token học được gì? | 6 – Q6.4 |
+| Bẫy: D-27 khoá ký mặc định – vì sao là fail-open? | 6 – Q6.8 |
+| Giải thích cho người mới: JWT, fail-open/closed, timing attack, retry che race, xoay khoá | Phụ lục N – N1..N5 |
 
 ---
 
@@ -227,7 +229,7 @@ Không: cả 4 test cũ **khẳng định chính hành vi lỗi**, và yêu cầ
 Phần khẳng định an toàn (không tạo đơn, không chạm DB) được giữ nguyên.
 
 **Q5.10. Có bao nhiêu lỗi, phân bố thế nào?**
-26 lỗi D-01..D-26 (DEFECTS.md): Cao 10 (sửa cả 10), Trung bình 7 (6 sửa, D-25 mở), Thấp 9 (5 sửa, D-09/D-23/D-26 mở, D-18 chuyển TD-19) – tổng 21 sửa, 4 mở, 1 chuyển. TD-20 là nợ kỹ thuật, không tính vào 26. Kỹ thuật → lỗi: EP (D-14, D-15), BVA (D-16), contract (D-17, D-18), package (D-19), mutation (D-20, D-21), golden (TD-18), grep log (D-24).
+27 lỗi D-01..D-27 (DEFECTS.md): Cao 11 (10 sửa, D-27 mở), Trung bình 7 (sửa cả 7 – D-25 sửa 2026-12-21), Thấp 9 (5 sửa, D-09/D-23/D-26 mở, D-18 chuyển TD-19) – tổng 22 sửa, 4 mở, 1 chuyển. TD-20, TD-21 là nợ kỹ thuật, không tính vào 27. Kỹ thuật → lỗi: EP (D-14, D-15), BVA (D-16), contract (D-17, D-18), package (D-19), mutation (D-20, D-21), golden (TD-18), grep log (D-24), đọc code cấu hình (D-27).
 
 **Q5.11. Các lượt đỏ trong đêm có bị giấu không?**
 Không. C1 (11 fail – dữ liệu tồn đọng), C3–C5 (1–6 fail), C8 (1 fail – outbox `dueInSeconds` −1.82 khi lượt coverage chạy chậm) được giữ trong KIEM_THU 5.1 và ghi thành D-23 (test phụ thuộc DB/tải máy); không ngưỡng nào bị sửa. Lần đầu E2E đỏ do locator khớp thêm route announcer rỗng của Next.js – lỗi script; sửa locator, giữ nguyên điều kiện, chạy lại 3 lượt mới và ghi cả lần đỏ.
@@ -243,7 +245,7 @@ Không. C1 (11 fail – dữ liệu tồn đọng), C3–C5 (1–6 fail), C8 (1 
 
 ### Câu hỏi
 **Q6.1. Hệ thống đạt tiêu chí ra chưa? Đánh giá chất lượng ra sao?**
-Đạt 0 fail ở Worker 1140 và Commerce 1724; Web **chưa đạt ổn định** (CI `50644459573` có 1 fail – D-26; `50645296882` 361 passed + 13 skip), coverage worker 95.4% / 91.3% (W4), Commerce 94.14% / 90.29% (CI), k6 7/7 ngưỡng, E2E thật xanh 3 lượt liên tiếp. Điểm yếu: nhánh Commerce chỉ dư 0.29 điểm so với cổng, TD-20 còn đó, D-23, chưa kiểm AI/AWS thật – đủ cho demo và staging có giám sát, chưa đủ an toàn production khi reconciler bật (KIEM_THU 6.1).
+Đạt 0 fail ở Worker 1140 và Commerce 1724; Web **chưa đạt ổn định** (CI `50644459573` có 1 fail – D-26; `50645296882` 361 passed + 13 skip), coverage worker 95.4% / 91.3% (W4), Commerce 94.14% / 90.29% (CI), k6 7/7 ngưỡng, E2E thật xanh 3 lượt liên tiếp. Điểm yếu: nhánh Commerce chỉ dư 0.29 điểm so với cổng, TD-20 còn đó, D-27 (khoá ký mặc định, fail-open, Cao, mở), D-23, chưa kiểm AI/AWS thật – đủ cho demo và staging có giám sát, chưa đủ an toàn production khi reconciler bật (KIEM_THU 6.1).
 
 **Q6.2. Kỹ thuật nào hiệu quả nhất với lỗi mức Cao?**
 Đặt biên của bên nhận cạnh bên gửi (D-16/D-17) và test liên service bằng output thật (TD-18): mỗi service tự đúng, ghép lại mới sai. Unit test hai phía đều xanh nhưng không thấy lỗi ghép nối.
@@ -252,16 +254,19 @@ Không. C1 (11 fail – dữ liệu tồn đọng), C3–C5 (1–6 fail), C8 (1 
 `skip` không mã lỗi che lỗi (D-07, D-10, D-11) → dùng `it.fails`/`xfail(strict=True)`. Số đo phải tái lập được: mutation 97.1% chỉ là may mắn khi máy bận (D-20), coverage Windows 47.55% sai vì đếm đôi – nên số chính thức lấy từ CI, số local luôn kèm cách đo. Lỗi riêng tư phải rà theo mẫu: grep toàn bộ `console.*` khi sửa D-22 mới thấy thêm 6 dòng (D-24).
 
 **Q6.4. D-25 lộ token – học được gì?** (bẫy)
-Summary k6 (`k6-load-summary.json`, `k6-smoke-summary.json`, commit `526499b`) ghi nguyên `setup_data` gồm 2 JWT local và đã push; Gitleaks trong CI chặn PR. Xử lý ở `2904aa5`: thay token ở HEAD bằng `[REDACTED-D-25]` và allowlist đúng 2 dấu vân tay trong `.gitleaksignore`; token **vẫn còn trong lịch sử**. Xử lý (2026-12-21): **không viết lại lịch sử** (không force push); 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký JWT local (`commerce_perf_db`) tách khỏi staging [EM XÁC NHẬN]. D-25 còn mở vì chưa lọc `setup_data`. **Bài học: lộ secret → xoay khoá, không xoá lịch sử** – token đã push coi như đã lộ (fork, bản clone, cache có thể giữ), viết lại lịch sử không thu hồi được mà còn phá lịch sử của người khác; việc đúng là vô hiệu hoá (xoay khoá ký / thu hồi / chờ hết hạn). Ngoài ra: kết quả test cũng là dữ liệu nhạy cảm – quét secret trước khi commit, không commit trace/summary chưa lọc (trace E2E vì thế giữ ngoài repo); việc tiếp theo là lọc `setup_data` khỏi `handleSummary` và thêm test chặn token.
+Summary k6 (`k6-load-summary.json`, `k6-smoke-summary.json`, commit `526499b`) ghi nguyên `setup_data` gồm 2 JWT local và đã push; Gitleaks trong CI chặn PR. Xử lý ở `2904aa5`: thay token ở HEAD bằng `[REDACTED-D-25]` và allowlist đúng 2 dấu vân tay trong `.gitleaksignore`; token **vẫn còn trong lịch sử**. Xử lý (2026-12-21): **không viết lại lịch sử** (không force push); 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký staging tách riêng khỏi khoá local – staging lấy `SECRET_KEY` từ `random_password` của Terraform → SSM → task ECS (theo cấu hình hạ tầng trong repo; chưa kiểm drift trên AWS). Chặn tái diễn (D-25 → **Đã sửa** 2026-12-21): `handleSummary` của script k6 bỏ `setup_data` và không ghi file nếu còn chuỗi dạng JWT; xoá khối `setup_data` khỏi 2 file ở HEAD; `scripts/testdocs/check_no_jwt_in_results.mjs` quét `docs/30-test-execution/` (build gói nộp gọi trước). **Bài học: lộ secret → xoay khoá, không xoá lịch sử** – token đã push coi như đã lộ (fork, bản clone, cache có thể giữ), viết lại lịch sử không thu hồi được mà còn phá lịch sử của người khác; việc đúng là vô hiệu hoá (xoay khoá ký / thu hồi / chờ hết hạn). Ngoài ra: kết quả test cũng là dữ liệu nhạy cảm – quét secret trước khi commit, không commit trace/summary chưa lọc (trace E2E vì thế giữ ngoài repo). Khi xác nhận khoá ký lại tìm ra D-27 (Q6.8).
 
 **Q6.5. Hướng mở rộng là gì?**
-TD-20: ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI; reconciler chỉ tạo đơn cho comment chưa có kết quả sau ngưỡng dài hơn độ trễ worker hoặc đẩy lại vào queue; thêm golden "reconciler chạy trước kết quả AI". Ngoài ra: sửa D-25, D-23; system test trên staging khi được duyệt (SQS/Lambda thật, DLQ – TD-13); E2E luồng comment → đơn và đưa E2E vào CI; đo coverage worker trong CI; tăng biên nhánh Commerce (KIEM_THU 6.3).
+TD-20: ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI; reconciler chỉ tạo đơn cho comment chưa có kết quả sau ngưỡng dài hơn độ trễ worker hoặc đẩy lại vào queue; thêm golden "reconciler chạy trước kết quả AI". Ngoài ra: sửa D-27 (fail-closed cho khoá ký), D-23; TD-21 (state Terraform giữ khoá dạng rõ); system test trên staging khi được duyệt (SQS/Lambda thật, DLQ – TD-13); E2E luồng comment → đơn và đưa E2E vào CI; đo coverage worker trong CI; tăng biên nhánh Commerce (KIEM_THU 6.3).
 
 **Q6.6. Vì sao không làm E2E luồng đặt hàng?**
 Luồng đó cần SQS và AI Worker; quy tắc không dùng AWS thật. Phần đó được phủ bằng integration golden (output thật của worker → 2 consumer Commerce → DB thật), còn E2E thật chỉ phủ luồng xác thực. Đây là giới hạn ghi rõ, có trong Hướng mở rộng.
 
 **Q6.7. Vì sao không sửa TD-20 khi đã biết severity Cao?**
 Zero-Drop là tính năng có chủ đích; đổi nó là quyết định nghiệp vụ của chủ Commerce/leader, không phải của người kiểm thử. Leader đã chốt (2026-12-20) priority Thấp với lý do đánh đổi rõ ràng; người kiểm thử làm đúng vai trò: phát hiện, ghi nhận, đánh giá rủi ro, đề xuất – không tự ý sửa vượt quyền.
+
+**Q6.8. D-27 – khoá ký mặc định là lỗi gì, sao xếp Cao mà không sửa?** (bẫy)
+`services/commerce/src/config.ts:179-181`: thiếu `SECRET_KEY` thì dùng chuỗi cố định `change-me-use-a-long-random-string-in-production` – chuỗi này nằm trong repo public. Chặn ở `config.ts:183-188` chỉ chạy khi `NODE_ENV === "production"`, nên ở mọi môi trường khác server vẫn khởi động với khoá ai cũng biết → kẻ xấu tự ký được token cho user bất kỳ. Đó là **fail-open** (thiếu cấu hình thì "mở cửa"). Staging hiện chưa dính vì `services/commerce/Dockerfile:11` đặt `ENV NODE_ENV=production` (task ECS không đặt) – an toàn phụ thuộc một dòng ở chỗ khác. Thêm: chặn chỉ kiểm độ dài ≥ 32, chuỗi mẫu dài 48 nên vẫn lọt. Xếp **Cao** vì hậu quả là giả mạo danh tính; **không sửa** vì quy tắc đợt này không sửa code ứng dụng – người kiểm thử ghi lỗi + đề xuất (fail-closed: thiếu khoá thì không khởi động trừ dev/test; từ chối chuỗi mẫu; đặt `NODE_ENV` trong task ECS; thêm unit test cho config). Đã kiểm luôn so chữ ký: `auth-token.service.ts:64-70`, `auth.middleware.ts:36-42` dùng `timingSafeEqual` → không có lỗi timing attack.
 
 ---
 
@@ -281,3 +286,34 @@ Giữ lại để trả lời câu "vì sao làm vậy". Số trong ngoặc là 
 | 7 – TD-18, log riêng tư (M11.7, `4db5de7`) | Allowlist `{uncertain_intent, missing_action_keyword}` cho self-heal; grep toàn bộ log (tìm thêm D-24); không sửa reconciler, ghi TD-20 | Reason mới mặc định bị chặn; lỗi riêng tư rà theo mẫu, test dùng chuỗi `PRIVACYMARK` + spy mọi `console.*`; đổi Zero-Drop vượt quyền |
 | 8 – TD-17 poison message (M11.8, `2ebc2a9`) | Phân loại lỗi theo khả năng tự khỏi; chỉ ghi REJECTED khi ID là UUID và phiên tồn tại; chỉ lưu đường dẫn + mã lỗi Zod (`intent.quantity:too_big`) | Gộp chung thì mất đơn hoặc kẹt queue; ID sai kiểu làm INSERT lỗi → lại bị giao lại; thông điệp Zod có thể chứa nội dung comment |
 | 9 – Báo cáo KIEM_THU | Mỗi số gắn mã lượt chạy; giữ các lượt đỏ (C1, C3–C5, C8, E0); không đo lại mutation trong đêm | Tra được bằng chứng; lượt đỏ là bằng chứng của D-23 và cho thấy không nới ngưỡng; đo lại chiếm máy làm lệch các phép đo khác (D-20) |
+
+---
+
+## Phụ lục N – Giải thích cho người mới (có ví dụ đời thường)
+
+Năm khái niệm hay bị hỏi khi nói về D-25, D-26, D-27. Mỗi mục: ý chính → ví dụ đời thường → gắn với dự án.
+
+**N1. JWT và khoá ký là gì?**
+- *Ý chính:* JWT (JSON Web Token) là một "thẻ" server phát cho người dùng sau khi đăng nhập. Thẻ gồm 3 phần nối bằng dấu chấm: `header.payload.chữ_ký`. Payload ghi "đây là user số 2, hết hạn lúc 00:37" – ai cũng đọc được (chỉ là base64, **không mã hoá**). Chữ ký được tính từ header + payload bằng một **khoá bí mật** chỉ server biết (HMAC-SHA256). Khi nhận thẻ, server tính lại chữ ký bằng khoá của mình; khớp thì tin, lệch thì từ chối.
+- *Ví dụ đời thường:* vé xem phim có in tên phim, giờ chiếu (ai cũng đọc được) và **con dấu nổi** của rạp. Nhân viên soát vé không cần gọi về quầy – chỉ cần thấy con dấu thật. Khoá ký chính là **cái máy đóng dấu**: ai có máy thì tự in được vé thật cho suất bất kỳ.
+- *Trong dự án:* Commerce ký token bằng `SECRET_KEY` (`auth-token.service.ts`), kiểm ở `auth.middleware.ts`. D-25 lộ 2 **vé** (đã hết hạn) – thiệt hại có giới hạn. D-27 nguy hiểm hơn: thiếu `SECRET_KEY` thì server dùng **máy đóng dấu mà ai cũng có bản sao** (chuỗi mặc định trong repo public).
+
+**N2. Fail-open và fail-closed khác nhau thế nào?**
+- *Ý chính:* khi có trục trặc (thiếu cấu hình, mất điện, lỗi kiểm tra), hệ thống **fail-open** chọn "cho qua", **fail-closed** chọn "chặn lại". Với bảo mật, mặc định phải là fail-closed.
+- *Ví dụ đời thường:* cửa từ ở văn phòng khi mất điện. Cửa **thoát hiểm** nên fail-open (mất điện thì mở để người chạy ra). Cửa **kho tiền** phải fail-closed (mất điện thì khoá chặt). Nếu lắp nhầm kiểu cửa thoát hiểm cho kho tiền, cứ cắt điện là vào được.
+- *Trong dự án:* `config.ts` viết "nếu là production mà thiếu khoá thì dừng" – tức là **mọi trường hợp khác đều cho chạy** với khoá công khai → fail-open (D-27). Bản fail-closed viết ngược lại: "thiếu khoá thì dừng, **trừ khi** đang ở dev/test". Khác nhau ở chỗ: quên đặt `NODE_ENV` thì bản cũ mở cửa, bản mới vẫn khoá.
+
+**N3. Timing attack là gì, vì sao phải dùng `timingSafeEqual`?**
+- *Ý chính:* so sánh chuỗi thông thường dừng ngay ở ký tự sai đầu tiên. Đoán đúng càng nhiều ký tự đầu thì so càng lâu (dù chỉ vài nano giây). Kẻ tấn công gửi rất nhiều lần, đo thời gian, và đoán dần **từng ký tự** của chữ ký đúng. `crypto.timingSafeEqual` luôn so hết mọi byte nên thời gian không lộ gì.
+- *Ví dụ đời thường:* ổ khoá số kiểu cũ: xoay đúng một vòng số thì nghe "tách" một tiếng. Kẻ trộm không cần biết cả mã – nghe tiếng từng vòng là mở được. Ổ khoá tốt thì vòng đúng hay sai đều im lặng như nhau.
+- *Trong dự án:* đã đọc (chỉ đọc) `auth-token.service.ts:64-70` và `shared/auth/auth.middleware.ts:36-42`: tính chữ ký mong đợi bằng `createHmac`, so độ dài trước (độ dài HMAC-SHA256 cố định 32 byte, không bí mật), rồi `timingSafeEqual` → **đúng cách, không ghi lỗi**.
+
+**N4. Vì sao `retry` có thể che một race condition? (D-26)**
+- *Ý chính:* race condition = kết quả phụ thuộc **việc nào xảy ra trước** giữa hai việc chạy song song. Khi test tự chạy lại (retry), lần hai thường may mắn đúng thứ tự, test xanh, CI xanh – lỗi bị gọi nhầm là "flaky" và không ai sửa.
+- *Ví dụ đời thường:* bạn gọi điện cho người bạn **trước khi** họ kịp bật máy; cuộc gọi bị nhỡ. Gọi lại lần hai thì máy đã bật, nghe được. Nếu chỉ nhìn "lần hai thành công" bạn sẽ nghĩ đường dây chập chờn, trong khi thật ra **bạn gọi quá sớm** – lần nào máy bật chậm là nhỡ tiếp.
+- *Trong dự án:* `customer-livestream.spec.ts:647` phát event `liveorder:order_detected` ngay sau `page.goto("/")`, trong khi listener chỉ gắn sau khi trang hydrate và nạp `currentUser`. Event đến sớm bị bỏ, thẻ giữ hàng không hiện. `retries: 1` làm 4 run "xanh nhờ retry"; run `50644459573` đỏ cả 2 lượt mới lộ ra đây là **fail**. Cách sửa đúng: chờ trang sẵn sàng rồi mới phát event (như test dòng 38), không tăng số retry.
+
+**N5. Lộ secret: vì sao "xoay khoá", không phải "xoá lịch sử"?**
+- *Ý chính:* thứ đã push lên repo public phải coi như **đã bị copy** (fork, clone, cache, bot quét secret chạy trong vài phút). Viết lại lịch sử Git (force push) chỉ xoá bản trên server của mình, không thu hồi được bản người khác đã có, lại phá lịch sử của cả nhóm. Việc đúng là làm cho thứ bị lộ **hết giá trị**: xoay (thay) khoá ký, thu hồi token, hoặc xác nhận token đã hết hạn – rồi chặn tái diễn.
+- *Ví dụ đời thường:* bạn đánh rơi chìa khoá nhà. Lục lại camera xoá đoạn phim lúc rơi chẳng giúp gì – người nhặt vẫn cầm chìa. Việc đúng là **thay ổ khoá**; lần sau móc chìa vào dây đeo (biện pháp chặn tái diễn).
+- *Trong dự án (D-25):* không viết lại lịch sử; 2 token trong commit `526499b` đã hết hạn (00:37 ngày 2026-12-21); khoá ký staging tách riêng khỏi khoá local (Terraform `random_password` → SSM → ECS; chưa kiểm drift trên AWS) nên không cần xoay khoá staging. Chặn tái diễn: `handleSummary` bỏ `setup_data`, script `check_no_jwt_in_results.mjs`, Gitleaks trong CI.
