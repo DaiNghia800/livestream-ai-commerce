@@ -367,7 +367,7 @@ flowchart LR
 - **TD-14 — skip hàng loạt với ghi chú hoãn refactor (`f1d7437`) che lỗi** D-07, D-10, D-11; chỉ lộ ra khi phân loại 33 test skip ở M2.3. Từ đó lỗi đã biết chỉ được ghi bằng `xfail(strict=True)` / `it.fails` kèm mã lỗi.
 - **Fixture che lỗi** (NIGHT_LOG Mốc 3): golden file ban đầu dùng SKU duy nhất nên ca nhiều size/màu bị chặn ở `invalid_variant` và test xanh dù TD-18 có thật; agent đổi fixture cho đúng kịch bản D-14 và ghi 4 expected fail thay vì "sửa" kỳ vọng.
 - **Sơ suất thao tác** (NIGHT_LOG Mốc 4, 5, 7): `CFG.md` lọt vào commit M11.3 (`fb04675`) do `git add docs`; script thay bảng coverage từng xoá nhầm phụ lục E–F, phát hiện qua `git diff --stat` trước khi commit; một lượt golden lỡ dùng `commerce_test_db` (sai tên biến) khiến global-setup truncate DB test local.
-- **D-25 — kết quả test cũng là dữ liệu nhạy cảm.** Summary k6 do agent commit ở `526499b` chứa 2 JWT local và đã được push lên repo public; Gitleaks trong CI chặn PR. Token đã được che ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, nhưng **vẫn còn trong lịch sử Git** vì không được force push. Trace E2E chứa token nên được giữ ngoài repo, chỉ ghi SHA-256.
+- **D-25 — kết quả test cũng là dữ liệu nhạy cảm.** Summary k6 do agent commit ở `526499b` chứa 2 JWT local và đã được push lên repo public; Gitleaks trong CI chặn PR. Token đã được che ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, nhưng **vẫn còn trong lịch sử Git**. Xử lý 2026-12-21: **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký JWT local tách khỏi staging [EM XÁC NHẬN]. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**. Trace E2E chứa token nên được giữ ngoài repo, chỉ ghi SHA-256.
 
 **Hình 7.1 — Vòng làm việc leader và agent**
 ```mermaid
@@ -436,7 +436,7 @@ Các mốc dưới đây đã được leader chuyển sang **Hướng mở rộ
 - **M8 — Hiệu năng trên staging**: k6 đẩy comment vào staging, đo p50/p95 độ trễ đầu-cuối và tỷ lệ `ai_unavailable` (bản local đã có ở M11.2).
 - **M9 — Chi phí và tải AWS**: reserved concurrency / rate limit chung cho Gemini (TD-12), DLQ + alarm (TD-13); thay đổi `infra/**` chỉ sau khi duyệt.
 - **M10 — ADR-04**: `comment.created` v2 có `catalog_codes`; worker nhận cả v1 và v2; đóng TD-10, TD-11; mã bịa đúng dạng ra `needs_clarification` ở v2.
-- **D-25**: lọc `setup_data` khỏi `handleSummary` của k6, thêm test chặn token trong file kết quả perf; cân nhắc viết lại lịch sử Git để xoá token khi được duyệt.
+- **D-25**: lọc `setup_data` khỏi `handleSummary` của k6, thêm test chặn token trong file kết quả perf (không viết lại lịch sử – đã chốt 2026-12-21).
 - **Ngoài mốc**: sửa D-09 (`sqs_worker` log nhầm lỗi AI thành "Invalid comment event"); D-23 (test integration Commerce phụ thuộc trạng thái DB, cần chủ Commerce); chọn một consumer kết quả ở Commerce (TD-07); đưa `ai_unavailable` vào envelope; đo coverage worker trong CI; tăng biên an toàn nhánh Commerce trên 90%; đưa E2E không stub vào CI.
 
 **Hình 9.1 — Lộ trình**

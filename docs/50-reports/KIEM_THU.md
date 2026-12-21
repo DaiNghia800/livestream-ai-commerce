@@ -497,7 +497,7 @@ Tóm tắt 26 lỗi D-01..D-26:
 | D-22 | Cao | Commerce log nội dung comment ở mọi môi trường | Đọc code đường k6 | Đã sửa (M11.7) |
 | D-23 | Thấp | Test integration Commerce phụ thuộc DB/tải máy | Lượt C1–C5, C8 | **Mở** |
 | D-24 | Cao | Thêm 6 dòng log nội dung comment/payload ở Commerce | Grep toàn bộ `console.*` | Đã sửa (M11.7) |
-| D-25 | TB | Summary k6 đã commit chứa 2 JWT local | Rà secret trước PR | **Mở** – đã giảm thiểu ở `2904aa5` |
+| D-25 | TB | Summary k6 đã commit chứa 2 JWT local | Rà secret trước PR | **Mở** – che ở `2904aa5`; không viết lại lịch sử, token đã hết hạn, khoá ký local tách khỏi staging [EM XÁC NHẬN] |
 | D-26 | Thấp | Test UI `customer-livestream.spec.ts:647` fail cả 2 lượt ở CI `50644459573` (race event ↔ hydrate) | Đọc log CI | **Mở** |
 
 Nợ kỹ thuật đáng chú ý của đợt này (không tính vào 26 lỗi):
@@ -525,12 +525,12 @@ Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11
 - **`skip` không mã lỗi che lỗi** (D-07, D-10, D-11): lỗi đã biết nên ghi bằng `it.fails`/`xfail(strict=True)` – khi lỗi được sửa, test tự đỏ buộc gỡ nhãn.
 - **Số đo phải tái lập được:** mutation 97.1% chỉ là may mắn khi máy bận (D-20); coverage Windows đếm đôi `e:\`/`E:\` cho 47.55% sai. Từ đó: số chính thức lấy từ CI, số local luôn kèm cách đo.
 - **Lỗi riêng tư phải rà theo mẫu, không theo từng dòng:** sửa D-22 bằng grep toàn bộ `console.*` mới thấy thêm 6 dòng (D-24).
-- **Kết quả test cũng là dữ liệu nhạy cảm (D-25):** summary k6 ghi nguyên `setup_data` gồm 2 JWT local và đã được push. Gitleaks trong CI chặn PR; đã che token ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, nhưng token **vẫn còn trong lịch sử Git** (không force push). Bài học: chạy quét secret trước khi commit kết quả test, không commit trace/summary chưa lọc (trace E2E vì thế được giữ ngoài repo).
+- **Kết quả test cũng là dữ liệu nhạy cảm (D-25):** summary k6 ghi nguyên `setup_data` gồm 2 JWT local và đã được push. Gitleaks trong CI chặn PR; đã che token ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, token **vẫn còn trong lịch sử Git**. Xử lý (2026-12-21): **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký JWT local tách khỏi staging [EM XÁC NHẬN]. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**; chạy quét secret trước khi commit kết quả test, không commit trace/summary chưa lọc (trace E2E vì thế được giữ ngoài repo).
 - **Không sửa ngưỡng sau khi thấy kết quả:** ngưỡng k6 commit trước (`c7a0719`); lượt Commerce đỏ vì môi trường được ghi thành lỗi (D-23) thay vì nới test.
 
 ### 6.3 Hướng mở rộng
 - **TD-20 – lỗi đã biết, không sửa trước hạn nộp** (quyết định leader 2026-12-20): severity **Cao**, priority **Thấp**. Lý do là đánh đổi có chủ đích của Zero-Drop – thà tạo nhầm đơn (người bán còn huỷ được) còn hơn mất đơn của khách đã chốt. Hướng làm: ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI (trước mọi nhánh); reconciler chỉ tạo đơn cho comment chưa có kết quả AI sau ngưỡng dài hơn độ trễ worker, hoặc đẩy lại comment vào queue thay vì tự tạo đơn; thêm golden "reconciler chạy trước kết quả AI" (`several-sizes`) trên `livestream_comments` thật.
-- **D-25:** lọc `setup_data` khỏi `handleSummary` của k6 và thêm test chặn token trong file kết quả perf; cân nhắc viết lại lịch sử khi được duyệt.
+- **D-25:** lọc `setup_data` khỏi `handleSummary` của k6 và thêm test chặn token trong file kết quả perf (không viết lại lịch sử – đã chốt 2026-12-21).
 - **D-26:** test `customer-livestream.spec.ts:647` chờ trang sẵn sàng (như test đầu file) trước khi phát event, hoặc phát lại trong `expect.poll` (cần chủ Web).
 - **D-23:** tạo user riêng trong `beforeAll`, TRUNCATE trước khi chạy, nới ngưỡng thời gian tuyệt đối (cần chủ Commerce).
 - System test trên staging khi được duyệt (M6): SQS/Lambda thật, đo tải có độ trễ SQS; DLQ (TD-13).
