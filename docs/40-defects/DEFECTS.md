@@ -1,4 +1,4 @@
-# Sổ lỗi AI Worker
+# Sổ lỗi
 
 Mức độ: **Cao** (sai nghiệp vụ / không chạy được trên môi trường thật), **Trung bình** (sai hành vi có giới hạn), **Thấp** (chất lượng code/tài liệu).
 Lỗi M0 điền từ git log nhánh `feat/ai-worker-gemini-urllib` (2026-12-11).
@@ -36,4 +36,4 @@ Lỗi M0 điền từ git log nhánh `feat/ai-worker-gemini-urllib` (2026-12-11)
 Ghi chú (2026-12-20): TD-20 (reconciler Zero-Drop tạo đơn từ comment thô) là nợ kỹ thuật, không phải dòng D-xx nên không tính vào bảng trên. Leader chốt **không sửa**: severity Cao, priority Thấp, lý do đánh đổi Zero-Drop (thà tạo nhầm đơn còn hơn mất đơn); đưa vào Hướng mở rộng. Chi tiết: [TECH_DEBT.md](TECH_DEBT.md) TD-20.
 
 ## Lỗi mới
-Thêm dòng D-07 trở đi khi phát hiện. Lỗi trùng với nợ kỹ thuật thì ghi mã TD tương ứng trong cột "Nguyên nhân gốc".
+Thêm dòng D-28 trở đi khi phát hiện. Lỗi trùng với nợ kỹ thuật thì ghi mã TD tương ứng trong cột "Nguyên nhân gốc".

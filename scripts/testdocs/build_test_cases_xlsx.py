@@ -219,7 +219,7 @@ def main():
         ["API", "supertest (Commerce tests/api/**)"],
         ["UI / E2E", "Playwright trên bản build, API stub (CI); 1 spec không stub chạy tay (M11.6)"],
         ["Hiệu năng", "k6 cho Commerce local; script đo worker offline (M11.2)"],
-        ["Kỹ thuật hộp đen", "EP (32 lớp), BVA (số lượng, độ dài comment, độ dài mã, ngưỡng confidence), bảng quyết định apply_decision (13 cột)"],
+        ["Kỹ thuật hộp đen", "EP (31 lớp), BVA (số lượng, độ dài comment, độ dài mã, ngưỡng confidence), bảng quyết định apply_decision (13 cột)"],
         ["Kỹ thuật hộp trắng", "Coverage lệnh + nhánh, CFG + V(G) cho 3 hàm (docs/20-test-design/cfg), mutation testing"],
         ["Tiêu chí vào", "Code đã merge vào nhánh kiểm thử; commerce_test_db đã migrate; không cần AWS"],
         ["Tiêu chí ra", "0 test fail; worker coverage lệnh và nhánh > 90%; Commerce CI ≥ 90% (4 chỉ số); mỗi REQ có ≥ 1 ca hoặc lý do; k6 đạt ngưỡng TEST_PLAN mục 6"],

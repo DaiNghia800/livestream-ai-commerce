@@ -490,7 +490,7 @@ Tóm tắt 27 lỗi D-01..D-27:
 | D-05 | TB | Bắt `AssertionError` che lỗi import thật | Review khi sửa D-04 | Đã sửa |
 | D-06 | Thấp | Import thừa `httpx` trong test | Lint | Đã sửa |
 | D-07 | TB | Kết quả OpenAI bị gắn `source: gemini` | Review; test bị `skip` che | Đã sửa |
-| D-08 | Thấp | CLAUDE.md ghi sai số module ZIP | Đối chiếu tài liệu | Đã sửa (PR #92) |
+| D-08 | Thấp | CLAUDE.md ghi sai số module ZIP | Đối chiếu tài liệu | Đã sửa (PR #92, chưa merge) |
 | D-09 | Thấp | `sqs_worker` log nhầm lỗi AI thành "Invalid comment event" | Đối chiếu code | **Mở** |
 | D-10 | Cao | Worker log nguyên nội dung comment | Gỡ skip | Đã sửa |
 | D-11 | TB | Bản không dấu `chot a12 2` thiếu số lượng | Gỡ skip | Đã sửa |
@@ -537,7 +537,7 @@ Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11
 - **`skip` không mã lỗi che lỗi** (D-07, D-10, D-11): lỗi đã biết nên ghi bằng `it.fails`/`xfail(strict=True)` – khi lỗi được sửa, test tự đỏ buộc gỡ nhãn.
 - **Số đo phải tái lập được:** mutation 97.1% chỉ là may mắn khi máy bận (D-20); coverage Windows đếm đôi `e:\`/`E:\` cho 47.55% sai. Từ đó: số chính thức lấy từ CI, số local luôn kèm cách đo.
 - **Lỗi riêng tư phải rà theo mẫu, không theo từng dòng:** sửa D-22 bằng grep toàn bộ `console.*` mới thấy thêm 6 dòng (D-24).
-- **Kết quả test cũng là dữ liệu nhạy cảm (D-25):** summary k6 ghi nguyên `setup_data` gồm 2 JWT local và đã được push. Gitleaks trong CI chặn PR; đã che token ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, token **vẫn còn trong lịch sử Git**. Xử lý (2026-12-21, D-25 → Đã sửa): `handleSummary` của k6 bỏ `setup_data`, khối này bị xoá khỏi file kết quả ở HEAD, thêm `scripts/testdocs/check_no_jwt_in_results.mjs` chặn token; **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký staging tách riêng khỏi khoá local (Terraform `random_password` → SSM → ECS, theo cấu hình hạ tầng trong repo; chưa kiểm drift trên AWS). Xác nhận khoá ký lại lộ ra **D-27**: thiếu `SECRET_KEY` thì Commerce lùi về khoá công khai – chặn kiểu "chỉ cấm ở production" là fail-open. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**; chạy quét secret trước khi commit kết quả test, không commit trace/summary chưa lọc (trace E2E vì thế được giữ ngoài repo).
+- **Kết quả test cũng là dữ liệu nhạy cảm (D-25):** summary k6 ghi nguyên `setup_data` gồm 2 JWT local và đã được push. Gitleaks trong CI chặn PR; đã che token ở HEAD và ở `2904aa5` thêm vào `.gitleaksignore` đúng 2 dấu vân tay của commit `526499b`, token **vẫn còn trong lịch sử Git**. Xử lý (2026-12-21, D-25 → Đã sửa): `handleSummary` của k6 bỏ `setup_data`, khối này bị xoá khỏi file kết quả ở HEAD, thêm `scripts/testdocs/check_no_jwt_in_results.mjs` chặn token; **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký staging tách riêng khỏi khoá local (Terraform `random_password` → SSM → ECS, theo cấu hình hạ tầng trong repo; chưa kiểm drift trên AWS). Xác nhận khoá ký lại lộ ra **D-27**: thiếu `SECRET_KEY` thì Commerce lùi về khoá công khai – chặn kiểu "chỉ cấm ở production" là fail-open. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**; chạy quét secret trước khi commit kết quả test, không commit trace/summary chưa lọc (trace E2E vì thế được giữ ngoài repo).
 - **Không sửa ngưỡng sau khi thấy kết quả:** ngưỡng k6 commit trước (`c7a0719`); lượt Commerce đỏ vì môi trường được ghi thành lỗi (D-23) thay vì nới test.
 
 ### 6.3 Hướng mở rộng

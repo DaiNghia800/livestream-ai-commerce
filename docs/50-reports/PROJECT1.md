@@ -367,7 +367,7 @@ flowchart LR
 - **TD-14 — skip hàng loạt với ghi chú hoãn refactor (`f1d7437`) che lỗi** D-07, D-10, D-11; chỉ lộ ra khi phân loại 33 test skip ở M2.3. Từ đó lỗi đã biết chỉ được ghi bằng `xfail(strict=True)` / `it.fails` kèm mã lỗi.
 - **Fixture che lỗi** (NIGHT_LOG Mốc 3): golden file ban đầu dùng SKU duy nhất nên ca nhiều size/màu bị chặn ở `invalid_variant` và test xanh dù TD-18 có thật; agent đổi fixture cho đúng kịch bản D-14 và ghi 4 expected fail thay vì "sửa" kỳ vọng.
 - **Sơ suất thao tác** (NIGHT_LOG Mốc 4, 5, 7): `CFG.md` lọt vào commit M11.3 (`fb04675`) do `git add docs`; script thay bảng coverage từng xoá nhầm phụ lục E–F, phát hiện qua `git diff --stat` trước khi commit; một lượt golden lỡ dùng `commerce_test_db` (sai tên biến) khiến global-setup truncate DB test local.
-- **D-25 — kết quả test cũng là dữ liệu nhạy cảm.** Summary k6 do agent commit ở `526499b` chứa 2 JWT local và đã được push lên repo public; Gitleaks trong CI chặn PR. Token đã được che ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, nhưng **vẫn còn trong lịch sử Git**. Xử lý 2026-12-21: **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký staging tách riêng khỏi khoá local (Terraform `random_password` → SSM → ECS, theo cấu hình hạ tầng trong repo; chưa kiểm drift trên AWS); `handleSummary` của k6 nay bỏ `setup_data`, thêm kiểm tra chặn token – D-25 đã sửa. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**. Trace E2E chứa token nên được giữ ngoài repo, chỉ ghi SHA-256.
+- **D-25 — kết quả test cũng là dữ liệu nhạy cảm.** Summary k6 do agent commit ở `526499b` chứa 2 JWT local và đã được push lên repo public; Gitleaks trong CI chặn PR. Token đã được che ở HEAD và ở `2904aa5` thêm vào `.gitleaksignore` đúng 2 dấu vân tay của commit `526499b`, nhưng **vẫn còn trong lịch sử Git**. Xử lý 2026-12-21: **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký staging tách riêng khỏi khoá local (Terraform `random_password` → SSM → ECS, theo cấu hình hạ tầng trong repo; chưa kiểm drift trên AWS); `handleSummary` của k6 nay bỏ `setup_data`, thêm kiểm tra chặn token – D-25 đã sửa. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**. Trace E2E chứa token nên được giữ ngoài repo, chỉ ghi SHA-256.
 
 **Hình 7.1 — Vòng làm việc leader và agent**
 ```mermaid
@@ -452,7 +452,7 @@ flowchart LR
     NOW --> TD20["TD-20 sua reconciler khi doi priority"]
 ```
 
-**Nguồn:** PROGRESS.md M6, M8, M9, M10 và "Task tiếp theo"; TECH_DEBT TD-07, TD-10..TD-13, TD-20; DEFECTS D-09, D-23, D-25; KIEM_THU mục 6.3.
+**Nguồn:** PROGRESS.md M6, M8, M9, M10 và "Task tiếp theo"; TECH_DEBT TD-07, TD-10..TD-13, TD-20; DEFECTS D-09, D-23, D-26, D-27; KIEM_THU mục 6.3.
 
 **Câu hỏi vấn đáp dự kiến**
 - *Thứ tự ưu tiên các mốc còn lại?* — `[CẦN EM DUYỆT]` Gợi ý từ dữ kiện: M6 trước vì mọi số hiện có đều không gồm AWS thật; trong M6 phải đo tần suất TD-20 xảy ra để quyết lại priority; M9 (DLQ, TD-13) đi cùng vì nhiều lập luận ở ADR-01 và Chương 3 dựa vào DLQ chưa được kiểm chứng; M10 phụ thuộc chủ Commerce.

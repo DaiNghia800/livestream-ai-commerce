@@ -54,7 +54,7 @@ Danh sách lấy bằng `git ls-files` (2026-12-20, nhánh `chore/ai-worker-repo
 
 | Nhóm | File | Ghi chú |
 |---|---|---|
-| UI stub (20 spec, `tests/`) | `address-book`, `auth`, `cart-drawer`, `confirm-access`, `customer-confirmation-detail`, `customer-confirmation`, `customer-live-account-menu`, `customer-livestream`, `foundation`, `inventory`, `live-quick-order-address`, `livestream`, `my-orders`, `order-address`, `orders`, `payments`, `product`, `review-queue`, `shipment-detail`, `shipping` (`.spec.ts`) | 13 skip có lý do trong code (12 `cart-drawer`, 1 `review-queue` mobile); `customer-livestream.spec.ts:647` flaky ở CI trước (KIEM_THU 5.1) |
+| UI stub (20 spec, `tests/`) | `address-book`, `auth`, `cart-drawer`, `confirm-access`, `customer-confirmation-detail`, `customer-confirmation`, `customer-live-account-menu`, `customer-livestream`, `foundation`, `inventory`, `live-quick-order-address`, `livestream`, `my-orders`, `order-address`, `orders`, `payments`, `product`, `review-queue`, `shipment-detail`, `shipping` (`.spec.ts`) | 13 skip có lý do trong code (12 `cart-drawer`, 1 `review-queue` mobile); `customer-livestream.spec.ts:647` **fail** cả 2 lượt ở CI `50644459573` (D-26, mở), flaky ở 4 run khác (KIEM_THU 5.1) |
 | E2E không stub (`e2e/`) | `auth-real.spec.ts` (2 ca) | không chạy bằng `npm test`/CI (testDir khác) |
 
 ### 2.4 Hiệu năng – kết quả đã lưu
