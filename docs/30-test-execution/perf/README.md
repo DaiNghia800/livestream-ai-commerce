@@ -11,7 +11,7 @@ Ngưỡng được ghi ở TEST_PLAN mục 6.1 và commit ở `c7a0719` **trư�
 | Phiên | `e815ce1f-1703-4765-b25a-c4462ed31908` (đang `live`, 5 sản phẩm). `setup()` gọi `PATCH …/status` rồi `GET` kiểm lại `live` trước khi bắn tải; tài khoản khách đăng ký mới và đăng nhập trong `setup()` |
 | Tải | 3 kịch bản chạy lần lượt, mỗi kịch bản 20 VU (`constant-vus`) trong 2 phút, cách nhau 10 s |
 | Thời điểm | 2026-12-20 00:37:22 → 00:43:51 (giờ máy) |
-| File | `k6-load-stdout.txt` (bảng ngưỡng ✓/✗), `k6-load-summary.json` (`--summary-export`), `k6-smoke-summary.json` (smoke 1 VU × 10 s kiểm script, không dùng để đánh giá) |
+| File | `k6-load-stdout.txt` (bảng ngưỡng ✓/✗), `k6-load-summary.json` (`--summary-export`), `k6-smoke-summary.json` (smoke 1 VU × 10 s kiểm script, không dùng để đánh giá). **D-25 (2026-12-21):** bản `--summary-export` chép cả `setup_data` (JWT của `setup()`); khối này đã bị xoá khỏi 2 file JSON (số đo không đổi). Script nay ghi kết quả bằng `handleSummary` (bỏ `setup_data`, không ghi file nếu còn chuỗi dạng JWT) – **không dùng `--summary-export` nữa**; trước khi commit kết quả chạy `node scripts/testdocs/check_no_jwt_in_results.mjs` |
 
 | Endpoint | Request | Lỗi (`http_req_failed`) | p50 | p95 | p99 | max | Ngưỡng p95 < 500 ms | Ngưỡng lỗi < 1% |
 |---|---|---|---|---|---|---|---|---|

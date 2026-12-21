@@ -186,11 +186,6 @@
             }
         }
     },
-    "setup_data": {
-        "token": "[REDACTED-D-25]",
-        "userId": "1",
-        "username": "K6 Perf"
-    },
     "root_group": {
         "checks": {
             "products 200": {

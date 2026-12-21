@@ -39,6 +39,9 @@ const importKit = async (pkg) => {
 };
 const { marked } = await importKit("marked");
 const puppeteer = (await importKit("puppeteer")).default;
+// D-25: không dựng gói nộp nếu file kết quả test còn token / setup_data của k6.
+const tokenCheck = spawnSync(process.execPath, [join(root, "scripts", "testdocs", "check_no_jwt_in_results.mjs")], { stdio: "inherit", cwd: root });
+if (tokenCheck.status !== 0) process.exit(tokenCheck.status ?? 1);
 mkdirSync(work, { recursive: true });
 mkdirSync(out, { recursive: true });
 

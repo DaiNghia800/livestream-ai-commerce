@@ -5,7 +5,11 @@
 // Run (Commerce on the host with perf/no-aws.cjs, k6 in Docker):
 //   docker run --rm -i -v "<repo>/services/commerce/perf/k6:/scripts" \
 //     -e BASE_URL=http://host.docker.internal:8010 -e LIVESTREAM_ID=<uuid> -e MERCHANT_ID=<uuid> \
-//     grafana/k6 run --summary-export /scripts/out/summary.json /scripts/livestream-load.js
+//     grafana/k6 run /scripts/livestream-load.js
+//
+// The summary is written by handleSummary() below to SUMMARY_OUT (default
+// /scripts/out/summary.json). Do NOT add --summary-export: that legacy export copies
+// setup_data (the Bearer token) verbatim, which is how D-25 leaked two JWTs.
 //
 // Scenarios run one after another so each endpoint is measured on its own:
 //   products_read  GET  /api/livestreams/:id/products   20 VU, 2 min
@@ -13,6 +17,9 @@
 //   comments_write POST /api/livestreams/:id/comments   20 VU, 2 min (Bearer token)
 import http from "k6/http";
 import { check, fail } from "k6";
+
+// D-25: anything shaped like a JWT (header.payload.signature, base64url, header starts "eyJ").
+const JWT_PATTERN = /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/;
 
 const BASE = (__ENV.BASE_URL || "http://host.docker.internal:8010") + "/api";
 const LIVESTREAM_ID = __ENV.LIVESTREAM_ID;
@@ -87,4 +94,20 @@ export function writeComment(data) {
     JSON.stringify({ userId: data.userId, username: data.username, content, role: "buyer", skipIvsBroadcast: true }),
     { headers: { ...JSON_HEADERS, Authorization: `Bearer ${data.token}` } });
   check(res, { "comment 201": (r) => r.status === 201 });
+}
+
+// D-25: the summary is test evidence that gets committed, so it must never carry credentials.
+// setup_data holds the Bearer token from setup(); drop it entirely, then refuse to write the
+// file if anything token-shaped is still left (a new metric tag, a URL with ?token=, ...).
+export function handleSummary(data) {
+  const { setup_data: _dropped, ...safe } = data;
+  const json = JSON.stringify(safe, null, 4);
+  const out = __ENV.SUMMARY_OUT || "/scripts/out/summary.json";
+  if (JWT_PATTERN.test(json)) {
+    return { stdout: `D-25 guard: summary still contains a JWT-shaped string; ${out} NOT written.\n` };
+  }
+  const lines = Object.entries(safe.metrics || {})
+    .filter(([, m]) => m.thresholds)
+    .flatMap(([name, m]) => Object.entries(m.thresholds).map(([rule, t]) => `${t.ok ? "PASS" : "FAIL"}  ${name}  ${rule}`));
+  return { [out]: json, stdout: `${lines.join("\n")}\nsummary (setup_data removed): ${out}\n` };
 }

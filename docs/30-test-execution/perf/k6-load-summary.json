@@ -1,9 +1,4 @@
 {
-    "setup_data": {
-        "token": "[REDACTED-D-25]",
-        "userId": "2",
-        "username": "K6 Perf"
-    },
     "root_group": {
         "name": "",
         "path": "",
