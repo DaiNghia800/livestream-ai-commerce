@@ -232,7 +232,7 @@ flowchart TD
 
 **CI 6 job** chạy trên mọi PR/push vào `dev`/`main` (không lọc theo đường dẫn): Commit message lint, Secret scan (Gitleaks), Web — TypeScript & ESLint, Web — Playwright E2E, AI Worker — Pytest, Commerce — Vitest với cổng coverage 90%. Chỉ merge khi đủ 6 job xanh.
 
-**Ghi chép.** PROGRESS.md (trạng thái + Nhật ký kèm số liệu test mỗi dòng), DEFECTS.md (D-01..D-25), TECH_DEBT.md (TD-xx), ADR trong ARCHITECTURE.md, NIGHT_LOG.md cho các lượt chạy tự động; bảng chuẩn số liệu SO_LIEU_DOI_CHIEU.md.
+**Ghi chép.** PROGRESS.md (trạng thái + Nhật ký kèm số liệu test mỗi dòng), DEFECTS.md (D-01..D-27), TECH_DEBT.md (TD-xx), ADR trong ARCHITECTURE.md, NIGHT_LOG.md cho các lượt chạy tự động; bảng chuẩn số liệu SO_LIEU_DOI_CHIEU.md.
 
 **Bảng 5.1 — PR của ai-worker** (kiểm bằng `gh pr list --state all`, 2026-12-20)
 
@@ -367,7 +367,7 @@ flowchart LR
 - **TD-14 — skip hàng loạt với ghi chú hoãn refactor (`f1d7437`) che lỗi** D-07, D-10, D-11; chỉ lộ ra khi phân loại 33 test skip ở M2.3. Từ đó lỗi đã biết chỉ được ghi bằng `xfail(strict=True)` / `it.fails` kèm mã lỗi.
 - **Fixture che lỗi** (NIGHT_LOG Mốc 3): golden file ban đầu dùng SKU duy nhất nên ca nhiều size/màu bị chặn ở `invalid_variant` và test xanh dù TD-18 có thật; agent đổi fixture cho đúng kịch bản D-14 và ghi 4 expected fail thay vì "sửa" kỳ vọng.
 - **Sơ suất thao tác** (NIGHT_LOG Mốc 4, 5, 7): `CFG.md` lọt vào commit M11.3 (`fb04675`) do `git add docs`; script thay bảng coverage từng xoá nhầm phụ lục E–F, phát hiện qua `git diff --stat` trước khi commit; một lượt golden lỡ dùng `commerce_test_db` (sai tên biến) khiến global-setup truncate DB test local.
-- **D-25 — kết quả test cũng là dữ liệu nhạy cảm.** Summary k6 do agent commit ở `526499b` chứa 2 JWT local và đã được push lên repo public; Gitleaks trong CI chặn PR. Token đã được che ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, nhưng **vẫn còn trong lịch sử Git**. Xử lý 2026-12-21: **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký JWT local tách khỏi staging [EM XÁC NHẬN]. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**. Trace E2E chứa token nên được giữ ngoài repo, chỉ ghi SHA-256.
+- **D-25 — kết quả test cũng là dữ liệu nhạy cảm.** Summary k6 do agent commit ở `526499b` chứa 2 JWT local và đã được push lên repo public; Gitleaks trong CI chặn PR. Token đã được che ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, nhưng **vẫn còn trong lịch sử Git**. Xử lý 2026-12-21: **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký staging tách riêng khỏi khoá local (Terraform `random_password` → SSM → ECS, theo cấu hình hạ tầng trong repo; chưa kiểm drift trên AWS); `handleSummary` của k6 nay bỏ `setup_data`, thêm kiểm tra chặn token – D-25 đã sửa. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**. Trace E2E chứa token nên được giữ ngoài repo, chỉ ghi SHA-256.
 
 **Hình 7.1 — Vòng làm việc leader và agent**
 ```mermaid
@@ -413,7 +413,7 @@ flowchart TD
 | E2E không stub | 2/2 passed × 3 lượt liên tiếp (retries 0) | E1–E3, `docs/30-test-execution/e2e/README.md` |
 | k6 (Commerce local) | 57 455 request, 0 lỗi, 7/7 ngưỡng đạt; p95 245.52 / 178.03 / 340.63 ms | K1, `docs/30-test-execution/perf/README.md`; ngưỡng commit `c7a0719` trước lần chạy |
 | Worker offline | p50 0.362 ms, p95 1.047 ms, p99 2.573 ms, 2157 comment/s | B1, `docs/30-test-execution/perf/worker-bench-offline.json` |
-| Lỗi D-xx | 26 (Cao 10, TB 7, Thấp 9): 21 đã sửa, 4 mở (D-09, D-23, D-25, D-26), 1 chuyển TD-19; cả 10 lỗi Cao đã sửa | DEFECTS.md; TEST_PLAN G.4 |
+| Lỗi D-xx | 27 (Cao 11, TB 7, Thấp 9): 22 đã sửa, 4 mở (D-09, D-23, D-26, D-27), 1 chuyển TD-19; 10/11 lỗi Cao đã sửa (D-27 mở) | DEFECTS.md; TEST_PLAN G.4 |
 | TD phía Commerce | TD-16, TD-17, TD-18 đã sửa (`4db5de7`, `2ebc2a9`); TD-20 không sửa (Cao / priority Thấp) | TECH_DEBT.md |
 
 **Những gì chạy được thật:** Lambda ZIP chỉ stdlib (10 module, 25 100 byte nén), import được trong môi trường cô lập kể cả khi bật AI (`test_isolated_zip_with_ai_enabled_routes_to_gemini_rest`); AI bật qua `gemini_rest`; fallback an toàn không bao giờ ra `purchase_candidate`; output thật của worker được hai consumer Commerce xử lý đúng nghiệp vụ trên DB thật (golden 21 pass).
@@ -436,7 +436,7 @@ Các mốc dưới đây đã được leader chuyển sang **Hướng mở rộ
 - **M8 — Hiệu năng trên staging**: k6 đẩy comment vào staging, đo p50/p95 độ trễ đầu-cuối và tỷ lệ `ai_unavailable` (bản local đã có ở M11.2).
 - **M9 — Chi phí và tải AWS**: reserved concurrency / rate limit chung cho Gemini (TD-12), DLQ + alarm (TD-13); thay đổi `infra/**` chỉ sau khi duyệt.
 - **M10 — ADR-04**: `comment.created` v2 có `catalog_codes`; worker nhận cả v1 và v2; đóng TD-10, TD-11; mã bịa đúng dạng ra `needs_clarification` ở v2.
-- **D-25**: lọc `setup_data` khỏi `handleSummary` của k6, thêm test chặn token trong file kết quả perf (không viết lại lịch sử – đã chốt 2026-12-21).
+- **D-27** (Cao, mở): Commerce lùi về khoá ký JWT mặc định công khai khi thiếu `SECRET_KEY`, chặn chỉ chạy khi `NODE_ENV=production` – đảo thành fail-closed (cần chủ Commerce; đề xuất ở DEFECTS.md).
 - **Ngoài mốc**: sửa D-09 (`sqs_worker` log nhầm lỗi AI thành "Invalid comment event"); D-23 (test integration Commerce phụ thuộc trạng thái DB, cần chủ Commerce); chọn một consumer kết quả ở Commerce (TD-07); đưa `ai_unavailable` vào envelope; đo coverage worker trong CI; tăng biên an toàn nhánh Commerce trên 90%; đưa E2E không stub vào CI.
 
 **Hình 9.1 — Lộ trình**
@@ -463,7 +463,7 @@ flowchart LR
 
 ## Chương 10. Kết luận
 
-**Bài toán đã giải tới đâu.** AI Worker phân loại comment chốt đơn tiếng Việt thành ba quyết định có `reason_codes`, chạy được trên Lambda chỉ với thư viện chuẩn, bật được AI qua `gemini_rest` và không bao giờ cho phép tạo đơn khi AI vắng mặt. Ranh giới trách nhiệm rõ: worker chỉ đưa ra *ứng viên*; Commerce chịu trách nhiệm SKU, giá, tồn kho và dedupe. Chất lượng được đo bằng 1140 test worker (CI `50645296882`), coverage worker 95.4% lệnh / 91.3% nhánh (local W4), mutation điểm chặt 93.8% (`d6c8163`), và 25 lỗi được ghi có nguyên nhân gốc, trong đó cả 10 lỗi Cao đã sửa kèm test hồi quy. Phía Commerce, 1724 test với nhánh 90.29% (CI `50645296882`) xác nhận các sửa đổi liên service M11.7/M11.8.
+**Bài toán đã giải tới đâu.** AI Worker phân loại comment chốt đơn tiếng Việt thành ba quyết định có `reason_codes`, chạy được trên Lambda chỉ với thư viện chuẩn, bật được AI qua `gemini_rest` và không bao giờ cho phép tạo đơn khi AI vắng mặt. Ranh giới trách nhiệm rõ: worker chỉ đưa ra *ứng viên*; Commerce chịu trách nhiệm SKU, giá, tồn kho và dedupe. Chất lượng được đo bằng 1140 test worker (CI `50645296882`), coverage worker 95.4% lệnh / 91.3% nhánh (local W4), mutation điểm chặt 93.8% (`d6c8163`), và 27 lỗi được ghi có nguyên nhân gốc, trong đó 10/11 lỗi Cao đã sửa kèm test hồi quy (D-27, tìm 2026-12-21, còn mở). Phía Commerce, 1724 test với nhánh 90.29% (CI `50645296882`) xác nhận các sửa đổi liên service M11.7/M11.8.
 
 **Ba quyết định quan trọng nhất:**
 1. **ADR-01** — AI lỗi thì hạ mức chứ không đoán, nên AI vắng mặt không bao giờ tạo đơn sai.

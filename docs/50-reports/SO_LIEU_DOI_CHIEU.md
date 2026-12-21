@@ -25,7 +25,7 @@ Tài liệu khác tham chiếu bảng này. "Local" = máy Windows 10, Python 3.
 | Workbook test case | 80 ca: Pass 78, Pass (chạy tay) 2, Expected fail 0, Fail 0; kỹ thuật EP 46, BVA 19, DT 8, CFG 5, — 2 | `docs/20-test-design/test-cases.xlsx` sheet TestCases (đọc bằng openpyxl 2026-12-20) |
 | RTM | Worker 27 REQ (REQ-01..27) đều có test + 2 yêu cầu phía Commerce không có test pytest; workbook 46 REQ (27 + 14 Commerce + 5 Web), 42 "Có ca pass", 4 chỉ có test tự động (REQ-05, 09, 10, 19) | TEST_PLAN phụ lục D (`test_requirement_count_matches_progress_and_report`); sheet RTM |
 | V(G) | `_validate_number` 4, `apply_decision` 9 (radon 15), `_failure_kind` 5 | `docs/20-test-design/cfg/CFG.md`, `scripts/testdocs/cfg_check.py` |
-| Lỗi D-xx | 26 (D-01..D-26): Cao 10 (10 sửa), TB 7 (6 sửa, 1 mở D-25), Thấp 9 (5 sửa, 3 mở D-09/D-23/D-26, 1 chuyển TD-19). Tổng 21 sửa, 4 mở, 1 chuyển | `docs/40-defects/DEFECTS.md`; `test_report_defect_table_matches_defects_md` |
+| Lỗi D-xx | 27 (D-01..D-27): Cao 11 (10 sửa, 1 mở D-27), TB 7 (7 sửa – D-25 sửa 2026-12-21), Thấp 9 (5 sửa, 3 mở D-09/D-23/D-26, 1 chuyển TD-19). Tổng 22 sửa, 4 mở, 1 chuyển | `docs/40-defects/DEFECTS.md`; `test_report_defect_table_matches_defects_md` |
 | TD-16 / TD-17 / TD-18 | Đã sửa (M11.7 / M11.8 / M11.7) | TECH_DEBT.md; commit `4db5de7`, `2ebc2a9` |
 | TD-20 | **Không sửa** – leader 2026-12-20; severity Cao, priority Thấp; đánh đổi Zero-Drop (thà tạo nhầm đơn còn hơn mất đơn); Hướng mở rộng | TECH_DEBT.md TD-20 |
 

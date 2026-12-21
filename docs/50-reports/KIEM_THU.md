@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử phần mềm – Hệ thống bán hàng livestream có AI
 
+| Mục | Thông tin |
+|---|---|
+| Môn | Kiểm thử phần mềm |
+| Lớp | [EM ĐIỀN] |
+| Giảng viên hướng dẫn | [EM ĐIỀN] |
+| Nhóm | [EM ĐIỀN] – thành viên và phần phụ trách ở mục 1.4 |
+| Ngày nộp | 24/12/2026 |
+| Repo | https://github.com/DaiNghia800/livestream-ai-commerce (nhánh `chore/ai-worker-report-outline`, PR #103; bản nộp: tag `kiem-thu-nop-v1`) |
+
 Đối tượng: AI Worker (Python, kiểm thử sâu nhất), Commerce (Express + PostgreSQL), Web (Next.js). Tài liệu theo bộ artefact IEEE 829 / ISO/IEC/IEEE 29119-3, chỉ mục ở [docs/README.md](../README.md). Báo cáo gồm đúng 6 mục của đề: (1) Giới thiệu, (2) Test Plan và RTM, (3) Thiết kế test case, (4) Cài đặt 5 loại test, (5) Kết quả, (6) Kết luận.
 
 **Quy tắc số liệu.** Mọi con số đều có nguồn: CI run id, file trong repo hoặc commit. Số đo local lấy từ các lượt chạy đêm 2026-12-19 → 20 (Windows 10, Python 3.13.3, Node 20.12.2, PostgreSQL 16 trong Docker); mỗi số ghi mã lượt chạy (W*, C*, P*, E*, K*, B*) tra được ở [2026-12-19-night-runs.md](../30-test-execution/2026-12-19-night-runs.md). **Commerce (số test + coverage) lấy từ CI Linux** – run `50645296882` (PR #103, HEAD `25fdda3`, cả 6 job xanh; số Commerce trùng run trước `50643039793` trên `b382701`); số local C10 chỉ ghi kèm chú thích vì trên Windows V8 đếm đôi đường dẫn `e:\` và `E:\`. `it.fails` / `xfail` được báo là **expected fail** ở cột riêng, không gộp vào pass. Số không đo trong đêm (mutation) ghi rõ commit đo. Bảng đối chiếu toàn bộ số và nguồn: [SO_LIEU_DOI_CHIEU.md](SO_LIEU_DOI_CHIEU.md).
@@ -17,7 +26,7 @@
 | E2E không stub | E1–E3: 2/2 passed × 3 lượt liên tiếp (retries 0), log `run1.txt`..`run3.txt`. Workbook TC-080: **Pass – "1/1 lượt pass"**, chỉ từ lượt E4 (file JSON gốc của E4 nằm ngoài repo, trong repo chỉ có dòng ghi ở e2e/README); "3 lượt liên tiếp" trong cột Kết quả mong đợi được chứng minh bằng log E1–E3 trong repo, không phải bằng ô kết quả của workbook | E1–E3 (log trong repo), E4 ([e2e/README.md](../30-test-execution/e2e/README.md)) |
 | k6 (Commerce local) | 57 455 request, 0 lỗi, 7/7 ngưỡng đạt (ngưỡng commit `c7a0719` trước lần chạy) | K1, [perf/README.md](../30-test-execution/perf/README.md) |
 | Mutation (2 module lõi) | điểm thường 94.1%, điểm chặt 93.8% – **đo trước đêm** (`d6c8163`); 2 module đích không đổi từ commit đó (`git log d6c8163..HEAD` rỗng) | TEST_PLAN phụ lục F, G.3 |
-| Lỗi | 26 (Cao 10, TB 7, Thấp 9): 21 đã sửa, 4 mở (D-09, D-23, D-25, D-26), 1 chuyển TD-19 | DEFECTS.md D-01..D-26, TEST_PLAN G.4 |
+| Lỗi | 27 (Cao 11, TB 7, Thấp 9): 22 đã sửa, 4 mở (D-09, D-23, D-26, D-27), 1 chuyển TD-19 | DEFECTS.md D-01..D-27, TEST_PLAN G.4 |
 | CI của bộ nộp | run `50647760813` trên commit `7714b05` (commit thêm `submission/`) – **6/6 job xanh**, cùng số với `50645296882`: pytest 1140 passed; Commerce 103 file / 1724 passed, `All files` 94.14 / 90.29 / 96.58 / 94.14; Playwright 361 passed, 13 skipped. Run `50648320398` trên `8a4ae33` – 6/6 job xanh | `gh run view <id> --json conclusion,headSha,jobs`; `gh run view 50647760813 --log` |
 | Yêu cầu truy vết | 27 yêu cầu có test; 2 yêu cầu thuộc Commerce không có test tự động trong bộ worker (đã có ca Commerce trong workbook) | TEST_PLAN phụ lục D; workbook sheet RTM |
 | Workbook test case | 80 ca: Pass 78, Pass (chạy tay – k6, đo worker) 2, Expected fail 0, Fail 0, Chưa có test 0; kỹ thuật EP 46, BVA 19, DT 8, CFG 5, không áp dụng 2 | [test-cases.xlsx](../20-test-design/test-cases.xlsx) sheet TestCases |
@@ -377,11 +386,12 @@ API test trong repo được xác định bằng grep: 13 file `services/commerc
     node --require ./perf/no-aws.cjs --import tsx src/server.ts       # không gọi AWS
   docker run --rm -i -v "<repo>/services/commerce/perf/k6:/scripts" \
     -e BASE_URL=http://host.docker.internal:8010 -e LIVESTREAM_ID=<uuid> -e MERCHANT_ID=<uuid> \
-    grafana/k6 run --summary-export /scripts/out/summary.json /scripts/livestream-load.js
+    grafana/k6 run /scripts/livestream-load.js          # handleSummary ghi /scripts/out/summary.json, đã bỏ setup_data
+  node scripts/testdocs/check_no_jwt_in_results.mjs     # chặn token trước khi commit kết quả (D-25)
   python -X utf8 -B services/ai-worker/scripts/bench_offline.py --count 10000 --out <file.json>
   ```
 - **Kết quả:** K1 – 57 455 request, 0 lỗi, 7/7 ngưỡng đạt (bảng mục 5.3); B1 – 2157 comment/s.
-- **Giới hạn:** máy dev local, một lượt duy nhất (không có khoảng dao động); SQS giả lập nên không gồm độ trễ SQS/Lambda/Gemini; k6 trong Docker gọi `host.docker.internal` (thêm một chặng mạng ảo); Commerce chạy `tsx` trên Node 20 (CI Node 22); lúc đo (trước M11.7) đường ghi còn log nội dung comment nên I/O log nằm trong số đo. Summary k6 từng ghi cả `setup_data` chứa JWT local – lỗi D-25 (mục 5.4).
+- **Giới hạn:** máy dev local, một lượt duy nhất (không có khoảng dao động); SQS giả lập nên không gồm độ trễ SQS/Lambda/Gemini; k6 trong Docker gọi `host.docker.internal` (thêm một chặng mạng ảo); Commerce chạy `tsx` trên Node 20 (CI Node 22); lúc đo (trước M11.7) đường ghi còn log nội dung comment nên I/O log nằm trong số đo. Lượt K1 chạy bằng `--summary-export`, bản xuất này chép cả `setup_data` chứa JWT local – lỗi D-25 (mục 5.4), đã sửa 2026-12-21: script dùng `handleSummary` bỏ `setup_data` và từ chối ghi file nếu còn chuỗi dạng JWT; số đo K1 không đổi (chỉ xoá khối `setup_data` khỏi file kết quả).
 
 ### 4.6 Kiểm thử theo chiều ngang
 - **Hồi quy:** mỗi lỗi trong DEFECTS.md có cột "test bắt lỗi" gắn tên test; toàn bộ suite chạy ở CI mỗi PR (`.github/workflows/ci.yml`: commitlint, Gitleaks, web typecheck/lint, Playwright, pytest worker, Commerce typecheck + `test:coverage`).
@@ -465,11 +475,11 @@ Sổ lỗi đầy đủ: [DEFECTS.md](../40-defects/DEFECTS.md) (cột "vì sao 
 
 | Mức | Tổng | Đã sửa | Mở | Chuyển TD |
 |---|---|---|---|---|
-| Cao | 10 | 10 | 0 | 0 |
-| Trung bình | 7 | 6 | 1 | 0 |
+| Cao | 11 | 10 | 1 | 0 |
+| Trung bình | 7 | 7 | 0 | 0 |
 | Thấp | 9 | 5 | 3 | 1 |
 
-Tóm tắt 26 lỗi D-01..D-26:
+Tóm tắt 27 lỗi D-01..D-27:
 
 | Mã | Mức | Nội dung ngắn | Phát hiện bằng | Trạng thái |
 |---|---|---|---|---|
@@ -497,10 +507,11 @@ Tóm tắt 26 lỗi D-01..D-26:
 | D-22 | Cao | Commerce log nội dung comment ở mọi môi trường | Đọc code đường k6 | Đã sửa (M11.7) |
 | D-23 | Thấp | Test integration Commerce phụ thuộc DB/tải máy | Lượt C1–C5, C8 | **Mở** |
 | D-24 | Cao | Thêm 6 dòng log nội dung comment/payload ở Commerce | Grep toàn bộ `console.*` | Đã sửa (M11.7) |
-| D-25 | TB | Summary k6 đã commit chứa 2 JWT local | Rà secret trước PR | **Mở** – che ở `2904aa5`; không viết lại lịch sử, token đã hết hạn, khoá ký local tách khỏi staging [EM XÁC NHẬN] |
+| D-25 | TB | Summary k6 đã commit chứa 2 JWT local | Rà secret trước PR | Đã sửa (2026-12-21) – `handleSummary` bỏ `setup_data`, xoá khỏi file ở HEAD, `check_no_jwt_in_results.mjs`; không viết lại lịch sử, token đã hết hạn, khoá ký staging tách riêng (Terraform `random_password` → SSM → ECS; chưa kiểm drift trên AWS) |
 | D-26 | Thấp | Test UI `customer-livestream.spec.ts:647` fail cả 2 lượt ở CI `50644459573` (race event ↔ hydrate) | Đọc log CI | **Mở** |
+| D-27 | Cao | `config.ts` lùi về khoá ký JWT mặc định công khai khi thiếu `SECRET_KEY`; chặn chỉ chạy khi `NODE_ENV=production` → fail-open | Đọc code khi xác nhận khoá ký (D-25) | **Mở** – chỉ ghi đề xuất, không sửa code (mục 6.3) |
 
-Nợ kỹ thuật đáng chú ý của đợt này (không tính vào 26 lỗi):
+Nợ kỹ thuật đáng chú ý của đợt này (không tính vào 27 lỗi):
 
 | Mã | Mức | Nội dung | Phát hiện bằng | Trạng thái |
 |---|---|---|---|---|
@@ -508,8 +519,9 @@ Nợ kỹ thuật đáng chú ý của đợt này (không tính vào 26 lỗi):
 | TD-16 | – | Log nội dung comment khi giả lập SQS | ADR-04 | Sửa M11.7 |
 | TD-17 | – | Kết quả AI sai schema bị giao lại mãi | Giá trị biên D-16 | Sửa M11.8 (`2ebc2a9`; consumer 2 chỉ xoá, không ghi REJECTED) |
 | TD-20 | Cao (priority Thấp) | Reconciler "Zero-Drop" tạo đơn từ comment thô, không cần kết quả AI | Khi sửa TD-18 | **Không sửa** (leader 2026-12-20) – xem mục 6.3 |
+| TD-21 | Thấp | Terraform state chứa khoá ký JWT staging ở dạng rõ (`random_password` → SSM) | Đọc file `.tf` khi xác nhận khoá ký (D-25); không đọc state | Mở – cần người quản lý hạ tầng |
 
-Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11), EP (D-14, D-15), BVA (D-16), contract (D-17, D-18), package (D-19), mutation (D-20, D-21), golden liên service (TD-18 tái hiện), grep log (D-24).
+Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11), EP (D-14, D-15), BVA (D-16), contract (D-17, D-18), package (D-19), mutation (D-20, D-21), golden liên service (TD-18 tái hiện), grep log (D-24), rà secret trong kết quả test (D-25), đọc code cấu hình (D-27).
 
 ---
 
@@ -517,20 +529,21 @@ Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11
 
 ### 6.1 Đánh giá chất lượng hệ thống
 - **Tiêu chí ra:** 0 fail ở Worker (1140) và Commerce (1724); **Web chưa đạt ổn định** – CI `50644459573` có 1 fail (`customer-livestream.spec.ts:647`, D-26), 4 run khác chỉ xanh nhờ retry, 2 run xanh ngay (361 passed + 13 skip ở `50645296882`/`50647760813`); lượt local P1: 359 passed, 13 skip, 2 flaky; coverage worker lệnh 95.4% / nhánh 91.3% (local W4), Commerce lệnh 94.14% / nhánh 90.29% (CI `50645296882`); k6 đạt 7/7 ngưỡng định trước; E2E không stub xanh 3 lượt liên tiếp E1–E3 (log trong repo); ca TC-080 trong workbook ghi **1/1 lượt pass**, chỉ từ lượt E4 ([2026-12-19-night-runs.md](../30-test-execution/2026-12-19-night-runs.md)).
-- **Điểm mạnh:** logic quyết định của worker được phủ đủ ba kỹ thuật hộp đen, CFG cho mọi đường cơ sở, nhánh 100% ở `intent_policy.py` và mutation điểm chặt 93.8% (`d6c8163`); cả 10 lỗi mức Cao đã sửa, mỗi lỗi có test hồi quy.
-- **Điểm yếu còn lại:** nhánh Commerce chỉ dư 0.29 điểm so với cổng CI; TD-20 vẫn có thể tạo đơn cho comment mà worker đã hỏi lại; test integration Commerce phụ thuộc môi trường (D-23); chưa kiểm AI thật, AWS thật, độ trễ SQS/Lambda. Hệ thống đủ tốt cho demo và staging có giám sát, chưa đủ để coi là an toàn hoàn toàn cho production khi job reconciler bật.
+- **Điểm mạnh:** logic quyết định của worker được phủ đủ ba kỹ thuật hộp đen, CFG cho mọi đường cơ sở, nhánh 100% ở `intent_policy.py` và mutation điểm chặt 93.8% (`d6c8163`); 10/11 lỗi mức Cao đã sửa, mỗi lỗi có test hồi quy (lỗi Cao còn lại – D-27 – mới tìm 2026-12-21, chưa sửa).
+- **Điểm yếu còn lại:** nhánh Commerce chỉ dư 0.29 điểm so với cổng CI; TD-20 vẫn có thể tạo đơn cho comment mà worker đã hỏi lại; test integration Commerce phụ thuộc môi trường (D-23); chưa kiểm AI thật, AWS thật, độ trễ SQS/Lambda; **D-27** – thiếu `SECRET_KEY` ngoài môi trường `production` thì Commerce chạy với khoá ký công khai (fail-open), staging hiện chỉ được che nhờ `ENV NODE_ENV=production` trong Dockerfile. Hệ thống đủ tốt cho demo và staging có giám sát, chưa đủ để coi là an toàn hoàn toàn cho production khi job reconciler bật.
 
 ### 6.2 Bài học kinh nghiệm
 - **Đặt biên của bên nhận cạnh bên gửi** (D-16/D-17) và **test liên service bằng output thật** (TD-18) là hai kỹ thuật hiệu quả nhất cho lỗi mức Cao – mỗi service tự đúng, ghép lại mới sai.
 - **`skip` không mã lỗi che lỗi** (D-07, D-10, D-11): lỗi đã biết nên ghi bằng `it.fails`/`xfail(strict=True)` – khi lỗi được sửa, test tự đỏ buộc gỡ nhãn.
 - **Số đo phải tái lập được:** mutation 97.1% chỉ là may mắn khi máy bận (D-20); coverage Windows đếm đôi `e:\`/`E:\` cho 47.55% sai. Từ đó: số chính thức lấy từ CI, số local luôn kèm cách đo.
 - **Lỗi riêng tư phải rà theo mẫu, không theo từng dòng:** sửa D-22 bằng grep toàn bộ `console.*` mới thấy thêm 6 dòng (D-24).
-- **Kết quả test cũng là dữ liệu nhạy cảm (D-25):** summary k6 ghi nguyên `setup_data` gồm 2 JWT local và đã được push. Gitleaks trong CI chặn PR; đã che token ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, token **vẫn còn trong lịch sử Git**. Xử lý (2026-12-21): **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký JWT local tách khỏi staging [EM XÁC NHẬN]. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**; chạy quét secret trước khi commit kết quả test, không commit trace/summary chưa lọc (trace E2E vì thế được giữ ngoài repo).
+- **Kết quả test cũng là dữ liệu nhạy cảm (D-25):** summary k6 ghi nguyên `setup_data` gồm 2 JWT local và đã được push. Gitleaks trong CI chặn PR; đã che token ở HEAD và allowlist đúng 2 dấu vân tay ở commit `2904aa5`, token **vẫn còn trong lịch sử Git**. Xử lý (2026-12-21, D-25 → Đã sửa): `handleSummary` của k6 bỏ `setup_data`, khối này bị xoá khỏi file kết quả ở HEAD, thêm `scripts/testdocs/check_no_jwt_in_results.mjs` chặn token; **không viết lại lịch sử**; 2 token đã hết hạn (exp 2026-12-21 00:37); khoá ký staging tách riêng khỏi khoá local (Terraform `random_password` → SSM → ECS, theo cấu hình hạ tầng trong repo; chưa kiểm drift trên AWS). Xác nhận khoá ký lại lộ ra **D-27**: thiếu `SECRET_KEY` thì Commerce lùi về khoá công khai – chặn kiểu "chỉ cấm ở production" là fail-open. Bài học: **lộ secret → xoay khoá, không xoá lịch sử**; chạy quét secret trước khi commit kết quả test, không commit trace/summary chưa lọc (trace E2E vì thế được giữ ngoài repo).
 - **Không sửa ngưỡng sau khi thấy kết quả:** ngưỡng k6 commit trước (`c7a0719`); lượt Commerce đỏ vì môi trường được ghi thành lỗi (D-23) thay vì nới test.
 
 ### 6.3 Hướng mở rộng
 - **TD-20 – lỗi đã biết, không sửa trước hạn nộp** (quyết định leader 2026-12-20): severity **Cao**, priority **Thấp**. Lý do là đánh đổi có chủ đích của Zero-Drop – thà tạo nhầm đơn (người bán còn huỷ được) còn hơn mất đơn của khách đã chốt. Hướng làm: ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI (trước mọi nhánh); reconciler chỉ tạo đơn cho comment chưa có kết quả AI sau ngưỡng dài hơn độ trễ worker, hoặc đẩy lại comment vào queue thay vì tự tạo đơn; thêm golden "reconciler chạy trước kết quả AI" (`several-sizes`) trên `livestream_comments` thật.
-- **D-25:** lọc `setup_data` khỏi `handleSummary` của k6 và thêm test chặn token trong file kết quả perf (không viết lại lịch sử – đã chốt 2026-12-21).
+- **D-27 (Cao, mở – cần chủ Commerce):** đảo chặn thành fail-closed – thiếu `SECRET_KEY` thì không khởi động trừ khi `NODE_ENV` là `development`/`test`; từ chối giá trị bằng chuỗi mẫu `.env.example`; đặt `NODE_ENV=production` cả trong task definition ECS; thêm unit test nạp `config.ts` với env thiếu khoá. Đã kiểm (chỉ đọc): `auth-token.service.ts:64-70`, `auth.middleware.ts:36-42` so chữ ký bằng `timingSafeEqual` – không có lỗi timing.
+- **TD-21:** giới hạn quyền đọc bucket Terraform state hoặc tạo khoá ký ngoài Terraform (state giữ khoá dạng rõ).
 - **D-26:** test `customer-livestream.spec.ts:647` chờ trang sẵn sàng (như test đầu file) trước khi phát event, hoặc phát lại trong `expect.poll` (cần chủ Web).
 - **D-23:** tạo user riêng trong `beforeAll`, TRUNCATE trước khi chạy, nới ngưỡng thời gian tuyệt đối (cần chủ Commerce).
 - System test trên staging khi được duyệt (M6): SQS/Lambda thật, đo tải có độ trễ SQS; DLQ (TD-13).

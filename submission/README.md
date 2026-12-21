@@ -2,7 +2,8 @@
 
 | Mục | Giá trị |
 |---|---|
-| Sinh viên / nhóm | [EM ĐIỀN] (họ tên, MSSV, lớp, thành viên) |
+| Sinh viên / nhóm | [EM ĐIỀN] (họ tên, MSSV, lớp, GVHD, nhóm, thành viên) |
+| Ngày nộp | 24/12/2026 |
 | Repo | https://github.com/DaiNghia800/livestream-ai-commerce |
 | Pull request | https://github.com/DaiNghia800/livestream-ai-commerce/pull/103 (`chore/ai-worker-report-outline` → `dev`) |
 | Nhánh / commit | `chore/ai-worker-report-outline`; bộ nộp nằm ở commit thêm thư mục `submission/` (ngay sau `cee662a`, xem `git log -- submission`) |
@@ -92,9 +93,9 @@ Công cụ cài **ngoài repo** (không thêm dependency vào `package.json` nà
 mkdir -p "$TEMP/pdfkit" && cd "$TEMP/pdfkit" && npm init -y && npm i @mermaid-js/mermaid-cli marked
 cd <repo> && node scripts/testdocs/build_submission.mjs     # --kit <thư mục pdfkit> nếu khác mặc định
 ```
-Script: Mermaid → PNG (mermaid-cli), Markdown → HTML (marked), HTML → PDF A4 (puppeteer đi kèm mermaid-cli); chép `test-cases.xlsx`. File trung gian ở `%TEMP%/subbuild`.
+Script chạy `scripts/testdocs/check_no_jwt_in_results.mjs` trước (D-25: dừng nếu file kết quả test còn token / `setup_data` của k6), rồi Mermaid → PNG (mermaid-cli), Markdown → HTML (marked), HTML → PDF A4 (puppeteer đi kèm mermaid-cli); chép `test-cases.xlsx`. File trung gian ở `%TEMP%/subbuild`.
 
 ## 6. Chỗ còn để trống
-- `[EM ĐIỀN]`: bảng đầu file này; KIEM_THU mục 1 (phân công thành viên) và mục 2 (link Google Sheets); PROJECT1 trang đầu (sinh viên, giảng viên, nhóm, ngày nộp, repo) và vài câu hỏi vấn đáp.
+- `[EM ĐIỀN]`: bảng đầu file này; KIEM_THU trang bìa (lớp, GVHD, nhóm), mục 1.4 (phân công thành viên) và mục 2 (link Google Sheets); HOC_VAN_DAP Q1.6, Q2.2; PROJECT1 trang đầu (sinh viên, giảng viên, nhóm, ngày nộp, repo) và vài câu hỏi vấn đáp.
 - `[CẦN EM DUYỆT]` trong PROJECT1: đoạn nháp vai trò leader / bài học, cần tác giả đọc lại.
 - Sau khi điền, dựng lại PDF bằng mục 5.

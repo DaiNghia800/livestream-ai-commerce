@@ -529,14 +529,14 @@ So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 �
 
 **G.3 Mutation score.** Nguồn: phụ lục F, dòng "SỐ CHÍNH THỨC", commit `d6c8163`, `scripts/run_mutation.py` với cấu hình đo v2 (21 file test), đích `parse_intent.py` và `intent_policy.py`: 764 mutant, 717 bị giết, 47 sống. **Điểm thường 94.1%**, **điểm chặt 93.8%**. Cả 47 mutant sống đã được phân loại (chỉ đổi log, tương đương, nhánh chết, chỉ tương đương trên Windows); không còn mutant sống nào chưa phân tích. Số 97.1% của M4.3 không dùng (D-20).
 
-**G.4 Lỗi theo mức độ.** Nguồn: `docs/40-defects/DEFECTS.md`, D-01 đến D-26. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
+**G.4 Lỗi theo mức độ.** Nguồn: `docs/40-defects/DEFECTS.md`, D-01 đến D-27. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
 
 | Mức độ | Tổng | Đã sửa | Mở | Chuyển sang TD |
 |---|---|---|---|---|
-| Cao | 10 | 10 | 0 | 0 |
-| Trung bình | 7 | 6 | 1 | 0 |
+| Cao | 11 | 10 | 1 | 0 |
+| Trung bình | 7 | 7 | 0 | 0 |
 | Thấp | 9 | 5 | 3 | 1 |
 
-Tổng 26 lỗi: 21 đã sửa (D-22 và D-24 – Commerce log nội dung comment – sửa ở M11.7, 2026-12-20), 4 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"; D-23, Thấp: test integration Commerce phụ thuộc trạng thái DB/tải máy, thêm 2026-12-20; D-25, Trung bình: summary k6 đã commit chứa JWT local, thêm 2026-12-20, chờ quyết định; D-26, Thấp: test UI Web `customer-livestream.spec.ts:647` fail cả 2 lượt ở CI `50644459573` do race giữa event và hydrate, thêm 2026-12-21), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17), đọc code Commerce (D-22), grep toàn bộ log khi sửa (D-24).
+Tổng 27 lỗi: 22 đã sửa (D-22 và D-24 – Commerce log nội dung comment – sửa ở M11.7, 2026-12-20; D-25 – summary k6 chứa JWT local – sửa 2026-12-21: `handleSummary` bỏ `setup_data`, HEAD sạch, `check_no_jwt_in_results.mjs`), 4 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"; D-23, Thấp: test integration Commerce phụ thuộc trạng thái DB/tải máy, thêm 2026-12-20; D-26, Thấp: test UI Web `customer-livestream.spec.ts:647` fail cả 2 lượt ở CI `50644459573` do race giữa event và hydrate, thêm 2026-12-21; D-27, Cao: `config.ts` lùi về khoá ký JWT mặc định công khai khi thiếu `SECRET_KEY`, chặn chỉ chạy khi `NODE_ENV=production` (fail-open), thêm 2026-12-21, chưa sửa – cần chủ Commerce), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17), đọc code Commerce (D-22), grep toàn bộ log khi sửa (D-24); lỗi Cao còn mở D-27 tìm bằng đọc code cấu hình khi xác nhận khoá ký cho D-25.
 
 Nợ kỹ thuật phía Commerce: TD-18 đã sửa ở M11.7, TD-17 ở M11.8; TD-20 (reconciler tạo đơn từ comment thô) là lỗi đã biết, leader chốt 2026-12-20 **không sửa** trước hạn nộp (severity Cao, priority Thấp – đánh đổi Zero-Drop: thà tạo nhầm đơn còn hơn mất đơn), đưa vào Hướng mở rộng cùng M6 (`docs/40-defects/TECH_DEBT.md`).

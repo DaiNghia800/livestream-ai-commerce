@@ -9,7 +9,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - Test: số chuẩn và nguồn ở [SO_LIEU_DOI_CHIEU.md](../50-reports/SO_LIEU_DOI_CHIEU.md). CI run `50643039793` (PR #103, `b382701`): Commerce 1724 passed, coverage nhánh 90.29%; job AI Worker đỏ 1 test tài liệu (bảng lỗi G.4 chưa có D-25, sửa ở commit soát số liệu 2026-12-20); Gitleaks đỏ do D-25.
 
 ## Task tiếp theo
-- **M11 xong (2026-12-20).** Việc còn lại cần người: điền phân công thành viên (KIEM_THU 1.4), quyết định D-25 (token trong summary k6). TD-20 đã chốt 2026-12-20: không sửa (severity Cao, priority Thấp, Hướng mở rộng); push + PR #103 đã có. Làm M11 theo đúng thứ tự M11.1 → M11.8 (leader duyệt 2026-12-19, xem [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md)). Đóng băng code tối 22/12, hạn nộp 24/12.
+- **M11 xong (2026-12-20).** Việc còn lại cần người: điền phân công thành viên, lớp, GVHD, nhóm (KIEM_THU bìa + 1.4), link Google Sheets. D-25 đã sửa 2026-12-21; D-27 (Cao, mở – khoá ký mặc định fail-open) chờ chủ Commerce. TD-20 đã chốt 2026-12-20: không sửa (severity Cao, priority Thấp, Hướng mở rộng); push + PR #103 đã có. Làm M11 theo đúng thứ tự M11.1 → M11.8 (leader duyệt 2026-12-19, xem [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md)). Đóng băng code tối 22/12, hạn nộp 24/12.
 - M6, M8 (bản staging), M9, M10 chuyển sang **Hướng mở rộng**, không làm trước hạn nộp. M8 được thay bằng M11.2 (k6 local).
 - Phạm vi: toàn hệ thống; ai-worker kiểm thử sâu, Commerce/Web có dòng trong RTM. Worker phải > 90% cả coverage lệnh và nhánh. Mọi sửa Commerce phải kèm test (nhánh Commerce CI 90.29% ở run `50643039793`, sát ngưỡng 90%).
 
