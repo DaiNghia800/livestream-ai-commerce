@@ -11,7 +11,7 @@ Project rules live in [AGENTS.md](AGENTS.md) (explain in Vietnamese, plan before
 | `apps/web` | Next.js 16 App Router frontend (React 19, Tailwind 4). Route groups `(auth)`, `(customer)`, `(merchant)`; feature code in `src/features/<feature>`; one API client in `src/lib/api.ts`. |
 | `services/commerce` | Express 4 + TypeScript backend (ESM `NodeNext`, `.js` import suffixes required). Owns `commerce_db`. |
 | `services/ai-worker` | Python Lambda adapter + pure comment processor. No database; talks to Commerce only via SQS result messages. |
-| `services/realtime` | Not implemented — contains only `.gitkeep`. Outbox publisher degrades to logging when `REALTIME_EVENTS_URL` is unset. |
+| `services/realtime` | Express 4 + TypeScript presence/viewer service (`@liveorder/realtime-service`, ioredis, default port 3002): modules `presence` and `likes` under `src/modules`, 7 Vitest unit test files in `tests/unit` (`npm test`). Not run by CI (`ci.yml` has no realtime job). Commerce's outbox publisher still degrades to logging when `REALTIME_EVENTS_URL` is unset. |
 | `contracts` | `examples/comment-created.v1.json` is the canonical Worker input; `test-fixtures/` are invalid-event fixtures; `proposed/**` is **PROPOSED / NOT IMPLEMENTED** and must not be treated as a shipped API. |
 | `infra/postgres/init.sql` | Runs once, only on an empty volume: creates `commerce_db` and `realtime_db`. |
 | `database/*.sql` | Legacy per-service schema reference (pre-monorepo), not executed by the running service. Applied schema truth is `services/commerce/migrations/`. |
