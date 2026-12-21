@@ -13,11 +13,11 @@
 | Commerce | **1724 passed / 103 file**, 0 fail, 0 expected fail | CI run `50645296882` (`25fdda3`); local C10 cùng số (unit 1065, integration 467, API 192) |
 | Coverage Commerce (CI) | **lệnh 94.14%, nhánh 90.29%, hàm 96.58%, dòng 94.14%** (cổng CI 90%) | CI run `50645296882`, dòng `All files` của `npm run test:coverage` |
 | Coverage Commerce (local, chỉ tham khảo) | lệnh 18383/19327 (95.11%), nhánh 4430/4915 (90.13%), hàm 924/961 (96.14%) – Windows đếm đôi `e:\`/`E:\`, đã gộp bằng `scripts/testdocs/merge_coverage_case.cjs` | lượt C10 |
-| Web (Playwright, API stub) | 374 lượt: 359 passed, 13 skipped, 0 failed, 2 flaky (đỏ rồi xanh khi retry). CI run `50645296882` (`25fdda3`): 361 passed, 13 skipped, 0 flaky (run `50643039793`: 360 passed, 1 flaky) | lượt P1; CI |
+| Web (Playwright, API stub) | Local P1 – 374 lượt: 359 passed, 13 skipped, 0 failed, 2 flaky (đỏ rồi xanh khi retry). CI PR #103 (attempt 1 của 7 run, `gh run view --job <id> --log`): run `50644459573` (`2904aa5`) **360 passed, 1 failed, 13 skipped** – `customer-livestream.spec.ts:647` fail cả 2 lượt (**D-26**); 4 run (`50643039793`, `50646380799`, `50648320398`, `50649876980` mới nhất) 360 passed, 1 flaky (cùng test), 13 skipped; 2 run (`50645296882`, `50647760813`) 361 passed, 13 skipped, 0 flaky | lượt P1; CI |
 | E2E không stub | 2/2 passed × 3 lượt liên tiếp (retries 0); lượt E4 2 passed (reporter JSON, nguồn kết quả TC-080) | E1–E4, [e2e/README.md](../30-test-execution/e2e/README.md) |
 | k6 (Commerce local) | 57 455 request, 0 lỗi, 7/7 ngưỡng đạt (ngưỡng commit `c7a0719` trước lần chạy) | K1, [perf/README.md](../30-test-execution/perf/README.md) |
 | Mutation (2 module lõi) | điểm thường 94.1%, điểm chặt 93.8% – **đo trước đêm** (`d6c8163`); 2 module đích không đổi từ commit đó (`git log d6c8163..HEAD` rỗng) | TEST_PLAN phụ lục F, G.3 |
-| Lỗi | 25 (Cao 10, TB 7, Thấp 8): 21 đã sửa, 3 mở (D-09, D-23, D-25), 1 chuyển TD-19 | DEFECTS.md D-01..D-25, TEST_PLAN G.4 |
+| Lỗi | 26 (Cao 10, TB 7, Thấp 9): 21 đã sửa, 4 mở (D-09, D-23, D-25, D-26), 1 chuyển TD-19 | DEFECTS.md D-01..D-26, TEST_PLAN G.4 |
 | CI của bộ nộp | run `50647760813` trên commit `7714b05` (commit thêm `submission/`) – **6/6 job xanh**, cùng số với `50645296882`: pytest 1140 passed; Commerce 103 file / 1724 passed, `All files` 94.14 / 90.29 / 96.58 / 94.14; Playwright 361 passed, 13 skipped. Run `50648320398` trên `8a4ae33` – 6/6 job xanh | `gh run view <id> --json conclusion,headSha,jobs`; `gh run view 50647760813 --log` |
 | Yêu cầu truy vết | 27 yêu cầu có test; 2 yêu cầu thuộc Commerce không có test tự động trong bộ worker (đã có ca Commerce trong workbook) | TEST_PLAN phụ lục D; workbook sheet RTM |
 | Workbook test case | 80 ca: Pass 78, Pass (chạy tay – k6, đo worker) 2, Expected fail 0, Fail 0, Chưa có test 0; kỹ thuật EP 46, BVA 19, DT 8, CFG 5, không áp dụng 2 | [test-cases.xlsx](../20-test-design/test-cases.xlsx) sheet TestCases |
@@ -94,7 +94,7 @@ Kế hoạch đầy đủ (IEEE 829 rút gọn, 14 mục): [TEST_PLAN.md](../10-
 ### 2.3 Tiêu chí dừng (tiêu chí ra) và tạm dừng
 | Tiêu chí ra | Ngưỡng | Đạt? (mục 5) |
 |---|---|---|
-| Test fail | 0 ở cả ba bộ (worker, Commerce, Web) | Đạt |
+| Test fail | 0 ở cả ba bộ (worker, Commerce, Web) | Worker, Commerce: Đạt. Web: **chưa đạt ổn định** – CI `50644459573` có 1 fail (D-26, mở); các run khác chỉ xanh nhờ retry |
 | Coverage worker | lệnh và nhánh > 90% (nhánh `parse_intent.py`, `intent_policy.py` ≥ 90%) | Đạt (95.4% / 91.3%) |
 | Coverage Commerce | ≥ 90% cả 4 chỉ số – cổng `thresholds` trong `services/commerce/vitest.config.ts`, CI chặn | Đạt (CI `50645296882`) |
 | Truy vết | mỗi yêu cầu có ≥ 1 ca hoặc lý do ghi rõ | Đạt |
@@ -362,7 +362,7 @@ API test trong repo được xác định bằng grep: 13 file `services/commerc
   NEXT_PUBLIC_COMMERCE_API_URL=http://localhost:8100 npm run build
   npx playwright test -c playwright.e2e.config.ts --reporter=list
   ```
-- **Kết quả:** UI P1 – 374 lượt: 359 passed, 13 skipped (có lý do trong code: 12 `cart-drawer.spec.ts` chờ nối giỏ server, 1 `review-queue.spec.ts` trên mobile), 0 failed, 2 flaky; CI `50645296882`: 361 passed, 13 skipped, 0 flaky (flaky `customer-livestream.spec.ts:647` ở các run trước – mục 5.1). E2E – 2/2 passed ở 3 lượt liên tiếp E1–E3 (13.4 s, 12.1 s, 13.1 s), log `docs/30-test-execution/e2e/run1.txt`..`run3.txt`; lượt E4 (2 passed, reporter JSON) cấp kết quả cho ca TC-080 của workbook.
+- **Kết quả:** UI P1 – 374 lượt: 359 passed, 13 skipped (có lý do trong code: 12 `cart-drawer.spec.ts` chờ nối giỏ server, 1 `review-queue.spec.ts` trên mobile), 0 failed, 2 flaky. CI: `customer-livestream.spec.ts:647` **fail** cả 2 lượt ở run `50644459573` (D-26) và đỏ lượt đầu ở 4/6 run còn lại – mục 5.1. E2E – 2/2 passed ở 3 lượt liên tiếp E1–E3 (13.4 s, 12.1 s, 13.1 s), log `docs/30-test-execution/e2e/run1.txt`..`run3.txt`; lượt E4 (2 passed, reporter JSON) cấp kết quả cho ca TC-080 của workbook.
 - **Giới hạn:** UI test stub API nên chỉ kiểm giao diện, không kiểm tích hợp; E2E không stub chỉ phủ luồng xác thực – luồng đặt hàng từ comment cần SQS/worker, đã phủ ở integration golden thay vì qua trình duyệt; E2E không chạy trong CI; trace E2E chứa token thật nên không commit.
 
 ### 4.5 Performance test (k6)
@@ -398,7 +398,10 @@ API test trong repo được xác định bằng grep: 13 file `services/commerc
 | AI Worker (pytest) | W4 | 1140 | 0 | 0 | 0 | – | 109 s; unit 927, integration 188, package 12, doc 13. CI `50645296882` và `50647760813`: 1140 passed |
 | Commerce (Vitest) | CI `50645296882` (= `50647760813`) | 1724 | 0 | 0 | 0 | – | 103 file; local C10 cùng số (434 s): unit 1065, integration 467, API 192 |
 | ↳ Golden liên service (trong Commerce) | C10 / CI | 21 | 0 | 0 | 0 | – | Lượt M11.3 trước khi sửa TD-18: 13 pass + **4 expected fail** |
-| Web Playwright (API stub) | P1 | 359 | 0 | 0 | 13 | 2 | 374 lượt; flaky = đỏ lần 1, xanh khi retry (tranh chấp tài nguyên). CI `50645296882` và `50647760813`: 361 passed, 13 skipped, 0 flaky; CI `50643039793`: 360 passed, 1 flaky |
+| Web Playwright (API stub) | P1 | 359 | 0 | 0 | 13 | 2 | 374 lượt local; flaky = đỏ lần 1, xanh khi retry. 2 flaky local là test khác (`orders.spec.ts` mobile, `customer-livestream.spec.ts` "customer can add products…" desktop), không phải dòng 647 |
+| Web Playwright (API stub) | CI `50644459573` (`2904aa5`, attempt 1) | 360 | **1** | 0 | 13 | 0 | **Fail:** `[desktop] customer-livestream.spec.ts:647` đỏ cả lượt đầu lẫn retry → job đỏ (**D-26**) |
+| Web Playwright (API stub) | CI `50643039793`, `50646380799`, `50648320398`, `50649876980` | 360 | 0 | 0 | 13 | 1 | flaky = chính test dòng 647, đỏ lượt đầu cùng lỗi, xanh khi retry |
+| Web Playwright (API stub) | CI `50645296882`, `50647760813` | 361 | 0 | 0 | 13 | 0 | test dòng 647 xanh ngay lượt đầu |
 | E2E không stub | E1–E3 | 2 × 3 | 0 | 0 | 0 | 0 | retries 0; lần thử trước E1 đỏ do locator của test (khớp thêm `__next-route-announcer__`), đã ghi lại |
 | k6 | K1 | 7/7 ngưỡng | 0 | – | – | – | 57 455 request, 0 lỗi |
 
@@ -406,9 +409,9 @@ Expected fail trong lịch sử dự án (nay đều 0 vì lỗi đã sửa): wo
 
 Các lượt đỏ trong đêm, giữ lại để minh bạch: C1 (11 fail – dữ liệu tồn đọng trong `commerce_test_db`), C3–C5 (1–6 fail – user id 5, outbox phụ thuộc thời gian, chạy song song), C8 (1 fail – outbox `dueInSeconds` −1.82 khi lượt có coverage chạy chậm). Đều ghi thành **D-23** (test phụ thuộc trạng thái DB/tải máy); không ngưỡng nào bị sửa, lượt kế tiếp trên DB tạo mới xanh hoàn toàn.
 
-Test flaky trên CI (chưa sửa): `apps/web/tests/customer-livestream.spec.ts:647` – flaky ở run `50643039793` (đỏ lượt 1, xanh khi retry); ở run `50644459573` (`2904aa5`, commit không sửa code ứng dụng) fail **cả 2 lượt** (lượt đầu + retry) nên job Web Playwright đỏ; lượt chạy lại bị hủy vì có push mới; run sau đó `50645296882` (`25fdda3`) xanh, 0 flaky. Kết luận: test flaky (cùng nhóm với D-23 – test phụ thuộc tải máy/thời gian), không mở D-xx mới để giữ số đếm lỗi; chưa sửa, cần chủ Web xem lại chờ/locator của test này.
+**Test fail trên CI – D-26 (mở, chưa sửa):** `apps/web/tests/customer-livestream.spec.ts:647` ("clarification event for same product keeps active AI hold popup visible", dự án `desktop`). Ở run `50644459573` (`2904aa5`, commit không sửa code ứng dụng) test **FAIL cả 2 lượt** (lượt đầu + retry) nên job Web Playwright đỏ – đây là fail, không phải flaky; lượt chạy lại của run bị hủy vì có push mới. Log (`gh run view 50644459573 --attempt 1 --log-failed`): cả 2 lượt dừng ở dòng 681 – `expect(getByText(/Đã giữ hàng cho bạn/i).first()).toBeVisible()`, *element(s) not found* sau 5000 ms, tức thẻ giữ hàng không hiện sau khi test phát `liveorder:order_detected` (bước 1, chưa tới bước clarification). Trên 7 run của PR #103, test đỏ lượt đầu ở 5 run, cùng dòng, cùng lỗi (bảng trên). **Nguyên nhân** (suy từ log + đọc code; không có trace vì artifact `playwright-report` của run không còn): race trong test – event được phát ngay sau `page.goto("/")`, trong khi listener ở `customer-live-chat.tsx` chỉ gắn sau hydrate và phụ thuộc `currentUser`, được nạp từ `localStorage` bằng `useEffect` + `queueMicrotask`; event đến sớm bị bỏ nên thẻ không bao giờ hiện. `retries: 1` che lỗi thành "flaky". Không sửa test/code trong đợt này; đề xuất cho chủ Web ở DEFECTS.md D-26.
 
-Trạng thái CI của PR #103 (lịch sử): run `50643039793` (`b382701`) – job Commerce, Web Playwright, Web lint, commitlint xanh; job AI Worker đỏ 1 test tài liệu (bảng G.4 chưa có D-25, sửa ở `748c881`) và Gitleaks đỏ (D-25, xử lý ở `2904aa5`). Run `50644459573` (`2904aa5`) – AI Worker, Commerce, Gitleaks xanh; Web Playwright đỏ do test flaky nói trên. **Hiện tại:** run `50645296882` (HEAD `25fdda3`) – **cả 6 job xanh** (pytest worker 1140 passed; Commerce 1724 test / 103 file, coverage 94.14 / 90.29 / 96.58 / 94.14; Playwright 361 passed, 13 skipped, 0 flaky; Gitleaks xanh). **Commit chứa bộ nộp:** run `50647760813` (HEAD `7714b05`, commit thêm `submission/`) – 6/6 job xanh, số test và coverage giống hệt `50645296882` (đọc dòng `passed` và `All files` từ `gh run view 50647760813 --log`); run `50648320398` (HEAD `8a4ae33`) – 6/6 job xanh. **CI mới nhất của PR #103** (kiểm 2026-12-21 bằng `gh pr view 103 --json statusCheckRollup` và `gh run view --job <id> --log`): run `50649876980` (HEAD `34cabae`) – 6/6 job kết luận *success*: Commit message lint, Secret scan (Gitleaks), Web — TypeScript & ESLint, AI Worker — Pytest (1140 passed), Commerce — Vitest (103 file / 1724 passed, `All files` 94.14 / 90.29 / 96.58 / 94.14), Web — Playwright E2E (360 passed, 13 skipped, **1 flaky** – `[desktop] customer-livestream.spec.ts:647`, đỏ lượt đầu, xanh khi retry). Không job nào đỏ.
+Trạng thái CI của PR #103 (lịch sử): run `50643039793` (`b382701`) – job Commerce, Web Playwright, Web lint, commitlint xanh; job AI Worker đỏ 1 test tài liệu (bảng G.4 chưa có D-25, sửa ở `748c881`) và Gitleaks đỏ (D-25, xử lý ở `2904aa5`). Run `50644459573` (`2904aa5`) – AI Worker, Commerce, Gitleaks xanh; Web Playwright đỏ do D-26 nói trên. **Hiện tại:** run `50645296882` (HEAD `25fdda3`) – **cả 6 job xanh** (pytest worker 1140 passed; Commerce 1724 test / 103 file, coverage 94.14 / 90.29 / 96.58 / 94.14; Playwright 361 passed, 13 skipped, 0 flaky; Gitleaks xanh). **Commit chứa bộ nộp:** run `50647760813` (HEAD `7714b05`, commit thêm `submission/`) – 6/6 job xanh, số test và coverage giống hệt `50645296882` (đọc dòng `passed` và `All files` từ `gh run view 50647760813 --log`); run `50648320398` (HEAD `8a4ae33`) – 6/6 job xanh. **CI mới nhất của PR #103** (kiểm 2026-12-21 bằng `gh pr view 103 --json statusCheckRollup` và `gh run view --job <id> --log`): run `50649876980` (HEAD `34cabae`) – 6/6 job kết luận *success*: Commit message lint, Secret scan (Gitleaks), Web — TypeScript & ESLint, AI Worker — Pytest (1140 passed), Commerce — Vitest (103 file / 1724 passed, `All files` 94.14 / 90.29 / 96.58 / 94.14), Web — Playwright E2E (360 passed, 13 skipped, **1 flaky** – `[desktop] customer-livestream.spec.ts:647`, đỏ lượt đầu, xanh khi retry). Không job nào đỏ.
 
 ### 5.2 Báo cáo Code Coverage (> 90%)
 | Thành phần | Lệnh | Nhánh | Hàm | Dòng | Nguồn |
@@ -463,9 +466,9 @@ Sổ lỗi đầy đủ: [DEFECTS.md](../40-defects/DEFECTS.md) (cột "vì sao 
 |---|---|---|---|---|
 | Cao | 10 | 10 | 0 | 0 |
 | Trung bình | 7 | 6 | 1 | 0 |
-| Thấp | 8 | 5 | 2 | 1 |
+| Thấp | 9 | 5 | 3 | 1 |
 
-Tóm tắt 25 lỗi D-01..D-25:
+Tóm tắt 26 lỗi D-01..D-26:
 
 | Mã | Mức | Nội dung ngắn | Phát hiện bằng | Trạng thái |
 |---|---|---|---|---|
@@ -494,8 +497,9 @@ Tóm tắt 25 lỗi D-01..D-25:
 | D-23 | Thấp | Test integration Commerce phụ thuộc DB/tải máy | Lượt C1–C5, C8 | **Mở** |
 | D-24 | Cao | Thêm 6 dòng log nội dung comment/payload ở Commerce | Grep toàn bộ `console.*` | Đã sửa (M11.7) |
 | D-25 | TB | Summary k6 đã commit chứa 2 JWT local | Rà secret trước PR | **Mở** – đã giảm thiểu ở `2904aa5` |
+| D-26 | Thấp | Test UI `customer-livestream.spec.ts:647` fail cả 2 lượt ở CI `50644459573` (race event ↔ hydrate) | Đọc log CI | **Mở** |
 
-Nợ kỹ thuật đáng chú ý của đợt này (không tính vào 25 lỗi):
+Nợ kỹ thuật đáng chú ý của đợt này (không tính vào 26 lỗi):
 
 | Mã | Mức | Nội dung | Phát hiện bằng | Trạng thái |
 |---|---|---|---|---|
@@ -511,7 +515,7 @@ Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11
 ## 6. Kết luận
 
 ### 6.1 Đánh giá chất lượng hệ thống
-- **Đạt tiêu chí ra:** 0 fail ở cả ba bộ (Worker 1140, Commerce 1724, Web 361 passed + 13 skip ở CI `50645296882`/`50647760813`; lượt local P1: 359 passed, 13 skip, 2 flaky); coverage worker lệnh 95.4% / nhánh 91.3% (local W4), Commerce lệnh 94.14% / nhánh 90.29% (CI `50645296882`); k6 đạt 7/7 ngưỡng định trước; E2E không stub xanh 3 lượt liên tiếp E1–E3, cộng lượt E4 (2 passed, reporter JSON – kết quả ca TC-080 trong workbook lấy từ lượt E4, [2026-12-19-night-runs.md](../30-test-execution/2026-12-19-night-runs.md)).
+- **Tiêu chí ra:** 0 fail ở Worker (1140) và Commerce (1724); **Web chưa đạt ổn định** – CI `50644459573` có 1 fail (`customer-livestream.spec.ts:647`, D-26), 4 run khác chỉ xanh nhờ retry, 2 run xanh ngay (361 passed + 13 skip ở `50645296882`/`50647760813`); lượt local P1: 359 passed, 13 skip, 2 flaky; coverage worker lệnh 95.4% / nhánh 91.3% (local W4), Commerce lệnh 94.14% / nhánh 90.29% (CI `50645296882`); k6 đạt 7/7 ngưỡng định trước; E2E không stub xanh 3 lượt liên tiếp E1–E3, cộng lượt E4 (2 passed, reporter JSON – kết quả ca TC-080 trong workbook lấy từ lượt E4, [2026-12-19-night-runs.md](../30-test-execution/2026-12-19-night-runs.md)).
 - **Điểm mạnh:** logic quyết định của worker được phủ đủ ba kỹ thuật hộp đen, CFG cho mọi đường cơ sở, nhánh 100% ở `intent_policy.py` và mutation điểm chặt 93.8% (`d6c8163`); cả 10 lỗi mức Cao đã sửa, mỗi lỗi có test hồi quy.
 - **Điểm yếu còn lại:** nhánh Commerce chỉ dư 0.29 điểm so với cổng CI; TD-20 vẫn có thể tạo đơn cho comment mà worker đã hỏi lại; test integration Commerce phụ thuộc môi trường (D-23); chưa kiểm AI thật, AWS thật, độ trễ SQS/Lambda. Hệ thống đủ tốt cho demo và staging có giám sát, chưa đủ để coi là an toàn hoàn toàn cho production khi job reconciler bật.
 
@@ -526,6 +530,7 @@ Kỹ thuật → lỗi: review/rà ZIP (D-01..D-05, D-07), gỡ skip (D-10, D-11
 ### 6.3 Hướng mở rộng
 - **TD-20 – lỗi đã biết, không sửa trước hạn nộp** (quyết định leader 2026-12-20): severity **Cao**, priority **Thấp**. Lý do là đánh đổi có chủ đích của Zero-Drop – thà tạo nhầm đơn (người bán còn huỷ được) còn hơn mất đơn của khách đã chốt. Hướng làm: ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI (trước mọi nhánh); reconciler chỉ tạo đơn cho comment chưa có kết quả AI sau ngưỡng dài hơn độ trễ worker, hoặc đẩy lại comment vào queue thay vì tự tạo đơn; thêm golden "reconciler chạy trước kết quả AI" (`several-sizes`) trên `livestream_comments` thật.
 - **D-25:** lọc `setup_data` khỏi `handleSummary` của k6 và thêm test chặn token trong file kết quả perf; cân nhắc viết lại lịch sử khi được duyệt.
+- **D-26:** test `customer-livestream.spec.ts:647` chờ trang sẵn sàng (như test đầu file) trước khi phát event, hoặc phát lại trong `expect.poll` (cần chủ Web).
 - **D-23:** tạo user riêng trong `beforeAll`, TRUNCATE trước khi chạy, nới ngưỡng thời gian tuyệt đối (cần chủ Commerce).
 - System test trên staging khi được duyệt (M6): SQS/Lambda thật, đo tải có độ trễ SQS; DLQ (TD-13).
 - E2E không stub cho luồng comment → đơn khi có worker chạy local; đưa E2E vào CI.

@@ -224,11 +224,12 @@ def main():
         ["Tiêu chí vào", "Code đã merge vào nhánh kiểm thử; commerce_test_db đã migrate; không cần AWS"],
         ["Tiêu chí ra", "0 test fail; worker coverage lệnh và nhánh > 90%; Commerce CI ≥ 90% (4 chỉ số); mỗi REQ có ≥ 1 ca hoặc lý do; k6 đạt ngưỡng TEST_PLAN mục 6"],
         ["Tạm dừng", "Cần AWS/deploy/secret; quyết định nghiệp vụ chưa rõ"],
-        ["Rủi ro", "Commerce nhánh sát ngưỡng 90% (gộp local 90.13% sau M11.8); Playwright có thể flaky do tranh chấp; local không đo được độ trễ SQS/Lambda; TD-20 reconciler còn mở"],
+        ["Rủi ro", "Commerce nhánh sát ngưỡng 90% (gộp local 90.13% sau M11.8); Playwright: D-26 (test customer-livestream.spec.ts:647 fail ở CI); local không đo được độ trễ SQS/Lambda; TD-20 reconciler còn mở"],
         ["Lịch", "Đóng băng code 22/12, nộp 24/12 (PROGRESS.md M11)"],
         ["Sheet này", f"{total} ca; Pass {counts['Pass']}, Fail {counts['Fail']}, Expected fail {counts['Expected fail']}, "
                       f"Pass (chạy tay) {counts['Pass (chạy tay)']}, Chưa chạy {counts['Chưa chạy']}, Chưa có test {counts['Chưa có test']}"],
         ["Nguồn kết quả", args.run_note or "(không ghi)"],
+        ["CI Web (ngoài 80 ca)", "Sheet chỉ phản ánh lượt local P1. CI PR #103: apps/web/tests/customer-livestream.spec.ts:647 (không thuộc 80 ca) FAIL cả 2 lượt ở run 50644459573 (360 passed, 1 failed, 13 skipped) → D-26 (mở); đỏ lượt đầu ở 5/7 run, xanh khi retry ở 4 run (mới nhất 50649876980: 360 passed, 1 flaky, 13 skipped). Nguồn: gh run view --job <id> --log; KIEM_THU mục 5.1"],
     ]
     write_sheet(wb.create_sheet("TestPlan"), ["Mục", "Nội dung"], plan, [22, 110])
 

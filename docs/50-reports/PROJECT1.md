@@ -409,11 +409,11 @@ flowchart TD
 | Commerce – coverage | lệnh 94.14%, nhánh 90.29%, hàm 96.58%, dòng 94.14% (cổng 90%) | CI run `50645296882`, dòng `All files` |
 | Commerce – local (tham khảo) | lệnh 95.11%, nhánh 90.13%, hàm 96.14% | lượt C10; V8 trên Windows đếm đôi `e:\`/`E:\` (báo cáo gốc 47.55%, sai), đã gộp bằng `scripts/testdocs/merge_coverage_case.cjs` |
 | Golden liên service | 21 pass, 0 expected fail (lúc M11.3: 13 pass + 4 expected fail TD-18) | SO_LIEU_DOI_CHIEU (C10/CI); PROGRESS M11.3, M11.7, M11.8 |
-| Web Playwright (API stub) | CI: 361 passed, 13 skipped, 0 flaky | CI run `50645296882`; local P1: 359 passed + 2 flaky + 13 skipped |
+| Web Playwright (API stub) | CI `50645296882`: 361 passed, 13 skipped, 0 flaky; CI `50644459573`: 360 passed, **1 failed** (`customer-livestream.spec.ts:647`, D-26), 13 skipped; mới nhất `50649876980`: 360 passed, 1 flaky (cùng test), 13 skipped | CI các run nêu; local P1: 359 passed + 2 flaky + 13 skipped; KIEM_THU 5.1 |
 | E2E không stub | 2/2 passed × 3 lượt liên tiếp (retries 0) | E1–E3, `docs/30-test-execution/e2e/README.md` |
 | k6 (Commerce local) | 57 455 request, 0 lỗi, 7/7 ngưỡng đạt; p95 245.52 / 178.03 / 340.63 ms | K1, `docs/30-test-execution/perf/README.md`; ngưỡng commit `c7a0719` trước lần chạy |
 | Worker offline | p50 0.362 ms, p95 1.047 ms, p99 2.573 ms, 2157 comment/s | B1, `docs/30-test-execution/perf/worker-bench-offline.json` |
-| Lỗi D-xx | 25 (Cao 10, TB 7, Thấp 8): 21 đã sửa, 3 mở (D-09, D-23, D-25), 1 chuyển TD-19; cả 10 lỗi Cao đã sửa | DEFECTS.md; TEST_PLAN G.4 |
+| Lỗi D-xx | 26 (Cao 10, TB 7, Thấp 9): 21 đã sửa, 4 mở (D-09, D-23, D-25, D-26), 1 chuyển TD-19; cả 10 lỗi Cao đã sửa | DEFECTS.md; TEST_PLAN G.4 |
 | TD phía Commerce | TD-16, TD-17, TD-18 đã sửa (`4db5de7`, `2ebc2a9`); TD-20 không sửa (Cao / priority Thấp) | TECH_DEBT.md |
 
 **Những gì chạy được thật:** Lambda ZIP chỉ stdlib (10 module, 25 100 byte nén), import được trong môi trường cô lập kể cả khi bật AI (`test_isolated_zip_with_ai_enabled_routes_to_gemini_rest`); AI bật qua `gemini_rest`; fallback an toàn không bao giờ ra `purchase_candidate`; output thật của worker được hai consumer Commerce xử lý đúng nghiệp vụ trên DB thật (golden 21 pass).

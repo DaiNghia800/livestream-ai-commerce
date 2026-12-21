@@ -20,7 +20,7 @@ Tài liệu ôn vấn đáp, sắp theo đúng 6 mục của đề (giống [KIE
 | Vì sao k6 bắn vào Commerce, không vào worker | 4 – Q4.8 |
 | Bẫy: coverage 100% có nghĩa hết bug? | 5 – Q5.3 |
 | Bẫy: mutation score (94.1%) là gì? | 5 – Q5.4 |
-| Bẫy: test flaky `customer-livestream.spec.ts:647` | 5 – Q5.6 |
+| Bẫy: test `customer-livestream.spec.ts:647` – fail hay flaky? (D-26) | 5 – Q5.6 |
 | Bẫy: D-25 lộ token học được gì? | 6 – Q6.4 |
 
 ---
@@ -210,8 +210,8 @@ mutmut tạo 764 mutant trên `parse_intent.py` + `intent_policy.py` (đổi `<`
 **Q5.5. Vì sao dùng p95? Kết quả k6 local nói gì về production?**
 Trung bình che đuôi chậm: POST comment p95 340.63 ms nhưng max 647.09 ms (K1). k6 K1: 57 455 request, 0 lỗi, 7/7 ngưỡng đạt; p95 products 245.52 ms, comments 178.03 ms, POST 340.63 ms. Chỉ nói năng lực Commerce + Postgres trên một máy dev (không SQS/Lambda/Gemini, Node 20, k6 qua mạng ảo Docker) – dùng làm mốc so sánh hồi quy, không phải cam kết SLA.
 
-**Q5.6. Test flaky `customer-livestream.spec.ts:647` xử lý thế nào?** (bẫy)
-Run `50643039793`: đỏ lượt 1, xanh khi retry (flaky). Run `50644459573` (`2904aa5`, commit không sửa code ứng dụng) fail **cả 2 lượt** nên job Web Playwright đỏ; lượt chạy lại bị hủy do push mới; run `50645296882` xanh, 0 flaky. Kết luận: test flaky (cùng nhóm D-23 – phụ thuộc tải máy/thời gian), **không** tăng retry, không xoá test, không mở D-xx mới; ghi vào KIEM_THU 5.1 và để chủ Web xem lại chờ/locator. Không gọi là lỗi UI vì code ứng dụng không đổi giữa các run.
+**Q5.6. Test `customer-livestream.spec.ts:647` là fail hay flaky, xử lý thế nào?** (bẫy)
+Run `50644459573` (`2904aa5`) test fail **cả 2 lượt** (lượt đầu + retry) → job Web Playwright đỏ: đó là **FAIL**, không được gọi là flaky. Trên 7 run của PR #103 test đỏ lượt đầu ở 5 run, cùng dòng 681 (thẻ "Đã giữ hàng cho bạn" không hiện sau khi phát `liveorder:order_detected`); 4 run xanh chỉ nhờ `retries: 1`. Nguyên nhân (log CI + đọc code, không có trace): race trong test – event phát ngay sau `page.goto`, trước khi listener (phụ thuộc `currentUser` nạp sau hydrate) được gắn. Đã ghi **D-26** (Thấp, mở – lỗi test, chưa có bằng chứng lỗi sản phẩm); **không** tăng retry, không xoá test, không sửa code đợt này; đề xuất chờ trang sẵn sàng trước khi phát event (KIEM_THU 5.1). Bài học: "xanh sau retry" không phải pass – phải đọc lượt đầu.
 
 **Q5.7. TD-17 là gì? Đã có DLQ sao còn phải sửa?** (bắt buộc)
 TD-17: consumer Commerce gặp kết quả AI sai schema (ví dụ `quantity` > 100, `event_id` không phải UUID) thì ném lỗi, không xoá message → SQS giao lại tới `maxReceiveCount`. DLQ chỉ là lưới an toàn **sau** N lần giao lại: mỗi lần vẫn tốn một lượt xử lý, không có dòng `purchase_requests` nên khách thấy "đang xử lý" vô hạn, và DLQ không phân biệt lỗi tự khỏi với lỗi không bao giờ khỏi; hơn nữa DLQ/redrive của queue chưa được xác minh (TD-13, cần duyệt infra). Sửa ở `2ebc2a9` (M11.8): `SyntaxError`/`ZodError` → ghi `REJECTED` lý do `INVALID_AI_RESULT` (nếu ID là UUID và phiên tồn tại) rồi **xác nhận (xoá)** message; lỗi DB/mạng vẫn ném ra để SQS giao lại. Consumer thứ hai chỉ xoá, không ghi REJECTED (giới hạn còn lại, TECH_DEBT TD-17).
@@ -227,7 +227,7 @@ Không: cả 4 test cũ **khẳng định chính hành vi lỗi**, và yêu cầ
 Phần khẳng định an toàn (không tạo đơn, không chạm DB) được giữ nguyên.
 
 **Q5.10. Có bao nhiêu lỗi, phân bố thế nào?**
-25 lỗi D-01..D-25 (DEFECTS.md): Cao 10 (sửa cả 10), Trung bình 7 (6 sửa, D-25 mở), Thấp 8 (5 sửa, D-09/D-23 mở, D-18 chuyển TD-19) – tổng 21 sửa, 3 mở, 1 chuyển. TD-20 là nợ kỹ thuật, không tính vào 25. Kỹ thuật → lỗi: EP (D-14, D-15), BVA (D-16), contract (D-17, D-18), package (D-19), mutation (D-20, D-21), golden (TD-18), grep log (D-24).
+26 lỗi D-01..D-26 (DEFECTS.md): Cao 10 (sửa cả 10), Trung bình 7 (6 sửa, D-25 mở), Thấp 9 (5 sửa, D-09/D-23/D-26 mở, D-18 chuyển TD-19) – tổng 21 sửa, 4 mở, 1 chuyển. TD-20 là nợ kỹ thuật, không tính vào 26. Kỹ thuật → lỗi: EP (D-14, D-15), BVA (D-16), contract (D-17, D-18), package (D-19), mutation (D-20, D-21), golden (TD-18), grep log (D-24).
 
 **Q5.11. Các lượt đỏ trong đêm có bị giấu không?**
 Không. C1 (11 fail – dữ liệu tồn đọng), C3–C5 (1–6 fail), C8 (1 fail – outbox `dueInSeconds` −1.82 khi lượt coverage chạy chậm) được giữ trong KIEM_THU 5.1 và ghi thành D-23 (test phụ thuộc DB/tải máy); không ngưỡng nào bị sửa. Lần đầu E2E đỏ do locator khớp thêm route announcer rỗng của Next.js – lỗi script; sửa locator, giữ nguyên điều kiện, chạy lại 3 lượt mới và ghi cả lần đỏ.
@@ -243,7 +243,7 @@ Không. C1 (11 fail – dữ liệu tồn đọng), C3–C5 (1–6 fail), C8 (1 
 
 ### Câu hỏi
 **Q6.1. Hệ thống đạt tiêu chí ra chưa? Đánh giá chất lượng ra sao?**
-Đạt: 0 fail ở cả ba bộ (Worker 1140, Commerce 1724, Web 361 passed + 13 skip ở CI `50645296882`), coverage worker 95.4% / 91.3% (W4), Commerce 94.14% / 90.29% (CI), k6 7/7 ngưỡng, E2E thật xanh 3 lượt liên tiếp. Điểm yếu: nhánh Commerce chỉ dư 0.29 điểm so với cổng, TD-20 còn đó, D-23, chưa kiểm AI/AWS thật – đủ cho demo và staging có giám sát, chưa đủ an toàn production khi reconciler bật (KIEM_THU 6.1).
+Đạt 0 fail ở Worker 1140 và Commerce 1724; Web **chưa đạt ổn định** (CI `50644459573` có 1 fail – D-26; `50645296882` 361 passed + 13 skip), coverage worker 95.4% / 91.3% (W4), Commerce 94.14% / 90.29% (CI), k6 7/7 ngưỡng, E2E thật xanh 3 lượt liên tiếp. Điểm yếu: nhánh Commerce chỉ dư 0.29 điểm so với cổng, TD-20 còn đó, D-23, chưa kiểm AI/AWS thật – đủ cho demo và staging có giám sát, chưa đủ an toàn production khi reconciler bật (KIEM_THU 6.1).
 
 **Q6.2. Kỹ thuật nào hiệu quả nhất với lỗi mức Cao?**
 Đặt biên của bên nhận cạnh bên gửi (D-16/D-17) và test liên service bằng output thật (TD-18): mỗi service tự đúng, ghép lại mới sai. Unit test hai phía đều xanh nhưng không thấy lỗi ghép nối.
