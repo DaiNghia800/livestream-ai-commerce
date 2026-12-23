@@ -4,25 +4,25 @@ import {
   InMemoryIvsService,
 } from "../../../src/shared/ivs/ivs.service.js";
 
-describe("IvsService Unit Tests", () => {
-  it("detects when IVS is not configured", () => {
+describe("Kiểm thử đơn vị IvsService", () => {
+  it("xác định khi IVS chưa được cấu hình", () => {
     const unconfigured = new IvsService({});
     expect(unconfigured.isConfigured()).toBe(false);
   });
 
-  it("detects when IVS is configured via region", () => {
+  it("xác định khi IVS được cấu hình bằng region", () => {
     const configured = new IvsService({ region: "ap-southeast-1" });
     expect(configured.isConfigured()).toBe(true);
   });
 
-  it("throws clear error when creating channel if not configured", async () => {
+  it("báo lỗi rõ ràng khi tạo kênh nếu IVS chưa được cấu hình", async () => {
     const unconfigured = new IvsService({});
     await expect(unconfigured.createChannel("my-live")).rejects.toThrow(
       "AWS IVS is not configured: missing region or AWS credentials"
     );
   });
 
-  it("throws clear error when getting stream config if not configured", async () => {
+  it("báo lỗi rõ ràng khi lấy cấu hình luồng nếu IVS chưa được cấu hình", async () => {
     const unconfigured = new IvsService({});
     await expect(
       unconfigured.getStreamConfig("arn:aws:ivs:channel/123")
@@ -31,7 +31,7 @@ describe("IvsService Unit Tests", () => {
     );
   });
 
-  it("calls AWS IVS CreateChannelCommand and formats ingestEndpoint properly", async () => {
+  it("gọi CreateChannelCommand của AWS IVS và định dạng ingestEndpoint đúng", async () => {
     const mockSend = vi.fn().mockResolvedValue({
       channel: {
         arn: "arn:aws:ivs:ap-southeast-1:123456789012:channel/test-ch-1",
@@ -62,7 +62,7 @@ describe("IvsService Unit Tests", () => {
     expect(mockSend).toHaveBeenCalledTimes(1);
   });
 
-  it("InMemoryIvsService creates mock channels and retrieves stream configs", async () => {
+  it("InMemoryIvsService tạo kênh giả lập và lấy cấu hình luồng", async () => {
     const mockService = new InMemoryIvsService();
     expect(mockService.isConfigured()).toBe(true);
 
@@ -80,13 +80,13 @@ describe("IvsService Unit Tests", () => {
     expect(await mockService.getStreamConfig(created.channelArn)).toBeNull();
   });
 
-  it("deleteChannel returns false if not configured", async () => {
+  it("deleteChannel trả về false nếu IVS chưa được cấu hình", async () => {
     const unconfigured = new IvsService({});
     const result = await unconfigured.deleteChannel("arn:aws:ivs:channel/test");
     expect(result).toBe(false);
   });
 
-  it("deleteChannel sends DeleteChannelCommand to client", async () => {
+  it("deleteChannel gửi DeleteChannelCommand đến client", async () => {
     const mockSend = vi.fn().mockResolvedValue({});
     const mockClient = { send: mockSend } as any;
     const service = new IvsService({ region: "ap-southeast-1" }, mockClient);
@@ -96,7 +96,7 @@ describe("IvsService Unit Tests", () => {
     expect(mockSend).toHaveBeenCalledTimes(1);
   });
 
-  it("deleteChannel handles ResourceNotFoundException gracefully", async () => {
+  it("deleteChannel xử lý nhẹ nhàng ResourceNotFoundException", async () => {
     const notFoundError = new Error("Resource not found");
     notFoundError.name = "ResourceNotFoundException";
     const mockSend = vi.fn().mockRejectedValue(notFoundError);
@@ -107,7 +107,7 @@ describe("IvsService Unit Tests", () => {
     expect(result).toBe(true);
   });
 
-  it("deleteChannel stops stream and retries if channel is live", async () => {
+  it("deleteChannel dừng luồng và thử lại nếu kênh đang phát", async () => {
     let deleteCount = 0;
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "DeleteChannelCommand") {
@@ -131,7 +131,7 @@ describe("IvsService Unit Tests", () => {
     expect(mockSend).toHaveBeenCalledTimes(3); // DeleteChannel, StopStream, DeleteChannel
   });
 
-  it("getStreamConfig returns channel details and formats endpoint properly", async () => {
+  it("getStreamConfig trả về thông tin kênh và định dạng endpoint đúng", async () => {
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "GetChannelCommand") {
         return Promise.resolve({
@@ -165,7 +165,7 @@ describe("IvsService Unit Tests", () => {
     expect(result?.streamKeyValue).toBe("sk_secret_123");
   });
 
-  it("getStreamConfig preserves endpoint if already prefixed with rtmps://", async () => {
+  it("getStreamConfig giữ nguyên endpoint đã có tiền tố rtmps://", async () => {
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "GetChannelCommand") {
         return Promise.resolve({
@@ -189,7 +189,7 @@ describe("IvsService Unit Tests", () => {
     expect(result?.ingestEndpoint).toBe("rtmps://custom.test.net:443/app/");
   });
 
-  it("getStreamConfig returns null on ResourceNotFoundException", async () => {
+  it("getStreamConfig trả về null khi gặp ResourceNotFoundException", async () => {
     const notFound = new Error("Channel not found");
     notFound.name = "ResourceNotFoundException";
     const mockSend = vi.fn().mockRejectedValue(notFound);
@@ -200,7 +200,7 @@ describe("IvsService Unit Tests", () => {
     expect(result).toBeNull();
   });
 
-  it("getStreamConfig uses mock fallback in non-production on error", async () => {
+  it("getStreamConfig dùng dữ liệu giả lập dự phòng khi có lỗi ngoài môi trường production", async () => {
     const origEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "development";
     try {
@@ -215,7 +215,7 @@ describe("IvsService Unit Tests", () => {
     }
   });
 
-  it("deleteChannel returns false if max retries for is live are exceeded", async () => {
+  it("deleteChannel trả về false khi vượt quá số lần thử lại tối đa vì kênh đang phát", async () => {
     const liveError = new Error("Unable to perform: ivs:DeleteChannel while resource: arn:test is live");
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "DeleteChannelCommand") {
@@ -231,13 +231,13 @@ describe("IvsService Unit Tests", () => {
     expect(result).toBe(false);
   });
 
-  it("getOrCreateRecordingConfiguration returns null if s3BucketName is not set", async () => {
+  it("getOrCreateRecordingConfiguration trả về null nếu chưa đặt s3BucketName", async () => {
     const service = new IvsService({ region: "ap-northeast-1" });
     const result = await service.getOrCreateRecordingConfiguration();
     expect(result).toBeNull();
   });
 
-  it("getOrCreateRecordingConfiguration creates and returns ARN when bucket is configured", async () => {
+  it("getOrCreateRecordingConfiguration tạo và trả về ARN khi bucket đã được cấu hình", async () => {
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "ListRecordingConfigurationsCommand") {
         return Promise.resolve({ recordingConfigurations: [] });
@@ -263,7 +263,7 @@ describe("IvsService Unit Tests", () => {
     expect(mockSend).toHaveBeenCalledTimes(2);
   });
 
-  it("getReplayUrl returns S3 url when s3BucketName is provided and fallback when not", () => {
+  it("getReplayUrl trả về URL S3 khi có s3BucketName và URL dự phòng khi không có", () => {
     const serviceWithBucket = new IvsService({
       region: "ap-southeast-1",
       s3BucketName: "liveorder-dev-realtime-media-12345",
@@ -278,13 +278,13 @@ describe("IvsService Unit Tests", () => {
     expect(fallbackUrl).toContain(".m3u8");
   });
 
-  it("InMemoryIvsService.getReplayUrl returns mock playback stream url", () => {
+  it("InMemoryIvsService.getReplayUrl trả về URL phát lại giả lập", () => {
     const mockService = new InMemoryIvsService();
     const replayUrl = mockService.getReplayUrl("session-123");
     expect(replayUrl).toBe("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8");
   });
 
-  it("deleteChannel handles error when StopStreamCommand fails inside retry loop", async () => {
+  it("deleteChannel xử lý lỗi khi StopStreamCommand thất bại trong vòng thử lại", async () => {
     let deleteCount = 0;
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "DeleteChannelCommand") {
@@ -310,7 +310,7 @@ describe("IvsService Unit Tests", () => {
     expect(deleteCount).toBe(2);
   });
 
-  it("createChannel re-throws error in production environment", async () => {
+  it("createChannel ném lại lỗi trong môi trường production", async () => {
     const origEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
     try {
@@ -326,7 +326,7 @@ describe("IvsService Unit Tests", () => {
     }
   });
 
-  it("getStreamConfig formats non-rtmps ingestEndpoint and re-throws in production on error", async () => {
+  it("getStreamConfig định dạng ingestEndpoint chưa có rtmps:// và ném lại lỗi trong production", async () => {
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "GetChannelCommand") {
         return Promise.resolve({
@@ -362,7 +362,7 @@ describe("IvsService Unit Tests", () => {
     }
   });
 
-  it("createChannel preserves rtmps:// ingestEndpoint and falls back to mock in dev", async () => {
+  it("createChannel giữ nguyên ingestEndpoint có rtmps:// và dùng dữ liệu giả lập dự phòng khi lỗi ở môi trường dev", async () => {
     const mockSend = vi.fn().mockResolvedValue({
       channel: {
         arn: "arn:aws:ivs:ap-southeast-1:123:channel/test-ch-rtmps",
@@ -387,7 +387,7 @@ describe("IvsService Unit Tests", () => {
     }
   });
 
-  it("getStreamConfig preserves rtmps:// ingestEndpoint when already present", async () => {
+  it("getStreamConfig giữ nguyên ingestEndpoint đã có rtmps://", async () => {
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "GetChannelCommand") {
         return Promise.resolve({
@@ -405,7 +405,7 @@ describe("IvsService Unit Tests", () => {
     expect(config?.ingestEndpoint).toBe("rtmps://already-rtmps.net/app/");
   });
 
-  it("createChannel throws if channel ARN or playback URL is missing", async () => {
+  it("createChannel báo lỗi nếu thiếu ARN của kênh hoặc URL phát", async () => {
     const mockSend = vi.fn().mockResolvedValue({
       channel: {
         arn: "",
@@ -424,7 +424,7 @@ describe("IvsService Unit Tests", () => {
     }
   });
 
-  it("handles empty ingestEndpoint in createChannel and getStreamConfig", async () => {
+  it("xử lý ingestEndpoint rỗng trong createChannel và getStreamConfig", async () => {
     const mockSend = vi.fn().mockImplementation((command) => {
       if (command.constructor.name === "CreateChannelCommand") {
         return Promise.resolve({

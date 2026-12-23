@@ -6,12 +6,12 @@ import {
   AddLivestreamProductDto,
 } from "../../../src/modules/livestream/repositories/livestream-product.repository.js";
 
-describe("LivestreamProductRepository - Unit Tests", () => {
+describe("Kiểm thử đơn vị LivestreamProductRepository", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  describe("PostgresLivestreamProductRepository", () => {
+  describe("LivestreamProductRepository trên PostgreSQL", () => {
     let repo: PostgresLivestreamProductRepository;
     let mockClient: any;
 
@@ -24,7 +24,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       vi.spyOn(pool, "connect").mockResolvedValue(mockClient);
     });
 
-    it("REPO-LP-PG-001 - addProduct executes transaction and unpins if isFeatured", async () => {
+    it("REPO-LP-PG-001 - addProduct chạy transaction và bỏ ghim sản phẩm cũ nếu isFeatured", async () => {
       const now = new Date();
       const mockRow = {
         id: "prod-item-1",
@@ -63,7 +63,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(result.isFeatured).toBe(true);
     });
 
-    it("REPO-LP-PG-002 - addProduct rolls back on error", async () => {
+    it("REPO-LP-PG-002 - addProduct hoàn tác transaction khi xảy ra lỗi", async () => {
       mockClient.query.mockImplementation(async (sql: string) => {
         if (sql.includes("INSERT INTO")) {
           throw new Error("DB Error");
@@ -83,7 +83,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(mockClient.release).toHaveBeenCalled();
     });
 
-    it("REPO-LP-PG-003 - findByLivestreamAndProduct returns item or null", async () => {
+    it("REPO-LP-PG-003 - findByLivestreamAndProduct trả về sản phẩm hoặc null", async () => {
       const mockRow = {
         id: "prod-item-1",
         livestreamId: "ls-1",
@@ -105,7 +105,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(notFound).toBeNull();
     });
 
-    it("REPO-LP-PG-004 - findByLivestreamId returns list of products", async () => {
+    it("REPO-LP-PG-004 - findByLivestreamId trả về danh sách sản phẩm", async () => {
       const mockRows = [
         {
           id: "item-1",
@@ -125,7 +125,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(list[0].id).toBe("item-1");
     });
 
-    it("REPO-LP-PG-005 - updateProduct updates fields and returns updated item", async () => {
+    it("REPO-LP-PG-005 - updateProduct cập nhật các trường và trả về sản phẩm đã cập nhật", async () => {
       const mockRow = {
         id: "item-1",
         livestreamId: "ls-1",
@@ -156,7 +156,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(updated?.isFeatured).toBe(true);
     });
 
-    it("REPO-LP-PG-006 - updateProduct returns current item when no fields changed", async () => {
+    it("REPO-LP-PG-006 - updateProduct trả về sản phẩm hiện tại khi không có trường nào thay đổi", async () => {
       const mockRow = {
         id: "item-1",
         livestreamId: "ls-1",
@@ -173,7 +173,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(updated?.id).toBe("item-1");
     });
 
-    it("REPO-LP-PG-007 - updateProduct returns null when row not found", async () => {
+    it("REPO-LP-PG-007 - updateProduct trả về null khi không tìm thấy bản ghi", async () => {
       mockClient.query.mockResolvedValue({ rows: [] });
 
       const updated = await repo.updateProduct("ls-1", "p-not-found", {
@@ -182,7 +182,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(updated).toBeNull();
     });
 
-    it("REPO-LP-PG-008 - updateProduct rolls back on error", async () => {
+    it("REPO-LP-PG-008 - updateProduct hoàn tác transaction khi xảy ra lỗi", async () => {
       mockClient.query.mockImplementation(async (sql: string) => {
         if (sql.includes("UPDATE livestream_products")) {
           throw new Error("Update failed");
@@ -197,7 +197,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(mockClient.query).toHaveBeenCalledWith("ROLLBACK;");
     });
 
-    it("REPO-LP-PG-009 - removeProduct deletes product and returns boolean", async () => {
+    it("REPO-LP-PG-009 - removeProduct xóa sản phẩm và trả về giá trị boolean", async () => {
       vi.spyOn(pool, "query")
         .mockResolvedValueOnce({ rowCount: 1 } as any)
         .mockResolvedValueOnce({ rowCount: 0 } as any);
@@ -209,7 +209,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(notDeleted).toBe(false);
     });
 
-    it("REPO-LP-PG-010 - productExists checks product and product_skus table", async () => {
+    it("REPO-LP-PG-010 - productExists kiểm tra bảng product và product_skus", async () => {
       // 1. Product không tồn tại -> false
       vi.spyOn(pool, "query").mockResolvedValueOnce({ rows: [] } as any);
       const exists1 = await repo.productExists("prod-none");
@@ -236,14 +236,14 @@ describe("LivestreamProductRepository - Unit Tests", () => {
     });
   });
 
-  describe("InMemoryLivestreamProductRepository", () => {
+  describe("LivestreamProductRepository trong bộ nhớ", () => {
     let repo: InMemoryLivestreamProductRepository;
 
     beforeEach(() => {
       repo = new InMemoryLivestreamProductRepository();
     });
 
-    it("REPO-LP-MEM-001 - addProduct, unpin previous, find, and list ordering", async () => {
+    it("REPO-LP-MEM-001 - addProduct, bỏ ghim sản phẩm trước, tìm kiếm và sắp xếp danh sách", async () => {
       const p1 = await repo.addProduct({
         livestreamId: "ls-1",
         productId: "prod-1",
@@ -269,7 +269,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(list[0].productId).toBe("prod-2"); // Featured first
     });
 
-    it("REPO-LP-MEM-002 - updateProduct updates fields and unpins old featured", async () => {
+    it("REPO-LP-MEM-002 - updateProduct cập nhật trường và bỏ ghim sản phẩm nổi bật cũ", async () => {
       await repo.addProduct({
         livestreamId: "ls-1",
         productId: "prod-1",
@@ -296,14 +296,14 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(p1?.isFeatured).toBe(false);
     });
 
-    it("REPO-LP-MEM-003 - updateProduct returns null if not found", async () => {
+    it("REPO-LP-MEM-003 - updateProduct trả về null nếu không tìm thấy", async () => {
       const updated = await repo.updateProduct("ls-1", "non-existent", {
         displayOrder: 5,
       });
       expect(updated).toBeNull();
     });
 
-    it("REPO-LP-MEM-004 - removeProduct removes product from repository", async () => {
+    it("REPO-LP-MEM-004 - removeProduct xóa sản phẩm khỏi repository", async () => {
       await repo.addProduct({
         livestreamId: "ls-1",
         productId: "prod-1",
@@ -321,7 +321,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(removedAgain).toBe(false);
     });
 
-    it("REPO-LP-MEM-005 - findByLivestreamId sorts by displayOrder and createdAt when featured status is same", async () => {
+    it("REPO-LP-MEM-005 - findByLivestreamId sắp xếp theo displayOrder và createdAt khi trạng thái nổi bật giống nhau", async () => {
       await repo.addProduct({
         livestreamId: "ls-sort",
         productId: "p-2",
@@ -340,7 +340,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(list[1].productId).toBe("p-2");
     });
 
-    it("REPO-LP-MEM-006 - setValidProductIds and productExists", async () => {
+    it("REPO-LP-MEM-006 - setValidProductIds và productExists hoạt động đúng", async () => {
       // Khi chưa thiết lập validProductIds, mặc định coi như sản phẩm tồn tại (true)
       expect(await repo.productExists("prod-any")).toBe(true);
 
@@ -351,7 +351,7 @@ describe("LivestreamProductRepository - Unit Tests", () => {
       expect(await repo.productExists("prod-not-found")).toBe(false);
     });
 
-    it("REPO-LP-MEM-007 - findByLivestreamId sorts by createdAt tiebreak when isFeatured and displayOrder are identical", async () => {
+    it("REPO-LP-MEM-007 - findByLivestreamId dùng createdAt để phân định khi isFeatured và displayOrder giống nhau", async () => {
       const p1 = await repo.addProduct({
         livestreamId: "ls-tie",
         productId: "p-tie-1",

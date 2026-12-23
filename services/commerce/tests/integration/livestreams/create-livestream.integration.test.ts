@@ -9,7 +9,7 @@ import {
 const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-describe("POST /api/livestreams - PostgreSQL Integration Tests", () => {
+describe("Kiểm thử tích hợp PostgreSQL cho POST /api/livestreams", () => {
     const liveRepo = new PostgresLivestreamRepository();
     const liveApp = createApp(liveRepo);
     let dbConnected = false;
@@ -28,7 +28,7 @@ describe("POST /api/livestreams - PostgreSQL Integration Tests", () => {
     // AC10 - Dữ liệu được lưu bền vững trong PostgreSQL
     // =========================================================
 
-    it("TC-CL-022 - Persist livestream into commerce_db", async (ctx) => {
+    it("TC-CL-022 - Lưu livestream vào commerce_db", async (ctx) => {
         if (!dbConnected) {
             ctx.skip();
             return;
@@ -64,7 +64,7 @@ describe("POST /api/livestreams - PostgreSQL Integration Tests", () => {
         expect(stored?.coverImageKey).toBeNull();
     });
 
-    it("TC-CL-023 - Persist livestream with coverImageKey into commerce_db", async (ctx) => {
+    it("TC-CL-023 - Lưu livestream cùng coverImageKey vào commerce_db", async (ctx) => {
         if (!dbConnected) {
             ctx.skip();
             return;
@@ -89,7 +89,7 @@ describe("POST /api/livestreams - PostgreSQL Integration Tests", () => {
         expect(stored?.coverImageKey).toBe(coverKey);
     });
 
-    it("TC-CL-024 - Return 409 Conflict when scheduledAt conflicts with an existing schedule within 30 minutes", async (ctx) => {
+    it("TC-CL-024 - Trả về 409 Conflict khi scheduledAt trùng với lịch hiện có trong vòng 30 phút", async (ctx) => {
         if (!dbConnected) {
             ctx.skip();
             return;
