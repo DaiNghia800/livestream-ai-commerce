@@ -1,0 +1,29 @@
+{
+  "case": "valid-order",
+  "expected_commerce_outcome": "order",
+  "why": "mua hợp lệ: đủ mã, số lượng, từ chốt",
+  "generated_by": "services/ai-worker/scripts/generate_golden.py (process_comment_event use_ai=False)",
+  "message": {
+    "schema_name": "ai-worker.intent-result",
+    "schema_version": 1,
+    "event_id": "00000001-0000-4000-8000-000000000001",
+    "comment_id": "00000002-0000-4000-8000-000000000001",
+    "session_id": "00000003-0000-4000-8000-000000000001",
+    "customer_id": "00000004-0000-4000-8000-000000000001",
+    "source_schema_version": 1,
+    "occurred_at": "2026-12-19T12:00:00Z",
+    "content": "Chốt A12 2 cái",
+    "intent": {
+      "has_intent": true,
+      "confidence": "high",
+      "source": "regex",
+      "product_code": "A12",
+      "color": null,
+      "size": null,
+      "quantity": 2,
+      "raw": "Chốt A12 2 cái",
+      "decision": "purchase_candidate",
+      "reason_codes": []
+    }
+  }
+}

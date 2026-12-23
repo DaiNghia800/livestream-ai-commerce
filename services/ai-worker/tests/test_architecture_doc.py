@@ -1,4 +1,4 @@
-"""Keep docs/ARCHITECTURE.md in step with the code it describes.
+"""Keep docs/00-overview/ARCHITECTURE.md in step with the code it describes.
 
 These checks only read files; they never import provider SDKs.
 """
@@ -6,7 +6,7 @@ These checks only read files; they never import provider SDKs.
 from pathlib import Path
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
-ARCHITECTURE = SERVICE_DIR / "docs" / "ARCHITECTURE.md"
+ARCHITECTURE = SERVICE_DIR.parents[1] / "docs" / "00-overview" / "ARCHITECTURE.md"
 
 
 def _doc() -> str:
