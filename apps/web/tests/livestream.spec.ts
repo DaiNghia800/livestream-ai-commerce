@@ -55,7 +55,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("livestream overview page renders KPI cards, status filters, search, and navigation", async ({
+test("trang tổng quan livestream hiển thị thẻ KPI, bộ lọc trạng thái, tìm kiếm và điều hướng", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -129,7 +129,7 @@ test("livestream overview page renders KPI cards, status filters, search, and na
   expect(consoleErrors).toEqual([]);
 });
 
-test("create livestream page renders configuration form and product selection", async ({
+test("trang tạo livestream hiển thị biểu mẫu cấu hình và phần chọn sản phẩm", async ({
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -163,7 +163,7 @@ test("create livestream page renders configuration form and product selection", 
   expect(consoleErrors).toEqual([]);
 });
 
-test("livestream detail page renders details, products, and links to studio", async ({
+test("trang chi tiết livestream hiển thị thông tin, sản phẩm và liên kết đến phòng phát", async ({
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -205,7 +205,7 @@ test("livestream detail page renders details, products, and links to studio", as
   expect(consoleErrors).toEqual([]);
 });
 
-test("unknown livestream id displays not-found feedback and returns to overview", async ({
+test("mã livestream không tồn tại hiển thị thông báo và quay về trang tổng quan", async ({
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -230,7 +230,7 @@ test("unknown livestream id displays not-found feedback and returns to overview"
   expect(consoleErrors).toEqual([]);
 });
 
-test("broadcast studio page renders stream preview and product control panel", async ({
+test("phòng phát hiển thị bản xem trước luồng và bảng điều khiển sản phẩm", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -259,7 +259,7 @@ test("broadcast studio page renders stream preview and product control panel", a
   expect(consoleErrors).toEqual([]);
 });
 
-test("studio page supports collapsible sidebars, aspect ratio switcher, and compact select heights", async ({
+test("trang phòng phát hỗ trợ thu gọn thanh bên, đổi tỷ lệ khung hình và chọn kích thước gọn", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -329,7 +329,7 @@ test("studio page supports collapsible sidebars, aspect ratio switcher, and comp
   expect(consoleErrors).toEqual([]);
 });
 
-test("studio chat panel supports viewing messages and sending a chat message", async ({
+test("bảng chat trong phòng phát cho phép xem và gửi tin nhắn", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -355,7 +355,7 @@ test("studio chat panel supports viewing messages and sending a chat message", a
   expect(consoleErrors).toEqual([]);
 });
 
-test("live monitoring page renders session header, telemetry, and panels", async ({
+test("trang giám sát trực tiếp hiển thị tiêu đề phiên, dữ liệu vận hành và các bảng", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -389,7 +389,7 @@ test("live monitoring page renders session header, telemetry, and panels", async
   expect(consoleErrors).toEqual([]);
 });
 
-test("livestream report page renders kpi summary, products, and order status", async ({
+test("trang báo cáo livestream hiển thị tổng quan KPI, sản phẩm và trạng thái đơn hàng", async ({
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -405,7 +405,7 @@ test("livestream report page renders kpi summary, products, and order status", a
   expect(consoleErrors).toEqual([]);
 });
 
-test("shop owner livestream table hides shop badge while admin sees shop badge", async ({
+test("bảng livestream ẩn nhãn cửa hàng với chủ shop và hiển thị nhãn này với quản trị viên", async ({
   page,
 }) => {
   await page.route("**/api/livestreams*", async (route) => {
