@@ -13,7 +13,7 @@ import { InMemoryIvsChatService } from "../../../src/shared/ivs/ivs-chat.service
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-describe("Livestream Comments - PostgreSQL Integration Tests", () => {
+describe("Kiểm thử tích hợp PostgreSQL cho bình luận livestream", () => {
   const merchantId = "99999999-9999-4999-8999-999999999999";
   const testBuyer: User = {
     id: 901,
@@ -67,7 +67,7 @@ describe("Livestream Comments - PostgreSQL Integration Tests", () => {
     }
   });
 
-  it("TC-CMT-INT-001 - End-to-end create and retrieve comments in PostgreSQL", async (ctx) => {
+  it("TC-CMT-INT-001 - Tạo và lấy bình luận trên PostgreSQL từ đầu đến cuối", async (ctx) => {
     if (!dbConnected) {
       ctx.skip();
       return;

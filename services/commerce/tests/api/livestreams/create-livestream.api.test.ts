@@ -19,7 +19,7 @@ const UUID_REGEX =
  *
  * Mỗi test được đặt tên theo TC ID trong tài liệu Test Case.
  */
-describe("POST /api/livestreams - API/Component Tests", () => {
+describe("Kiểm thử API/Component POST /api/livestreams", () => {
     let mockRepo: InMemoryLivestreamRepository;
     let app: ReturnType<typeof createApp>;
 
@@ -34,7 +34,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC01 - title là bắt buộc
     // =========================================================
 
-    it("TC-CL-001 - Create livestream with valid title -> HTTP 201", async () => {
+    it("TC-CL-001 - Tạo livestream với tiêu đề hợp lệ -> HTTP 201", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -46,7 +46,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.title).toBe("Live Sale");
     });
 
-    it("TC-CL-002 - Missing title -> HTTP 400", async () => {
+    it("TC-CL-002 - Thiếu tiêu đề -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -62,7 +62,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC02 - title sau trim không được rỗng
     // =========================================================
 
-    it('TC-CL-003 - Empty title "" -> HTTP 400', async () => {
+    it('TC-CL-003 - Tiêu đề rỗng "" -> HTTP 400', async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -74,7 +74,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-CL-004 - Whitespace-only title -> HTTP 400", async () => {
+    it("TC-CL-004 - Tiêu đề chỉ chứa khoảng trắng -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -86,7 +86,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-CL-005 - Trim leading and trailing whitespace from title", async () => {
+    it("TC-CL-005 - Loại bỏ khoảng trắng đầu và cuối tiêu đề", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -103,7 +103,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // Boundary Value Analysis: 254 / 255 / 256
     // =========================================================
 
-    it("TC-CL-006 - Title with 254 characters -> HTTP 201", async () => {
+    it("TC-CL-006 - Tiêu đề có 254 ký tự -> HTTP 201", async () => {
         const title = "A".repeat(254);
 
         const res = await request(app)
@@ -118,7 +118,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.title.length).toBe(254);
     });
 
-    it("TC-CL-007 - Title with 255 characters -> HTTP 201", async () => {
+    it("TC-CL-007 - Tiêu đề có 255 ký tự -> HTTP 201", async () => {
         const title = "A".repeat(255);
 
         const res = await request(app)
@@ -133,7 +133,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.title.length).toBe(255);
     });
 
-    it("TC-CL-008 - Title with 256 characters -> HTTP 400", async () => {
+    it("TC-CL-008 - Tiêu đề có 256 ký tự -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -149,7 +149,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC04 - description là optional
     // =========================================================
 
-    it("TC-CL-009 - Omit description -> HTTP 201 and description is null", async () => {
+    it("TC-CL-009 - Không gửi description -> HTTP 201 và description là null", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -161,7 +161,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.description).toBeNull();
     });
 
-    it("TC-CL-010 - Valid description is preserved", async () => {
+    it("TC-CL-010 - Giữ nguyên description hợp lệ", async () => {
         const description = "Sale các sản phẩm mới";
 
         const res = await request(app)
@@ -180,7 +180,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC05 - scheduledAt optional, nếu có phải ISO-8601 hợp lệ
     // =========================================================
 
-    it("TC-CL-011 - Omit scheduledAt -> HTTP 201 and scheduledAt is null", async () => {
+    it("TC-CL-011 - Không gửi scheduledAt -> HTTP 201 và scheduledAt là null", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -192,7 +192,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.scheduledAt).toBeNull();
     });
 
-    it("TC-CL-012 - Valid scheduledAt is preserved", async () => {
+    it("TC-CL-012 - Giữ nguyên scheduledAt hợp lệ", async () => {
         const scheduledAt = "2026-10-15T19:00:00.000Z";
 
         const res = await request(app)
@@ -207,7 +207,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.scheduledAt).toBe(scheduledAt);
     });
 
-    it("TC-CL-013 - Invalid scheduledAt -> HTTP 400", async () => {
+    it("TC-CL-013 - scheduledAt không hợp lệ -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -224,7 +224,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC06 - status mặc định = draft
     // =========================================================
 
-    it('TC-CL-014 - New livestream has default status "draft"', async () => {
+    it('TC-CL-014 - Livestream mới có trạng thái mặc định là "draft"', async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -236,7 +236,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.status).toBe("draft");
     });
 
-    it('TC-CL-014B - Explicit status "scheduled" creates scheduled livestream', async () => {
+    it('TC-CL-014B - Trạng thái "scheduled" được chỉ định sẽ tạo livestream đã lên lịch', async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -253,7 +253,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC07 - Livestream thuộc Merchant thực hiện request
     // =========================================================
 
-    it("TC-CL-015 - Valid Merchant UUID -> livestream belongs to merchant", async () => {
+    it("TC-CL-015 - UUID Merchant hợp lệ -> livestream thuộc về merchant đó", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -265,7 +265,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.merchantId).toBe(VALID_MERCHANT_ID);
     });
 
-    it("TC-CL-016 - Invalid Merchant UUID -> HTTP 400", async () => {
+    it("TC-CL-016 - UUID Merchant không hợp lệ -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", "abc")
@@ -278,7 +278,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.message).toContain("Must be a valid UUID");
     });
 
-    it("TC-CL-017 - Missing X-Merchant-Id -> HTTP 400", async () => {
+    it("TC-CL-017 - Thiếu X-Merchant-Id -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .send({
@@ -296,7 +296,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC08 - Client không được tự thiết lập field hệ thống
     // =========================================================
 
-    it("TC-CL-018 - Client provides status -> HTTP 400", async () => {
+    it("TC-CL-018 - Client gửi status -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -309,7 +309,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-CL-019 - Client provides id -> HTTP 400", async () => {
+    it("TC-CL-019 - Client gửi id -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -322,7 +322,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-CL-020 - Client provides merchantId in body -> HTTP 400", async () => {
+    it("TC-CL-020 - Client gửi merchantId trong body -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -339,7 +339,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC09 - Response khi tạo thành công
     // =========================================================
 
-    it("TC-CL-021 - Successful creation returns HTTP 201 and complete livestream data", async () => {
+    it("TC-CL-021 - Tạo thành công trả về HTTP 201 và đầy đủ dữ liệu livestream", async () => {
         const scheduledAt = "2026-10-15T19:00:00.000Z";
 
         const res = await request(app)
@@ -378,7 +378,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC11 - Invalid input không được lưu
     // =========================================================
 
-    it("TC-CL-023 - Invalid request must not persist rejected data", async () => {
+    it("TC-CL-023 - Không lưu dữ liệu bị từ chối khi yêu cầu không hợp lệ", async () => {
         const rejectedId =
             "11111111-1111-4111-8111-111111111111";
 
@@ -401,7 +401,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC12 - Internal server error handling
     // =========================================================
 
-    it("TC-CL-024 - Unexpected error during livestream creation -> HTTP 500", async () => {
+    it("TC-CL-024 - Lỗi ngoài dự kiến khi tạo livestream -> HTTP 500", async () => {
         vi.spyOn(mockRepo, "create").mockRejectedValueOnce(
             new Error("Unexpected repository failure")
         );
@@ -423,7 +423,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // AC13 - Cover Image Key (S3 Object Key) handling
     // =========================================================
 
-    it("TC-CL-025 - Create livestream with valid coverImageKey -> HTTP 201 with coverImageKey", async () => {
+    it("TC-CL-025 - Tạo livestream với coverImageKey hợp lệ -> HTTP 201 kèm coverImageKey", async () => {
         const coverKey = "livestreams/covers/a1b2c3d4-e5f6-47a8-b9c0-123456789abc.webp";
         const res = await request(app)
             .post("/api/livestreams")
@@ -440,7 +440,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(stored?.coverImageKey).toBe(coverKey);
     });
 
-    it("TC-CL-026 - Create livestream with coverImageKey null -> HTTP 201 with coverImageKey null", async () => {
+    it("TC-CL-026 - Tạo livestream với coverImageKey là null -> HTTP 201 kèm coverImageKey null", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -453,7 +453,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.coverImageKey).toBeNull();
     });
 
-    it("TC-CL-027 - Create livestream omitting coverImageKey -> HTTP 201 with coverImageKey null", async () => {
+    it("TC-CL-027 - Tạo livestream không gửi coverImageKey -> HTTP 201 kèm coverImageKey null", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -465,7 +465,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.coverImageKey).toBeNull();
     });
 
-    it("TC-CL-028 - Reject coverImageKey exceeding 1024 characters -> HTTP 400", async () => {
+    it("TC-CL-028 - Từ chối coverImageKey dài hơn 1024 ký tự -> HTTP 400", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -479,7 +479,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
         expect(res.body.message).toContain("coverImageKey cannot exceed 1024 characters");
     });
 
-    it("TC-CL-029 - Reject malformed JSON body -> HTTP 400 BadRequest", async () => {
+    it("TC-CL-029 - Từ chối body JSON sai định dạng -> HTTP 400 BadRequest", async () => {
         const res = await request(app)
             .post("/api/livestreams")
             .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -495,7 +495,7 @@ describe("POST /api/livestreams - API/Component Tests", () => {
     // Healthcheck endpoint
     // =========================================================
 
-    it("TC-HC-001 - GET /health -> HTTP 200 with status ok", async () => {
+    it("TC-HC-001 - GET /health -> HTTP 200 với trạng thái ok", async () => {
         const res = await request(app).get("/health");
 
         expect(res.status).toBe(200);

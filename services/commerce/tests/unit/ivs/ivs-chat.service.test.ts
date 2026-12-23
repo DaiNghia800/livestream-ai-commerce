@@ -4,25 +4,25 @@ import {
   InMemoryIvsChatService,
 } from "../../../src/shared/ivs/ivs-chat.service.js";
 
-describe("IvsChatService Unit Tests", () => {
-  it("detects when IVS Chat is not configured", () => {
+describe("Kiểm thử đơn vị IvsChatService", () => {
+  it("xác định khi IVS Chat chưa được cấu hình", () => {
     const unconfigured = new IvsChatService({});
     expect(unconfigured.isConfigured()).toBe(false);
   });
 
-  it("detects when IVS Chat is configured via region", () => {
+  it("xác định khi IVS Chat được cấu hình bằng region", () => {
     const configured = new IvsChatService({ region: "ap-southeast-1" });
     expect(configured.isConfigured()).toBe(true);
   });
 
-  it("throws clear error when creating room if not configured", async () => {
+  it("báo lỗi rõ ràng khi tạo phòng nếu IVS Chat chưa được cấu hình", async () => {
     const unconfigured = new IvsChatService({});
     await expect(unconfigured.createRoom("my-chat-room")).rejects.toThrow(
       "AWS IVS Chat is not configured: missing region or AWS credentials"
     );
   });
 
-  it("throws clear error when creating chat token if not configured", async () => {
+  it("báo lỗi rõ ràng khi tạo mã chat nếu IVS Chat chưa được cấu hình", async () => {
     const unconfigured = new IvsChatService({});
     await expect(
       unconfigured.createChatToken({
@@ -32,7 +32,7 @@ describe("IvsChatService Unit Tests", () => {
     ).rejects.toThrow("AWS IVS Chat is not configured");
   });
 
-  it("calls CreateRoomCommand and returns room ARN and ID", async () => {
+  it("gọi CreateRoomCommand và trả về ARN cùng ID của phòng", async () => {
     const mockSend = vi.fn().mockResolvedValue({
       arn: "arn:aws:ivschat:ap-southeast-1:123456789012:room/room-abc",
       id: "room-abc",
@@ -51,7 +51,7 @@ describe("IvsChatService Unit Tests", () => {
     expect(mockSend).toHaveBeenCalledTimes(1);
   });
 
-  it("calls CreateChatTokenCommand with appropriate capabilities for HOST and VIEWER", async () => {
+  it("gọi CreateChatTokenCommand với quyền phù hợp cho HOST và VIEWER", async () => {
     const mockSend = vi.fn().mockResolvedValue({
       token: "mock-jwt-token-string",
       sessionExpirationTime: new Date("2026-10-13T12:00:00Z"),
@@ -83,7 +83,7 @@ describe("IvsChatService Unit Tests", () => {
     expect(mockSend).toHaveBeenCalledTimes(2);
   });
 
-  it("InMemoryIvsChatService creates rooms and tokens offline for tests", async () => {
+  it("InMemoryIvsChatService tạo phòng và mã chat ngoại tuyến để kiểm thử", async () => {
     const mockService = new InMemoryIvsChatService();
     expect(mockService.isConfigured()).toBe(true);
 
@@ -107,7 +107,7 @@ describe("IvsChatService Unit Tests", () => {
     expect(deleted).toBe(true);
   });
 
-  it("calls SendEventCommand with roomIdentifier, eventName and attributes", async () => {
+  it("gọi SendEventCommand với roomIdentifier, eventName và attributes", async () => {
     const mockSend = vi.fn().mockResolvedValue({ id: "evt-123" });
     const mockClient = { send: mockSend } as any;
     const service = new IvsChatService({ region: "ap-southeast-1" }, mockClient);
@@ -131,7 +131,7 @@ describe("IvsChatService Unit Tests", () => {
     });
   });
 
-  it("returns false from sendEvent if client is unconfigured or send throws", async () => {
+  it("sendEvent trả về false nếu client chưa cấu hình hoặc gửi sự kiện phát sinh lỗi", async () => {
     const unconfigured = new IvsChatService({});
     const unconfiguredResult = await unconfigured.sendEvent(
       "arn:aws:ivschat:room/123",
@@ -151,7 +151,7 @@ describe("IvsChatService Unit Tests", () => {
     expect(failResult).toBe(false);
   });
 
-  it("InMemoryIvsChatService.sendEvent returns true", async () => {
+  it("InMemoryIvsChatService.sendEvent trả về true", async () => {
     const mockService = new InMemoryIvsChatService();
     const result = await mockService.sendEvent(
       "arn:aws:ivschat:room/123",
@@ -161,7 +161,7 @@ describe("IvsChatService Unit Tests", () => {
     expect(result).toBe(true);
   });
 
-  it("createChatToken falls back to mock token in non-production on error", async () => {
+  it("createChatToken dùng mã giả lập dự phòng khi có lỗi ngoài môi trường production", async () => {
     const origEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "development";
     try {
@@ -183,7 +183,7 @@ describe("IvsChatService Unit Tests", () => {
     }
   });
 
-  it("createChatToken rethrows error in production when AWS fails", async () => {
+  it("createChatToken ném lại lỗi trong môi trường production khi AWS thất bại", async () => {
     const origEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
     try {
@@ -204,7 +204,7 @@ describe("IvsChatService Unit Tests", () => {
     }
   });
 
-  it("createChatToken throws error if response contains no token", async () => {
+  it("createChatToken báo lỗi nếu phản hồi không có mã chat", async () => {
     const emptySend = vi.fn().mockResolvedValue({});
     const service = new IvsChatService(
       { region: "ap-southeast-1" },
@@ -226,7 +226,7 @@ describe("IvsChatService Unit Tests", () => {
     }
   });
 
-  it("deleteRoom returns false if unconfigured or when SDK throws", async () => {
+  it("deleteRoom trả về false nếu chưa cấu hình hoặc SDK phát sinh lỗi", async () => {
     const unconfigured = new IvsChatService({});
     expect(await unconfigured.deleteRoom("arn:aws:ivschat:room/1")).toBe(false);
 
@@ -255,7 +255,7 @@ describe("IvsChatService Unit Tests", () => {
     expect(await okService.deleteRoom("arn:aws:ivschat:room/1")).toBe(true);
   });
 
-  it("getRoom returns details on success and null on error/unconfigured", async () => {
+  it("getRoom trả về thông tin khi thành công và null khi có lỗi hoặc chưa cấu hình", async () => {
     const unconfigured = new IvsChatService({});
     expect(await unconfigured.getRoom("arn:aws:ivschat:room/1")).toBeNull();
 
@@ -279,7 +279,7 @@ describe("IvsChatService Unit Tests", () => {
     expect(await failingService.getRoom("arn:aws:ivschat:room/1")).toBeNull();
   });
 
-  it("getRoom handles AccessDeniedException by extracting roomId from roomArn", async () => {
+  it("getRoom xử lý AccessDeniedException bằng cách lấy roomId từ roomArn", async () => {
     const accessDeniedErr = new Error("User is not authorized to perform: ivschat:GetRoom");
     accessDeniedErr.name = "AccessDeniedException";
     const mockSend = vi.fn().mockRejectedValue(accessDeniedErr);
@@ -297,7 +297,7 @@ describe("IvsChatService Unit Tests", () => {
     });
   });
 
-  it("createChatToken includes avatarUrl in attributes when provided", async () => {
+  it("createChatToken thêm avatarUrl vào attributes nếu được cung cấp", async () => {
     const mockSend = vi.fn().mockResolvedValue({
       token: "tok-with-avatar",
       sessionExpirationTime: new Date(),
@@ -320,7 +320,7 @@ describe("IvsChatService Unit Tests", () => {
     );
   });
 
-  it("createRoom falls back to mock in dev and re-throws in prod on error", async () => {
+  it("createRoom dùng dữ liệu giả lập dự phòng ở dev và ném lại lỗi ở prod", async () => {
     const mockSend = vi.fn().mockRejectedValue(new Error("AWS IVS Chat Outage"));
     const service = new IvsChatService(
       { region: "ap-southeast-1" },
@@ -343,7 +343,7 @@ describe("IvsChatService Unit Tests", () => {
     }
   });
 
-  it("getRoom returns null on ResourceNotFoundException", async () => {
+  it("getRoom trả về null khi gặp ResourceNotFoundException", async () => {
     const err = new Error("Room not found");
     (err as any).name = "ResourceNotFoundException";
     const mockSend = vi.fn().mockRejectedValue(err);

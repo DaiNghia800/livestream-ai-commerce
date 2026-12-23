@@ -6,7 +6,7 @@ import { InMemoryLivestreamRepository } from "../../../src/modules/livestream/re
 const VALID_MERCHANT_ID = "a0000000-0000-0000-0000-000000000001";
 const OTHER_MERCHANT_ID = "b0000000-0000-0000-0000-000000000002";
 
-describe("PATCH /api/livestreams/:id - API Tests", () => {
+describe("Kiểm thử API PATCH /api/livestreams/:id", () => {
   let mockRepo: InMemoryLivestreamRepository;
   let app: ReturnType<typeof createApp>;
 
@@ -15,7 +15,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     app = createApp(mockRepo);
   });
 
-  it("TC-UL-001 - Missing X-Merchant-Id -> HTTP 400", async () => {
+  it("TC-UL-001 - Thiếu X-Merchant-Id -> HTTP 400", async () => {
     const res = await request(app)
       .patch("/api/livestreams/11111111-1111-4111-8111-111111111111")
       .send({ title: "Updated Title" });
@@ -24,7 +24,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("BadRequest");
   });
 
-  it("TC-UL-002 - Invalid X-Merchant-Id (not a UUID) -> HTTP 400", async () => {
+  it("TC-UL-002 - X-Merchant-Id không hợp lệ (không phải UUID) -> HTTP 400", async () => {
     const res = await request(app)
       .patch("/api/livestreams/11111111-1111-4111-8111-111111111111")
       .set("X-Merchant-Id", "invalid-uuid")
@@ -34,7 +34,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("BadRequest");
   });
 
-  it("TC-UL-003 - Invalid :id format (not a UUID) -> HTTP 400", async () => {
+  it("TC-UL-003 - Định dạng :id không hợp lệ (không phải UUID) -> HTTP 400", async () => {
     const res = await request(app)
       .patch("/api/livestreams/not-a-uuid")
       .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -44,7 +44,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("ValidationError");
   });
 
-  it("TC-UL-004 - Update livestream title and description successfully -> HTTP 200", async () => {
+  it("TC-UL-004 - Cập nhật tiêu đề và mô tả livestream thành công -> HTTP 200", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Initial Title",
@@ -71,7 +71,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.description).toBe("Special promotions inside");
   });
 
-  it("TC-UL-005 - Update scheduledAt and coverImageKey successfully -> HTTP 200", async () => {
+  it("TC-UL-005 - Cập nhật scheduledAt và coverImageKey thành công -> HTTP 200", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Scheduled Session",
@@ -99,7 +99,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.coverImageKey).toBe("covers/summer.jpg");
   });
 
-  it("TC-UL-006 - Livestream session not found -> HTTP 404", async () => {
+  it("TC-UL-006 - Không tìm thấy phiên livestream -> HTTP 404", async () => {
     const res = await request(app)
       .patch("/api/livestreams/99999999-9999-4999-8999-999999999999")
       .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -109,7 +109,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("NotFoundError");
   });
 
-  it("TC-UL-007 - Forbidden when merchant ID does not match session owner -> HTTP 403", async () => {
+  it("TC-UL-007 - Từ chối khi mã merchant không khớp với chủ phiên -> HTTP 403", async () => {
     const created = await mockRepo.create({
       merchantId: OTHER_MERCHANT_ID,
       title: "Other Merchant Stream",
@@ -132,7 +132,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("ForbiddenError");
   });
 
-  it("TC-UL-008 - Reject edit when livestream is live -> HTTP 400", async () => {
+  it("TC-UL-008 - Từ chối chỉnh sửa khi livestream đang phát -> HTTP 400", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Live Stream",
@@ -155,7 +155,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("InvalidStateError");
   });
 
-  it("TC-UL-009 - Reject edit when livestream is ended -> HTTP 400", async () => {
+  it("TC-UL-009 - Từ chối chỉnh sửa khi livestream đã kết thúc -> HTTP 400", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Ended Stream",
@@ -178,7 +178,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("InvalidStateError");
   });
 
-  it("TC-UL-010 - Reject edit when payload contains forbidden fields -> HTTP 400", async () => {
+  it("TC-UL-010 - Từ chối chỉnh sửa khi payload chứa trường không được phép -> HTTP 400", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Draft Stream",
@@ -204,7 +204,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("ValidationError");
   });
 
-  it("TC-UL-011 - Reject edit when title is empty or only whitespace -> HTTP 400", async () => {
+  it("TC-UL-011 - Từ chối chỉnh sửa khi tiêu đề rỗng hoặc chỉ có khoảng trắng -> HTTP 400", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Draft Stream",
@@ -229,7 +229,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("ValidationError");
   });
 
-  it("TC-UL-012 - Reject edit when scheduledAt has invalid datetime format -> HTTP 400", async () => {
+  it("TC-UL-012 - Từ chối chỉnh sửa khi scheduledAt sai định dạng ngày giờ -> HTTP 400", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Draft Stream",
@@ -254,7 +254,7 @@ describe("PATCH /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("ValidationError");
   });
 
-  it("TC-UL-013 - Reject edit when scheduledAt is in the past -> HTTP 400", async () => {
+  it("TC-UL-013 - Từ chối chỉnh sửa khi scheduledAt nằm trong quá khứ -> HTTP 400", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Draft Stream",

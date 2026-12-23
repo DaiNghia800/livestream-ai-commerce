@@ -6,19 +6,19 @@ import {
   PostgresLivestreamRepository,
 } from "../../../src/modules/livestream/repositories/livestream.repository.js";
 
-describe("LivestreamRepository - Unit Tests", () => {
+describe("Kiểm thử đơn vị LivestreamRepository", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  describe("PostgresLivestreamRepository", () => {
+  describe("LivestreamRepository trên PostgreSQL", () => {
     let repo: PostgresLivestreamRepository;
 
     beforeEach(() => {
       repo = new PostgresLivestreamRepository();
     });
 
-    it("REPO-PG-001 - create maps all fields with non-null timestamps to ISO strings", async () => {
+    it("REPO-PG-001 - create ánh xạ mọi trường có dấu thời gian khác null thành chuỗi ISO", async () => {
       const now = new Date();
       const mockRow = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -81,7 +81,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result.updatedAt).toBe(mockRow.updatedAt.toISOString());
     });
 
-    it("REPO-PG-002 - create maps null timestamps to null", async () => {
+    it("REPO-PG-002 - create ánh xạ dấu thời gian null thành null", async () => {
       const now = new Date();
       const mockRow = {
         id: "22222222-2222-4222-8222-222222222222",
@@ -126,7 +126,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result.updatedAt).toBe(mockRow.updatedAt.toISOString());
     });
 
-    it("REPO-PG-003 - findById returns null when record is not found", async () => {
+    it("REPO-PG-003 - findById trả về null khi không tìm thấy bản ghi", async () => {
       vi.spyOn(pool, "query").mockResolvedValueOnce({
         rows: [],
       } as any);
@@ -136,7 +136,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result).toBeNull();
     });
 
-    it("REPO-PG-004 - findById returns mapped Livestream with non-null timestamps", async () => {
+    it("REPO-PG-004 - findById trả về Livestream đã ánh xạ với dấu thời gian khác null", async () => {
       const now = new Date();
       const mockRow = {
         id: "33333333-3333-4333-8333-333333333333",
@@ -171,7 +171,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.updatedAt).toBe(mockRow.updatedAt.toISOString());
     });
 
-    it("REPO-PG-005 - findById returns mapped Livestream with null timestamps", async () => {
+    it("REPO-PG-005 - findById trả về Livestream đã ánh xạ với dấu thời gian null", async () => {
       const now = new Date();
       const mockRow = {
         id: "44444444-4444-4444-8444-444444444444",
@@ -202,7 +202,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.endedAt).toBeNull();
     });
 
-    it("REPO-PG-006 - findMany queries with merchantId, status, search and calculates pagination", async () => {
+    it("REPO-PG-006 - findMany truy vấn theo merchantId, status, từ khóa và tính phân trang", async () => {
       const now = new Date();
       const mockRow = {
         id: "55555555-5555-4555-8555-555555555555",
@@ -240,7 +240,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result.totalPages).toBe(1);
     });
 
-    it("REPO-PG-007 - findMany queries with defaults when search/status are omitted", async () => {
+    it("REPO-PG-007 - findMany dùng giá trị mặc định khi bỏ qua search/status", async () => {
       const querySpy = vi.spyOn(pool, "query")
         .mockResolvedValueOnce({ rows: [{ total: 0 }] } as any)
         .mockResolvedValueOnce({ rows: [] } as any);
@@ -255,7 +255,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result.totalPages).toBe(1);
     });
 
-    it("REPO-PG-008 - findMany includes fromDate and toDate conditions in SQL query", async () => {
+    it("REPO-PG-008 - findMany thêm điều kiện fromDate và toDate vào truy vấn SQL", async () => {
       const querySpy = vi.spyOn(pool, "query")
         .mockResolvedValueOnce({ rows: [{ total: 0 }] } as any)
         .mockResolvedValueOnce({ rows: [] } as any);
@@ -277,7 +277,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(countValues).toContain("2026-10-09T23:59:59.999Z");
     });
 
-    it("REPO-PG-009 - updateIvsChannel executes update query with channelArn and playbackUrl", async () => {
+    it("REPO-PG-009 - updateIvsChannel chạy truy vấn cập nhật với channelArn và playbackUrl", async () => {
       const now = new Date();
       const mockRow = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -319,7 +319,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.playbackUrl).toBe(mockRow.playbackUrl);
     });
 
-    it("REPO-PG-010 - updateStatus updates status to live with started_at", async () => {
+    it("REPO-PG-010 - updateStatus cập nhật trạng thái thành live cùng started_at", async () => {
       const now = new Date();
       const mockRow = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -347,7 +347,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.startedAt).toBe(now.toISOString());
     });
 
-    it("REPO-PG-011 - updateStatus updates status to ended with ended_at", async () => {
+    it("REPO-PG-011 - updateStatus cập nhật trạng thái thành ended cùng ended_at", async () => {
       const now = new Date();
       const mockRow = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -375,7 +375,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.endedAt).toBe(now.toISOString());
     });
 
-    it("REPO-PG-012 - updateStatus returns null if livestream does not exist", async () => {
+    it("REPO-PG-012 - updateStatus trả về null nếu livestream không tồn tại", async () => {
       vi.spyOn(pool, "query").mockResolvedValueOnce({
         rows: [],
       } as any);
@@ -384,7 +384,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result).toBeNull();
     });
 
-    it("REPO-PG-013 - updateReplayUrl updates and returns mapped Livestream", async () => {
+    it("REPO-PG-013 - updateReplayUrl cập nhật và trả về Livestream đã ánh xạ", async () => {
       const now = new Date();
       const mockRow = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -419,7 +419,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.id).toBe(mockRow.id);
     });
 
-    it("REPO-PG-014 - updateReplayUrl returns null when livestream not found", async () => {
+    it("REPO-PG-014 - updateReplayUrl trả về null khi không tìm thấy livestream", async () => {
       vi.spyOn(pool, "query").mockResolvedValueOnce({
         rows: [],
       } as any);
@@ -432,7 +432,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result).toBeNull();
     });
 
-    it("REPO-PG-015 - update modifies specified fields and returns mapped row", async () => {
+    it("REPO-PG-015 - update sửa các trường được chỉ định và trả về bản ghi đã ánh xạ", async () => {
       const now = new Date();
       const mockRow = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -471,7 +471,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.scheduledAt).toBe(now.toISOString());
     });
 
-    it("REPO-PG-016 - update returns findById when no fields are passed in DTO", async () => {
+    it("REPO-PG-016 - update gọi findById khi DTO không có trường nào được truyền", async () => {
       const now = new Date();
       const mockRow = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -501,7 +501,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.title).toBe("Existing Title");
     });
 
-    it("REPO-PG-017 - update returns null when livestream row does not exist", async () => {
+    it("REPO-PG-017 - update trả về null khi bản ghi livestream không tồn tại", async () => {
       vi.spyOn(pool, "query").mockResolvedValueOnce({
         rows: [],
       } as any);
@@ -512,7 +512,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result).toBeNull();
     });
 
-    it("REPO-PG-018 - delete returns true when row is deleted", async () => {
+    it("REPO-PG-018 - delete trả về true khi bản ghi được xóa", async () => {
       const poolQuerySpy = vi
         .spyOn(pool, "query")
         .mockResolvedValueOnce({ rowCount: 0, rows: [] } as any)
@@ -528,7 +528,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result).toBe(true);
     });
 
-    it("REPO-PG-018b - delete throws foreign key error when session has confirmed customer orders", async () => {
+    it("REPO-PG-018b - delete báo lỗi khóa ngoại khi phiên có đơn hàng khách đã xác nhận", async () => {
       vi.spyOn(pool, "query").mockResolvedValueOnce({
         rowCount: 1,
         rows: [{ "?column?": 1 }],
@@ -541,7 +541,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       );
     });
 
-    it("REPO-PG-019 - delete returns false when row is not found", async () => {
+    it("REPO-PG-019 - delete trả về false khi không tìm thấy bản ghi", async () => {
       const poolQuerySpy = vi
         .spyOn(pool, "query")
         .mockResolvedValueOnce({ rowCount: 0, rows: [] } as any)
@@ -557,7 +557,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result).toBe(false);
     });
 
-    it("REPO-PG-020 - updateIvsChatRoom updates chatRoomArn and chatRoomId and returns mapped livestream", async () => {
+    it("REPO-PG-020 - updateIvsChatRoom cập nhật chatRoomArn, chatRoomId và trả về livestream đã ánh xạ", async () => {
       const now = new Date();
       const mockRow = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -597,7 +597,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(notFound).toBeNull();
     });
 
-    it("REPO-PG-021 - findActiveLiveByMerchantId returns active live session row when found", async () => {
+    it("REPO-PG-021 - findActiveLiveByMerchantId trả về bản ghi phiên đang phát khi tìm thấy", async () => {
       const now = new Date();
       const mockLiveRow = {
         id: "22222222-2222-4222-8222-222222222222",
@@ -632,13 +632,13 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(result?.status).toBe("live");
     });
 
-    it("REPO-PG-022 - getReport returns null when livestream session not found", async () => {
+    it("REPO-PG-022 - getReport trả về null khi không tìm thấy phiên livestream", async () => {
       vi.spyOn(pool, "query").mockResolvedValueOnce({ rows: [] } as any);
       const report = await repo.getReport("00000000-0000-0000-0000-000000000000");
       expect(report).toBeNull();
     });
 
-    it("REPO-PG-023 - getReport returns full report metrics and KPIs when session exists", async () => {
+    it("REPO-PG-023 - getReport trả về đầy đủ chỉ số và KPI khi phiên tồn tại", async () => {
       const now = new Date();
       const mockSession = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -736,7 +736,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(report?.commentLogs).toHaveLength(1);
     });
 
-    it("REPO-PG-024 - getReport handles empty session with 0 orders and comments gracefully", async () => {
+    it("REPO-PG-024 - getReport xử lý phiên trống không có đơn hàng và bình luận", async () => {
       const now = new Date();
       const mockSession = {
         id: "11111111-1111-4111-8111-111111111111",
@@ -794,7 +794,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(report?.aiInsights[1].badge).toBe("Hiệu suất cao");
     });
 
-    it("REPO-PG-025 - getReport handles session with leakage, low stock, out of stock and various comment statuses", async () => {
+    it("REPO-PG-025 - getReport xử lý phiên có thất thoát, tồn kho thấp, hết hàng và nhiều trạng thái bình luận", async () => {
       const now = new Date();
       const started = new Date(now.getTime() - 90 * 60000); // 1.5 hours ago
       const mockSession = {
@@ -979,14 +979,14 @@ describe("LivestreamRepository - Unit Tests", () => {
     });
   });
 
-  describe("InMemoryLivestreamRepository", () => {
+  describe("LivestreamRepository trong bộ nhớ", () => {
     let repo: InMemoryLivestreamRepository;
 
     beforeEach(() => {
       repo = new InMemoryLivestreamRepository();
     });
 
-    it("REPO-MEM-001 - create stores and returns livestream session", async () => {
+    it("REPO-MEM-001 - create lưu và trả về phiên livestream", async () => {
       const dto: CreateLivestreamDto = {
         merchantId: "a0000000-0000-0000-0000-000000000001",
         title: "Flash Sale",
@@ -1010,12 +1010,12 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(found).toEqual(created);
     });
 
-    it("REPO-MEM-002 - findById returns null when id does not exist", async () => {
+    it("REPO-MEM-002 - findById trả về null khi id không tồn tại", async () => {
       const found = await repo.findById("non-existent-uuid");
       expect(found).toBeNull();
     });
 
-    it("REPO-MEM-003 - findMany filters by merchantId, status, search and sorts by createdAt desc", async () => {
+    it("REPO-MEM-003 - findMany lọc theo merchantId, status, từ khóa và sắp xếp createdAt giảm dần", async () => {
       const merchantA = "a0000000-0000-0000-0000-000000000001";
       const merchantB = "b0000000-0000-0000-0000-000000000002";
 
@@ -1086,7 +1086,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(allResult.total).toBe(2);
     });
 
-    it("REPO-MEM-004 - findMany handles pagination correctly", async () => {
+    it("REPO-MEM-004 - findMany xử lý phân trang chính xác", async () => {
       const merchantId = "a0000000-0000-0000-0000-000000000001";
       for (let i = 1; i <= 5; i++) {
         await repo.create({
@@ -1112,7 +1112,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(p3.items).toHaveLength(1);
     });
 
-    it("REPO-MEM-005 - findMany filters correctly by fromDate and toDate in memory", async () => {
+    it("REPO-MEM-005 - findMany lọc chính xác theo fromDate và toDate trong bộ nhớ", async () => {
       const merchantId = "a0000000-0000-0000-0000-000000000001";
       await repo.create({
         merchantId,
@@ -1163,7 +1163,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(res.items[0].id).toBe(s2.id);
     });
 
-    it("REPO-MEM-006 - updateIvsChannel updates channelArn and playbackUrl in memory", async () => {
+    it("REPO-MEM-006 - updateIvsChannel cập nhật channelArn và playbackUrl trong bộ nhớ", async () => {
       const created = await repo.create({
         merchantId: "a0000000-0000-0000-0000-000000000001",
         title: "Session for IVS",
@@ -1195,7 +1195,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       );
     });
 
-    it("REPO-MEM-007 - updateReplayUrl updates replayUrl or returns null if not found", async () => {
+    it("REPO-MEM-007 - updateReplayUrl cập nhật replayUrl hoặc trả về null nếu không tìm thấy", async () => {
       const created = await repo.create({
         merchantId: "a0000000-0000-0000-0000-000000000001",
         title: "Session for replay",
@@ -1215,7 +1215,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(notFound).toBeNull();
     });
 
-    it("REPO-MEM-008 - updateIvsChatRoom updates chatRoomArn/chatRoomId or returns null if not found", async () => {
+    it("REPO-MEM-008 - updateIvsChatRoom cập nhật chatRoomArn/chatRoomId hoặc trả về null nếu không tìm thấy", async () => {
       const created = await repo.create({
         merchantId: "a0000000-0000-0000-0000-000000000001",
         title: "Session for chat",
@@ -1238,7 +1238,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(notFound).toBeNull();
     });
 
-    it("REPO-MEM-009 - updateStatus updates status and timestamps or returns null if not found", async () => {
+    it("REPO-MEM-009 - updateStatus cập nhật trạng thái và dấu thời gian hoặc trả về null nếu không tìm thấy", async () => {
       const created = await repo.create({
         merchantId: "a0000000-0000-0000-0000-000000000001",
         title: "Session for status change",
@@ -1257,7 +1257,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(notFound).toBeNull();
     });
 
-    it("REPO-MEM-010 - update updates fields in memory and sets updatedAt or returns null if not found", async () => {
+    it("REPO-MEM-010 - update cập nhật trường trong bộ nhớ và đặt updatedAt hoặc trả về null nếu không tìm thấy", async () => {
       const created = await repo.create({
         merchantId: "a0000000-0000-0000-0000-000000000001",
         title: "Initial Title",
@@ -1290,7 +1290,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(notFound).toBeNull();
     });
 
-    it("REPO-MEM-011 - delete removes item from memory and returns true, or false if not found", async () => {
+    it("REPO-MEM-011 - delete xóa mục khỏi bộ nhớ và trả về true, hoặc false nếu không tìm thấy", async () => {
       const created = await repo.create({
         merchantId: "a0000000-0000-0000-0000-000000000001",
         title: "Session to delete",
@@ -1307,7 +1307,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(deleteAgain).toBe(false);
     });
 
-    it("REPO-MEM-012 - findConflictingSchedule detects conflicting schedule within buffer minutes", async () => {
+    it("REPO-MEM-012 - findConflictingSchedule phát hiện lịch bị trùng trong khoảng đệm", async () => {
       const merchantId = "a0000000-0000-0000-0000-000000000001";
       const existing = await repo.create({
         merchantId,
@@ -1356,7 +1356,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(selfConflict).toBeNull();
     });
 
-    it("REPO-MEM-013 - findActiveLiveByMerchantId returns active live session", async () => {
+    it("REPO-MEM-013 - findActiveLiveByMerchantId trả về phiên đang phát", async () => {
       const merchantId = "a0000000-0000-0000-0000-000000000001";
       const liveSession = await repo.create({
         merchantId,
@@ -1379,7 +1379,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(excluded).toBeNull();
     });
 
-    it("REPO-MEM-014 - findConflictingSchedule and findActiveLiveByMerchantId handle skipped branch conditions", async () => {
+    it("REPO-MEM-014 - findConflictingSchedule và findActiveLiveByMerchantId xử lý các nhánh được bỏ qua", async () => {
       const merchantId = "a0000000-0000-0000-0000-000000000001";
       const otherMerchantId = "b0000000-0000-0000-0000-000000000002";
 
@@ -1431,12 +1431,12 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(notFoundForOther).toBeNull();
     });
 
-    it("REPO-MEM-022 - getReport returns null when session does not exist in memory", async () => {
+    it("REPO-MEM-022 - getReport trả về null khi phiên không tồn tại trong bộ nhớ", async () => {
       const res = await repo.getReport("00000000-0000-0000-0000-000000000000");
       expect(res).toBeNull();
     });
 
-    it("REPO-MEM-023 - getReport returns full report metrics for stored session in memory", async () => {
+    it("REPO-MEM-023 - getReport trả về đầy đủ chỉ số báo cáo của phiên được lưu trong bộ nhớ", async () => {
       const live = await repo.create({
         merchantId: "a0000000-0000-0000-0000-000000000001",
         title: "BST Mùa Hè",
@@ -1458,7 +1458,7 @@ describe("LivestreamRepository - Unit Tests", () => {
       expect(report?.funnelData.stages).toHaveLength(4);
     });
 
-    it("REPO-MEM-024 - getReport uses default redisStats fallback and replayUrl when available", async () => {
+    it("REPO-MEM-024 - getReport dùng redisStats mặc định và replayUrl khi có sẵn", async () => {
       const now = new Date();
       const live = await repo.create({
         merchantId: "a0000000-0000-0000-0000-000000000001",
