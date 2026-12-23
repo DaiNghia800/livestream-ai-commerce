@@ -11,7 +11,7 @@ import {
   MerchantAlreadyLiveError,
 } from "../../../src/modules/livestream/services/livestream.service.js";
 
-describe("LivestreamController Unit Tests", () => {
+describe("Kiểm thử đơn vị LivestreamController", () => {
   let mockService: any;
   let controller: LivestreamController;
   let mockReq: Partial<Request>;
@@ -46,7 +46,7 @@ describe("LivestreamController Unit Tests", () => {
     };
   });
 
-  describe("create", () => {
+  describe("Tạo livestream", () => {
     it("trả về 201 với thông tin livestream khi tạo thành công", async () => {
       mockReq = {
         merchantId: MERCHANT_ID,
@@ -155,7 +155,7 @@ describe("LivestreamController Unit Tests", () => {
     });
   });
 
-  describe("list", () => {
+  describe("Liệt kê livestream", () => {
     it("trả về 200 với danh sách livestream phân trang", async () => {
       mockReq = {
         merchantId: MERCHANT_ID,
@@ -214,7 +214,7 @@ describe("LivestreamController Unit Tests", () => {
     });
   });
 
-  describe("getById", () => {
+  describe("Lấy livestream theo mã", () => {
     it("trả về 200 với thông tin livestream khi tìm thấy", async () => {
       mockReq = {
         params: { id: LIVESTREAM_ID },
@@ -274,7 +274,7 @@ describe("LivestreamController Unit Tests", () => {
     });
   });
 
-  describe("updateStatus", () => {
+  describe("Cập nhật trạng thái livestream", () => {
     it("trả về 200 khi cập nhật trạng thái thành công", async () => {
       mockReq = {
         params: { id: LIVESTREAM_ID },
@@ -378,7 +378,7 @@ describe("LivestreamController Unit Tests", () => {
     });
   });
 
-  describe("update", () => {
+  describe("Cập nhật thông tin livestream", () => {
     it("trả về 200 khi cập nhật thông tin phiên livestream thành công", async () => {
       mockReq = {
         params: { id: LIVESTREAM_ID },
@@ -523,7 +523,7 @@ describe("LivestreamController Unit Tests", () => {
     });
   });
 
-  describe("delete", () => {
+  describe("Xóa livestream", () => {
     it("trả về 200 khi xóa livestream thành công", async () => {
       mockReq = {
         params: { id: LIVESTREAM_ID },
@@ -641,7 +641,7 @@ describe("LivestreamController Unit Tests", () => {
     });
   });
 
-  describe("getStreamConfig", () => {
+  describe("Lấy cấu hình luồng", () => {
     it("trả về 200 khi lấy stream config thành công", async () => {
       mockReq = {
         params: { id: LIVESTREAM_ID },
@@ -719,7 +719,7 @@ describe("LivestreamController Unit Tests", () => {
     });
   });
 
-  describe("getChatConfig", () => {
+  describe("Lấy cấu hình chat", () => {
     it("trả về 200 khi lấy chat config thành công", async () => {
       mockReq = {
         params: { id: LIVESTREAM_ID },
@@ -796,7 +796,7 @@ describe("LivestreamController Unit Tests", () => {
     });
   });
 
-  describe("createChatToken", () => {
+  describe("Tạo mã chat", () => {
     it("trả về 201 khi tạo chat token thành công", async () => {
       mockReq = {
         params: { id: LIVESTREAM_ID },

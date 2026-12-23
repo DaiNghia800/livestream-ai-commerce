@@ -44,7 +44,7 @@ vi.mock("ioredis", () => {
   return { Redis: MockRedis };
 });
 
-describe("RedisService Unit Tests", () => {
+describe("Kiểm thử đơn vị RedisService", () => {
   const triggerEvent = (event: string, ...args: any[]) => {
     const handlers = listeners[event] || [];
     for (const h of handlers) {
@@ -70,8 +70,8 @@ describe("RedisService Unit Tests", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  describe("Constructor & Connection Lifecycle", () => {
-    it("configures retryStrategy with exponential backoff and max 3 retries", () => {
+  describe("Khởi tạo và vòng đời kết nối", () => {
+    it("cấu hình retryStrategy với thời gian chờ tăng dần và tối đa 3 lần thử", () => {
       new RedisService("redis://127.0.0.1:6379");
       expect(lastOptions).toBeDefined();
       expect(lastOptions.retryStrategy(1)).toBe(200);
@@ -80,7 +80,7 @@ describe("RedisService Unit Tests", () => {
       expect(lastOptions.retryStrategy(4)).toBeNull(); // stops after 3 times
     });
 
-    it("handles connection events (connect, ready, error, close)", () => {
+    it("xử lý các sự kiện kết nối connect, ready, error và close", () => {
       const service = new RedisService();
       expect(service.isAvailable()).toBe(false);
 
@@ -97,7 +97,7 @@ describe("RedisService Unit Tests", () => {
       expect(service.isAvailable()).toBe(false);
     });
 
-    it("handles background connect error gracefully without unhandled promise rejection", async () => {
+    it("xử lý lỗi kết nối nền mà không gây promise rejection chưa xử lý", async () => {
       let rejectConnect: ((err: Error) => void) | undefined;
       const originalMockRedis = mockRedisInstance;
 
@@ -112,7 +112,7 @@ describe("RedisService Unit Tests", () => {
       expect(service2.isAvailable()).toBe(false);
     });
 
-    it("handles exception thrown during constructor initialization", () => {
+    it("xử lý ngoại lệ phát sinh khi khởi tạo constructor", () => {
       shouldConstructorThrow = true;
       const service = new RedisService();
       expect(service.isAvailable()).toBe(false);
@@ -120,13 +120,13 @@ describe("RedisService Unit Tests", () => {
   });
 
   describe("pushComment", () => {
-    it("returns early when service is not connected", async () => {
+    it("thoát sớm khi service chưa kết nối", async () => {
       const service = new RedisService();
       await service.pushComment("live-1", sampleComment);
       expect(mockRedisInstance.pipeline).not.toHaveBeenCalled();
     });
 
-    it("pushes comment with default maxKeep and ttlSeconds when connected", async () => {
+    it("đẩy bình luận với maxKeep và ttlSeconds mặc định khi đã kết nối", async () => {
       const service = new RedisService();
       triggerEvent("connect");
 
@@ -142,7 +142,7 @@ describe("RedisService Unit Tests", () => {
       expect(mockPipeline.exec).toHaveBeenCalled();
     });
 
-    it("pushes comment with custom maxKeep and ttlSeconds", async () => {
+    it("đẩy bình luận với maxKeep và ttlSeconds tùy chỉnh", async () => {
       const service = new RedisService();
       triggerEvent("connect");
 
@@ -152,7 +152,7 @@ describe("RedisService Unit Tests", () => {
       expect(mockPipeline.expire).toHaveBeenCalledWith("live:comments:live-1", 3600);
     });
 
-    it("handles pipeline.exec failure gracefully without throwing", async () => {
+    it("xử lý lỗi pipeline.exec mà không ném ngoại lệ", async () => {
       const service = new RedisService();
       triggerEvent("connect");
       mockPipeline.exec.mockRejectedValueOnce(new Error("Redis OOM"));
@@ -162,13 +162,13 @@ describe("RedisService Unit Tests", () => {
   });
 
   describe("getRecentComments", () => {
-    it("returns null when service is not connected", async () => {
+    it("trả về null khi service chưa kết nối", async () => {
       const service = new RedisService();
       const result = await service.getRecentComments("live-1");
       expect(result).toBeNull();
     });
 
-    it("returns null when lrange returns null or empty list", async () => {
+    it("trả về null khi lrange trả về null hoặc danh sách rỗng", async () => {
       const service = new RedisService();
       triggerEvent("connect");
 
@@ -179,7 +179,7 @@ describe("RedisService Unit Tests", () => {
       expect(await service.getRecentComments("live-1")).toBeNull();
     });
 
-    it("retrieves and reverses comments so newest comes first", async () => {
+    it("lấy và đảo thứ tự bình luận để bình luận mới nhất đứng trước", async () => {
       const service = new RedisService();
       triggerEvent("connect");
 
@@ -198,7 +198,7 @@ describe("RedisService Unit Tests", () => {
       expect(result![1].id).toBe("cmt-2");
     });
 
-    it("ignores corrupted single item and returns valid items", async () => {
+    it("bỏ qua phần tử lỗi định dạng và trả về các phần tử hợp lệ", async () => {
       const service = new RedisService();
       triggerEvent("connect");
 
@@ -212,7 +212,7 @@ describe("RedisService Unit Tests", () => {
       expect(result![0].id).toBe("cmt-123");
     });
 
-    it("handles lrange exception gracefully and returns null", async () => {
+    it("xử lý ngoại lệ từ lrange và trả về null", async () => {
       const service = new RedisService();
       triggerEvent("connect");
 
@@ -223,7 +223,7 @@ describe("RedisService Unit Tests", () => {
   });
 
   describe("markCommentOrderCreated", () => {
-    it("updates matching comment in Redis list using lset", async () => {
+    it("cập nhật bình luận khớp trong danh sách Redis bằng lset", async () => {
       const service = new RedisService();
       triggerEvent("connect");
 
@@ -239,7 +239,7 @@ describe("RedisService Unit Tests", () => {
       );
     });
 
-    it("no-ops if redis is unavailable", async () => {
+    it("không thực hiện thao tác khi Redis không khả dụng", async () => {
       const service = new RedisService();
       await service.markCommentOrderCreated("live-1", "cmt-123");
       expect(mockRedisInstance.lset).not.toHaveBeenCalled();
@@ -247,7 +247,7 @@ describe("RedisService Unit Tests", () => {
   });
 
   describe("disconnect", () => {
-    it("calls quit and marks service as unavailable", async () => {
+    it("gọi quit và đánh dấu service không còn khả dụng", async () => {
       const service = new RedisService();
       triggerEvent("connect");
       expect(service.isAvailable()).toBe(true);
@@ -257,7 +257,7 @@ describe("RedisService Unit Tests", () => {
       expect(service.isAvailable()).toBe(false);
     });
 
-    it("falls back to disconnect() if quit() fails", async () => {
+    it("gọi disconnect() dự phòng nếu quit() thất bại", async () => {
       const service = new RedisService();
       triggerEvent("connect");
 
@@ -268,40 +268,40 @@ describe("RedisService Unit Tests", () => {
       expect(service.isAvailable()).toBe(false);
     });
 
-    it("does nothing when client is already null", async () => {
+    it("không làm gì khi client đã là null", async () => {
       shouldConstructorThrow = true;
       const service = new RedisService();
       await expect(service.disconnect()).resolves.not.toThrow();
     });
   });
 
-  describe("get & getPeakViewersAndLikes", () => {
-    it("returns null on get when not connected", async () => {
+  describe("get và getPeakViewersAndLikes", () => {
+    it("trả về null khi gọi get lúc chưa kết nối", async () => {
       const service = new RedisService();
       expect(await service.get("test-key")).toBeNull();
     });
 
-    it("gets value when connected", async () => {
+    it("lấy giá trị khi đã kết nối", async () => {
       const service = new RedisService();
       triggerEvent("connect");
       mockRedisInstance.get.mockResolvedValueOnce("hello");
       expect(await service.get("test-key")).toBe("hello");
     });
 
-    it("handles error during get gracefully", async () => {
+    it("xử lý lỗi trong lúc get", async () => {
       const service = new RedisService();
       triggerEvent("connect");
       mockRedisInstance.get.mockRejectedValueOnce(new Error("Timeout"));
       expect(await service.get("test-key")).toBeNull();
     });
 
-    it("returns {0, 0} when getPeakViewersAndLikes is called while offline", async () => {
+    it("trả về {0, 0} khi gọi getPeakViewersAndLikes lúc ngoại tuyến", async () => {
       const service = new RedisService();
       const stats = await service.getPeakViewersAndLikes("live-1");
       expect(stats).toEqual({ peakViewers: 0, likesCount: 0 });
     });
 
-    it("retrieves peak viewers and likes count when connected", async () => {
+    it("lấy số người xem cao nhất và tổng lượt thích khi đã kết nối", async () => {
       const service = new RedisService();
       triggerEvent("connect");
       mockRedisInstance.get
@@ -314,7 +314,7 @@ describe("RedisService Unit Tests", () => {
       expect(stats.likesCount).toBe(500);
     });
 
-    it("handles Redis error during getPeakViewersAndLikes gracefully", async () => {
+    it("xử lý lỗi Redis khi lấy số người xem cao nhất và lượt thích", async () => {
       const service = new RedisService();
       triggerEvent("connect");
       mockRedisInstance.get.mockRejectedValue(new Error("Redis error"));
@@ -325,7 +325,7 @@ describe("RedisService Unit Tests", () => {
   });
 
   describe("InMemoryRedisService", () => {
-    it("stores and retrieves key-value, comments, and stats", async () => {
+    it("lưu và đọc dữ liệu key-value, bình luận và thống kê", async () => {
       const mem = new InMemoryRedisService();
       expect(mem.isAvailable()).toBe(true);
 

@@ -4,12 +4,12 @@
 Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
 
 ## Trạng thái hiện tại
-- Mốc đang làm: **M5 (contract + ZIP)**, nhánh `feat/ai-worker-m5-contract`. M4 đã merge qua PR #99 (`5bb6777`), M3 qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
+- Mốc vừa xong: **M7 (số liệu báo cáo)**, nhánh `feat/ai-worker-m7-report`, chờ leader review PR vào `dev`. M5 đã merge qua PR #100 (`359afe4`), M4 qua PR #99 (`5bb6777`), M3 qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
 - M0 merge qua PR #90, M1 qua PR #94. Deploy Lambda thuộc M6 (cần duyệt).
-- Test (2026-12-17, nhánh `feat/ai-worker-m5-contract`): xem dòng cuối Nhật ký.
+- Test (2026-12-19, nhánh `feat/ai-worker-m7-report`): xem dòng cuối Nhật ký.
 
 ## Task tiếp theo
-- M5 xong, chờ PR vào `dev`. Mốc tiếp theo: **M7** (leader 2026-12-17).
+- M7 xong. Các mốc còn lại (M6, M8, M9, M10) đều **[cần duyệt]**: chờ leader chọn mốc tiếp theo.
 - M6 **bị chặn** bởi TD-17, TD-18 phía Commerce: trên staging, kết quả "hỏi lại" vẫn có thể thành đơn (TD-18) và message sai schema bị giao lại mãi (TD-17), nên system test sẽ đo hành vi của Commerce chứ không phải của worker.
 - Chờ chủ Commerce: ADR-04 / M10, TD-16, TD-17, TD-18 (Cao, job đang bật trên staging), TD-19 (example contract).
 
@@ -41,7 +41,7 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [x] M3.2 Phân vùng tương đương cho `parse_intent` (mã SP, màu, size, số lượng, có/không dấu). Xong khi: bảng lớp tương đương trong TEST_PLAN.md và mỗi lớp có ít nhất 1 test.
 - [x] M3.3 Giá trị biên: số lượng (0, 1, max, âm, chữ), độ dài comment, ngưỡng confidence. Xong khi: test biên pass, giá trị biên ghi trong TEST_PLAN.md.
 - [x] M3.4 Bảng quyết định cho `intent_policy.apply_decision`. Xong khi: mỗi cột của bảng có đúng 1 test parametrize, tất cả pass.
-- [x] M3.5 Ma trận truy vết yêu cầu ↔ test. Xong khi: mọi yêu cầu (business rule trong CLAUDE.md, contract) có ít nhất 1 test; yêu cầu thiếu test được ghi rõ.
+- [x] M3.5 Ma trận truy vết yêu cầu ↔ test. Xong khi: mọi yêu cầu (business rule trong CLAUDE.md, contract) có ít nhất 1 test; yêu cầu thiếu test được ghi rõ. Hiện tại: 27 yêu cầu (REQ-01..REQ-27), 2 chưa có test tự động (phụ lục D). Lúc đóng M3.5 (`513720e`, dòng Nhật ký 2026-12-16) là 25 yêu cầu và 3 chưa có test; M4.0 (`a875c84`) thêm REQ-26 (màu không dấu, D-15) và chuyển yêu cầu Docker offline từ "chưa có test" thành REQ-27 khi có `test_docker_offline.py`. Dòng Nhật ký giữ số lúc đó.
 
 ### M4. Kiểm thử hộp trắng
 - [x] M4.0 (leader 2026-12-16, task đầu M4) Sửa D-14 (nhiều size/màu → hỏi lại, dùng reason có sẵn `missing_size`/`ambiguous_color`, không tách đơn) và D-15 (màu không dấu; dạng dễ nhầm chỉ nhận sau `màu`/`mau`); Docker `--allow-ai`: unit test logic, không sửa workflow. Xong khi: gỡ hết `xfail` D-14/D-15, `test_variant_choice.py` và `test_docker_offline.py` pass.
@@ -57,7 +57,8 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 - [ ] M6.1 Kịch bản end-to-end comment → intent → Commerce trên staging. Xong khi: leader duyệt kịch bản, có log/bằng chứng cho từng ca. Không tự chạy lệnh `aws`/deploy.
 
 ### M7. Số liệu cho báo cáo
-- [ ] M7.1 Tổng hợp: số test, coverage, mutation score, số lỗi theo mức độ từ DEFECTS.md. Xong khi: mọi số có nguồn (lệnh hoặc commit) và khớp lần chạy gần nhất.
+- [x] M7.0 (leader 2026-12-17) Xoá code chết `apply_ai_decision`, `ai_available` (D-21) và 11 test chỉ phục vụ chúng; thêm `test_ai_provider` vào tập test mutation (cấu hình đo v2); chạy lượt mutation cuối làm số chính thức. Xong khi: grep không còn lời gọi, pytest pass, phụ lục F có dòng số chính thức.
+- [x] M7.1 Tổng hợp: số test, coverage, mutation score, số lỗi theo mức độ từ DEFECTS.md. Xong khi: mọi số có nguồn (lệnh hoặc commit) và khớp lần chạy gần nhất. TEST_PLAN phụ lục G; `test_test_plan_doc.py` kiểm tổng test và bảng lỗi. Commit `2611462`.
 
 ### M8. Kiểm thử hiệu năng **[cần duyệt]**
 - [ ] M8.1 Kịch bản k6/Locust đẩy comment vào staging, đo độ trễ p50/p95 và tỷ lệ `ai_unavailable`. Xong khi: leader duyệt, có kết quả chạy thật.
@@ -102,3 +103,6 @@ Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải ki�
 | 2026-12-17 | M5.2 test ZIP: closure import, ngân sách kích thước; ZIP 10 module, 25 100 byte nén / 67 005 byte chưa nén (sau khi sửa D-19); sửa D-19 (`_try_openai` thiếu client → `ai_configuration`). M5 xong | 1094 passed, 6 xfailed |
 | 2026-12-17 | Leader: D-17 phương án (a), D-18 → TD-19, M6 chặn bởi TD-17/TD-18, tiếp theo M7. Sửa D-17 (`apply_decision` bỏ `quantity` sai), gỡ 6 xfail | 1109 passed, 0 xfail, 0 skip |
 | 2026-12-17 | Leader: đo lại mutation. `scripts/run_mutation.py` (5 bước, `--rev`, chạy lại timeout); 97.1% của M4.3 không tái lập được (D-20): `5bb6777` điểm thường 89.5%, điểm chặt 88.3% (815/923, 108 sống); thêm 7 test giết 37 mutant (`efb5b24`); số báo cáo M5 `efb5b24`: điểm thường 92.9%, điểm chặt 91.2% (855/938, 83 sống, đã phân loại ở TEST_PLAN phụ lục F) | 1116 passed |
+| 2026-12-17 | Leader: merge PR #100 (`359afe4`). M7.0: xoá code chết (D-21, `d6c8163`), cấu hình đo mutation v2 (+`test_ai_provider`); lượt mutation chính thức `d6c8163`: 764 mutant, 717 bị giết, 47 sống, điểm thường 94.1%, điểm chặt 93.8% | 1105 passed |
+| 2026-12-19 | M7.1 TEST_PLAN phụ lục G (`2611462`): 1107 test; coverage code lệnh 1082/1165 (92.9%), nhánh 355/402 (88.3%); mutation chính thức `d6c8163` 94.1% / chặt 93.8%; lỗi D-01..D-21: Cao 8, TB 6, Thấp 7 (19 đã sửa, 1 mở D-09, 1 chuyển TD-19). M7 xong | 1107 passed, 0 skip, 0 xfail |
+| 2026-12-19 | PR #102 sửa số liệu: phụ lục D 27 REQ (M3.5 lúc đóng là 25, M4.0 thêm REQ-26/27), thêm test đếm REQ; phụ lục F nhóm log 9 (không phải 13), phân loại 47 mutant sống; tái lập `d6c8163`: chặt 93.8% (giống), thường 95.0% (9 timeout) | 1108 passed, 0 skip, 0 xfail |

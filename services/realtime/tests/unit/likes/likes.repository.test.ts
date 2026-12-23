@@ -5,7 +5,7 @@ import {
 } from "../../../src/modules/likes/likes.repository.js";
 import { Redis } from "ioredis";
 
-describe("LikesRepository Unit Tests", () => {
+describe("Kiểm thử đơn vị LikesRepository", () => {
   describe("InMemoryLikesRepository", () => {
     let repo: InMemoryLikesRepository;
 
@@ -13,11 +13,11 @@ describe("LikesRepository Unit Tests", () => {
       repo = new InMemoryLikesRepository();
     });
 
-    it("isAvailable returns true", () => {
+    it("isAvailable trả về true", () => {
       expect(repo.isAvailable()).toBe(true);
     });
 
-    it("increments likes and accumulates count", async () => {
+    it("tăng lượt thích và cộng dồn số lượng", async () => {
       const res1 = await repo.incrementLikes("live-1", 5);
       expect(res1.livestreamId).toBe("live-1");
       expect(res1.likesCount).toBe(5);
@@ -27,7 +27,7 @@ describe("LikesRepository Unit Tests", () => {
       expect(res2.likesCount).toBe(15);
     });
 
-    it("getLikes returns 0 for non-existent livestream and correct count when present", async () => {
+    it("getLikes trả về 0 nếu livestream không tồn tại và đúng số lượng nếu có", async () => {
       const initial = await repo.getLikes("live-unknown");
       expect(initial.likesCount).toBe(0);
 
@@ -36,7 +36,7 @@ describe("LikesRepository Unit Tests", () => {
       expect(res.likesCount).toBe(42);
     });
 
-    it("disconnect clears the in-memory map", async () => {
+    it("disconnect xóa map trong bộ nhớ", async () => {
       await repo.incrementLikes("live-clear", 10);
       await repo.disconnect();
       const res = await repo.getLikes("live-clear");
@@ -45,7 +45,7 @@ describe("LikesRepository Unit Tests", () => {
   });
 
   describe("RedisLikesRepository", () => {
-    it("handles Redis event listeners and offline connection", async () => {
+    it("xử lý listener sự kiện Redis và trạng thái mất kết nối", async () => {
       const fallback = new InMemoryLikesRepository();
       const repo = new RedisLikesRepository("redis://invalid-host:6379", fallback);
       expect(repo.isAvailable()).toBe(false);
@@ -61,7 +61,7 @@ describe("LikesRepository Unit Tests", () => {
       await repo.disconnect();
     });
 
-    it("uses customClient and executes pipeline successfully", async () => {
+    it("dùng customClient và chạy pipeline thành công", async () => {
       const mockPipeline = {
         incrby: vi.fn().mockReturnThis(),
         expire: vi.fn().mockReturnThis(),
@@ -97,7 +97,7 @@ describe("LikesRepository Unit Tests", () => {
       expect(mockRedis.quit).toHaveBeenCalled();
     });
 
-    it("handles null or 0 from Redis get", async () => {
+    it("xử lý giá trị null hoặc 0 từ Redis get", async () => {
       const mockRedis = {
         pipeline: vi.fn(),
         get: vi.fn().mockResolvedValue(null),
@@ -110,7 +110,7 @@ describe("LikesRepository Unit Tests", () => {
       expect(res.likesCount).toBe(0);
     });
 
-    it("falls back to in-memory repository when Redis pipeline fails or throws", async () => {
+    it("chuyển sang repository trong bộ nhớ khi Redis pipeline thất bại hoặc ném lỗi", async () => {
       const mockPipeline = {
         incrby: vi.fn().mockReturnThis(),
         expire: vi.fn().mockReturnThis(),
@@ -139,7 +139,7 @@ describe("LikesRepository Unit Tests", () => {
       expect(mockRedis.disconnect).toHaveBeenCalled();
     });
 
-    it("falls back when pipeline exec returns null or error in first element", async () => {
+    it("chuyển sang bộ nhớ khi pipeline exec trả về null hoặc phần tử đầu có lỗi", async () => {
       const mockPipeline = {
         incrby: vi.fn().mockReturnThis(),
         expire: vi.fn().mockReturnThis(),

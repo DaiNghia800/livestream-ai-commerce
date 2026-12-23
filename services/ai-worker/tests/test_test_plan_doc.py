@@ -51,3 +51,75 @@ def test_every_requirement_has_a_test():
     assert rows
     for req, tests in rows:
         assert "::" in tests, req
+
+
+DEFECTS = SERVICE_DIR / "docs" / "DEFECTS.md"
+SEVERITIES = ("Cao", "Trung bình", "Thấp")
+
+
+def _report_section():
+    text = TEST_PLAN.read_text(encoding="utf-8")
+    return text.split("### G.", 1)[1].split("\n### ", 1)[0]
+
+
+def _defect_counts():
+    """Count DEFECTS.md rows by severity and status (first words of each cell)."""
+    text = DEFECTS.read_text(encoding="utf-8")
+    counts = {sev: {"Đã sửa": 0, "Mở": 0, "Chuyển": 0} for sev in SEVERITIES}
+    for row in re.findall(r"^\| D-\d+ \|.*$", text, re.MULTILINE):
+        cells = [c.strip() for c in row.strip("|").split("|")]
+        severity = next(s for s in SEVERITIES if cells[2].startswith(s))
+        status = next(s for s in counts[severity] if cells[7].startswith(s))
+        counts[severity][status] += 1
+    return counts
+
+
+def test_report_defect_table_matches_defects_md():
+    rows = re.findall(
+        r"^\| (Cao|Trung bình|Thấp) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$",
+        _report_section(),
+        re.MULTILINE,
+    )
+    expected = _defect_counts()
+    assert {sev for sev, *_ in rows} == set(SEVERITIES)
+    for sev, total, fixed, still_open, moved in rows:
+        counts = expected[sev]
+        assert (int(fixed), int(still_open), int(moved)) == (
+            counts["Đã sửa"], counts["Mở"], counts["Chuyển"]
+        ), sev
+        assert int(total) == sum(counts.values()), sev
+
+
+def test_report_test_total_matches_inventory():
+    text = TEST_PLAN.read_text(encoding="utf-8")
+    inventory = text.split("### A.", 1)[1].split("\n### ", 1)[0]
+    total = re.search(r"^\| \*\*Tổng\*\* \| \*\*(\d+)\*\*", inventory, re.MULTILINE)
+    reported = re.search(r"\*\*(\d+) test\*\*", _report_section())
+    assert total and reported
+    assert reported.group(1) == total.group(1)
+
+
+PROGRESS = SERVICE_DIR / "docs" / "PROGRESS.md"
+KIEM_THU = SERVICE_DIR / "docs" / "report" / "KIEM_THU.md"
+
+
+def test_requirement_count_matches_progress_and_report():
+    section = TEST_PLAN.read_text(encoding="utf-8").split("### D. Ma trận truy vết", 1)[1]
+    section = section.split("\n### ", 1)[0]
+    reqs = re.findall(r"^\| REQ-(\d+) \|", section, re.MULTILINE)
+    assert [int(n) for n in reqs] == list(range(1, len(reqs) + 1))
+    untested = section.split("Yêu cầu chưa có test tự động:", 1)[1]
+    n_untested = len(re.findall(r"^- \*\*", untested, re.MULTILINE))
+
+    m35 = next(line for line in PROGRESS.read_text(encoding="utf-8").splitlines()
+               if line.startswith("- [x] M3.5"))
+    current = re.search(r"Hiện tại: (\d+) yêu cầu \(REQ-01\.\.REQ-(\d+)\), (\d+) chưa có test", m35)
+    assert current, "PROGRESS M3.5 must state the current requirement count"
+    assert tuple(map(int, current.groups())) == (len(reqs), len(reqs), n_untested)
+
+    report = KIEM_THU.read_text(encoding="utf-8")
+    summary = re.search(r"^\| Yêu cầu truy vết \| (\d+) yêu cầu có test; (\d+) yêu cầu", report, re.MULTILINE)
+    chapter = re.search(r"^- (\d+) yêu cầu REQ-01\.\.REQ-(\d+) ", report, re.MULTILINE)
+    assert summary and chapter
+    assert tuple(map(int, summary.groups())) == (len(reqs), n_untested)
+    assert tuple(map(int, chapter.groups())) == (len(reqs), len(reqs))

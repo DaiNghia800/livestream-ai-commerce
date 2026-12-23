@@ -18,7 +18,7 @@ import type { Livestream } from "../../../src/modules/livestream/types/livestrea
 
 const MERCHANT_ID = "a0000000-0000-0000-0000-000000000001";
 
-describe("LivestreamService - Unit Tests", () => {
+describe("Kiểm thử đơn vị LivestreamService", () => {
   let repository: ILivestreamRepository;
   let service: LivestreamService;
 
@@ -51,7 +51,7 @@ describe("LivestreamService - Unit Tests", () => {
     service = new LivestreamService(repository);
   });
 
-  it("UT-LS-001 - Create livestream successfully", async () => {
+  it("UT-LS-001 - Tạo livestream thành công", async () => {
     vi.mocked(repository.create).mockResolvedValue(createdLivestream);
 
     const result = await service.createLivestream({
@@ -63,7 +63,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(repository.create).toHaveBeenCalledTimes(1);
   });
 
-  it("UT-LS-002 - Trim leading and trailing whitespace from title", async () => {
+  it("UT-LS-002 - Loại bỏ khoảng trắng đầu và cuối tiêu đề", async () => {
     vi.mocked(repository.create).mockImplementation(
       async (dto: CreateLivestreamDto) => ({
         ...createdLivestream,
@@ -85,7 +85,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-003 - Empty title throws error", async () => {
+  it("UT-LS-003 - Báo lỗi khi tiêu đề rỗng", async () => {
     await expect(
       service.createLivestream({
         merchantId: MERCHANT_ID,
@@ -96,7 +96,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
-  it("UT-LS-004 - Whitespace-only title throws error", async () => {
+  it("UT-LS-004 - Báo lỗi khi tiêu đề chỉ chứa khoảng trắng", async () => {
     await expect(
       service.createLivestream({
         merchantId: MERCHANT_ID,
@@ -107,7 +107,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
-  it("UT-LS-005 - Title with 255 characters is accepted", async () => {
+  it("UT-LS-005 - Chấp nhận tiêu đề có 255 ký tự", async () => {
     const title = "A".repeat(255);
 
     vi.mocked(repository.create).mockImplementation(
@@ -126,7 +126,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(repository.create).toHaveBeenCalledTimes(1);
   });
 
-  it("UT-LS-006 - Title longer than 255 characters throws error", async () => {
+  it("UT-LS-006 - Báo lỗi khi tiêu đề dài hơn 255 ký tự", async () => {
     await expect(
       service.createLivestream({
         merchantId: MERCHANT_ID,
@@ -137,7 +137,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
-  it("UT-LS-007 - Missing description is converted to null", async () => {
+  it("UT-LS-007 - Chuyển mô tả bị thiếu thành null", async () => {
     vi.mocked(repository.create).mockResolvedValue(createdLivestream);
 
     await service.createLivestream({
@@ -152,7 +152,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-008 - Description is trimmed", async () => {
+  it("UT-LS-008 - Loại bỏ khoảng trắng thừa trong mô tả", async () => {
     vi.mocked(repository.create).mockImplementation(
       async (dto: CreateLivestreamDto) => ({
         ...createdLivestream,
@@ -175,7 +175,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-009 - Missing scheduledAt is converted to null", async () => {
+  it("UT-LS-009 - Chuyển scheduledAt bị thiếu thành null", async () => {
     vi.mocked(repository.create).mockResolvedValue(createdLivestream);
 
     await service.createLivestream({
@@ -190,7 +190,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-010 - scheduledAt is passed to repository", async () => {
+  it("UT-LS-010 - Truyền scheduledAt đến repository", async () => {
     const scheduledAt = "2026-10-15T19:00:00.000Z";
 
     vi.mocked(repository.create).mockImplementation(
@@ -215,7 +215,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-011 - New livestream defaults to draft status and null streaming fields", async () => {
+  it("UT-LS-011 - Livestream mới mặc định có trạng thái draft và các trường phát trực tiếp là null", async () => {
     vi.mocked(repository.create).mockResolvedValue({
       ...createdLivestream,
       status: "draft",
@@ -240,7 +240,7 @@ describe("LivestreamService - Unit Tests", () => {
     });
   });
 
-  it("UT-LS-018 - New livestream uses explicit scheduled status if provided", async () => {
+  it("UT-LS-018 - Livestream mới dùng trạng thái scheduled nếu được cung cấp", async () => {
     vi.mocked(repository.create).mockResolvedValue({
       ...createdLivestream,
       status: "scheduled",
@@ -259,7 +259,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-012 - Merchant ID is passed correctly to repository", async () => {
+  it("UT-LS-012 - Truyền đúng mã merchant đến repository", async () => {
     vi.mocked(repository.create).mockResolvedValue(createdLivestream);
 
     await service.createLivestream({
@@ -274,7 +274,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-013 - Cover image key is trimmed and passed correctly to repository", async () => {
+  it("UT-LS-013 - Loại bỏ khoảng trắng trong khóa ảnh bìa và truyền đúng đến repository", async () => {
     vi.mocked(repository.create).mockResolvedValue({
       ...createdLivestream,
       coverImageKey: "livestreams/covers/test.webp",
@@ -293,7 +293,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-014 - listLivestreams delegates to repository.findMany", async () => {
+  it("UT-LS-014 - listLivestreams gọi repository.findMany", async () => {
     const mockListResult = {
       items: [{ ...createdLivestream, productCount: 3 }],
       total: 1,
@@ -317,7 +317,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(repository.findMany).toHaveBeenCalledWith(query);
   });
 
-  it("UT-LS-015 - getLivestreamById returns null when livestream does not exist", async () => {
+  it("UT-LS-015 - getLivestreamById trả về null khi livestream không tồn tại", async () => {
     vi.mocked(repository.findById).mockResolvedValue(null);
 
     const result = await service.getLivestreamById("non-existent-id");
@@ -326,7 +326,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(repository.findById).toHaveBeenCalledWith("non-existent-id");
   });
 
-  it("UT-LS-016 - getLivestreamById returns livestream with products when productRepo is provided", async () => {
+  it("UT-LS-016 - getLivestreamById trả về livestream kèm sản phẩm khi có productRepo", async () => {
     vi.mocked(repository.findById).mockResolvedValue(createdLivestream);
 
     const mockProductRepo = {
@@ -358,7 +358,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(result?.products[0].productId).toBe("prod-1");
   });
 
-  it("UT-LS-017 - getLivestreamById returns empty products when no productRepo provided", async () => {
+  it("UT-LS-017 - getLivestreamById trả về danh sách sản phẩm rỗng khi không có productRepo", async () => {
     vi.mocked(repository.findById).mockResolvedValue(createdLivestream);
 
     const result = await service.getLivestreamById(createdLivestream.id);
@@ -367,7 +367,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(result?.products).toEqual([]);
   });
 
-  it("UT-LS-018 - updateLivestreamStatus returns null when livestream does not exist", async () => {
+  it("UT-LS-018 - updateLivestreamStatus trả về null khi livestream không tồn tại", async () => {
     vi.mocked(repository.findById).mockResolvedValue(null);
 
     const result = await service.updateLivestreamStatus("missing-id", "live");
@@ -375,7 +375,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(result).toBeNull();
   });
 
-  it("UT-LS-019 - updateLivestreamStatus throws error when restarting an ended livestream", async () => {
+  it("UT-LS-019 - updateLivestreamStatus báo lỗi khi khởi động lại livestream đã kết thúc", async () => {
     vi.mocked(repository.findById).mockResolvedValue({
       ...createdLivestream,
       status: "ended",
@@ -386,7 +386,7 @@ describe("LivestreamService - Unit Tests", () => {
     ).rejects.toThrow("Cannot restart an ended livestream");
   });
 
-  it("UT-LS-020 - updateLivestreamStatus delegates to repository on valid transition", async () => {
+  it("UT-LS-020 - updateLivestreamStatus gọi repository khi chuyển trạng thái hợp lệ", async () => {
     vi.mocked(repository.findById).mockResolvedValue(createdLivestream);
     const updatedLivestream = { ...createdLivestream, status: "live" as const };
     (repository as any).updateStatus = vi.fn().mockResolvedValue(updatedLivestream);
@@ -397,7 +397,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect((repository as any).updateStatus).toHaveBeenCalledWith(createdLivestream.id, "live");
   });
 
-  it("UT-LS-021 - getOrCreateIvsStreamConfig returns null when livestream is not found", async () => {
+  it("UT-LS-021 - getOrCreateIvsStreamConfig trả về null khi không tìm thấy livestream", async () => {
     vi.mocked(repository.findById).mockResolvedValue(null);
 
     const result = await service.getOrCreateIvsStreamConfig("missing-id");
@@ -406,7 +406,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(repository.findById).toHaveBeenCalledWith("missing-id");
   });
 
-  it("UT-LS-022 - getOrCreateIvsStreamConfig throws when IVS service is not provided", async () => {
+  it("UT-LS-022 - getOrCreateIvsStreamConfig báo lỗi khi chưa cung cấp IVS service", async () => {
     vi.mocked(repository.findById).mockResolvedValue(createdLivestream);
     const serviceNoIvs = new LivestreamService(repository, undefined, undefined);
 
@@ -415,7 +415,7 @@ describe("LivestreamService - Unit Tests", () => {
     ).rejects.toThrow("AWS IVS service is not configured");
   });
 
-  it("UT-LS-023 - getOrCreateIvsStreamConfig returns existing config if channel is already provisioned", async () => {
+  it("UT-LS-023 - getOrCreateIvsStreamConfig trả về cấu hình hiện có nếu kênh đã được tạo", async () => {
     const livestreamWithIvs = {
       ...createdLivestream,
       channelArn: "arn:aws:ivs:ap-northeast-1:123456789012:channel/existing-ch",
@@ -447,7 +447,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(mockIvs.createChannel).not.toHaveBeenCalled();
   });
 
-  it("UT-LS-024 - getOrCreateIvsStreamConfig provisions new channel and updates repository when not yet provisioned", async () => {
+  it("UT-LS-024 - getOrCreateIvsStreamConfig tạo kênh mới và cập nhật repository nếu kênh chưa được tạo", async () => {
     vi.mocked(repository.findById).mockResolvedValue(createdLivestream);
     (repository as any).updateIvsChannel = vi.fn().mockResolvedValue(undefined);
 
@@ -479,7 +479,7 @@ describe("LivestreamService - Unit Tests", () => {
     );
   });
 
-  it("UT-LS-025 - updateLivestreamStatus triggers ivsService.deleteChannel when status changes to ended", async () => {
+  it("UT-LS-025 - updateLivestreamStatus gọi ivsService.deleteChannel khi chuyển sang ended", async () => {
     const livestreamWithIvs = {
       ...createdLivestream,
       channelArn: "arn:aws:ivs:ap-northeast-1:123456789012:channel/live-to-end",
@@ -503,7 +503,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(mockIvs.deleteChannel).toHaveBeenCalledWith(livestreamWithIvs.channelArn);
   });
 
-  it("UT-LS-026 - updateLivestreamStatus triggers ivsService.deleteChannel when status changes to cancelled", async () => {
+  it("UT-LS-026 - updateLivestreamStatus gọi ivsService.deleteChannel khi chuyển sang cancelled", async () => {
     const livestreamWithIvs = {
       ...createdLivestream,
       channelArn: "arn:aws:ivs:ap-northeast-1:123456789012:channel/live-to-cancel",
@@ -527,7 +527,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(mockIvs.deleteChannel).toHaveBeenCalledWith(livestreamWithIvs.channelArn);
   });
 
-  it("UT-LS-027 - updateLivestreamStatus does not trigger deleteChannel when status is live", async () => {
+  it("UT-LS-027 - updateLivestreamStatus không gọi deleteChannel khi trạng thái là live", async () => {
     const livestreamWithIvs = {
       ...createdLivestream,
       channelArn: "arn:aws:ivs:ap-northeast-1:123456789012:channel/stay-live",
@@ -551,7 +551,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(mockIvs.deleteChannel).not.toHaveBeenCalled();
   });
 
-  it("UT-LS-028 - updateLivestreamStatus succeeds gracefully even if ivsService.deleteChannel fails", async () => {
+  it("UT-LS-028 - updateLivestreamStatus vẫn thành công nếu ivsService.deleteChannel thất bại", async () => {
     const livestreamWithIvs = {
       ...createdLivestream,
       channelArn: "arn:aws:ivs:ap-northeast-1:123456789012:channel/error-channel",
@@ -575,7 +575,7 @@ describe("LivestreamService - Unit Tests", () => {
     expect(mockIvs.deleteChannel).toHaveBeenCalledWith(livestreamWithIvs.channelArn);
   });
 
-  it("UT-LS-029 - updateLivestreamStatus saves replayUrl when status changes to ended and stream had video", async () => {
+  it("UT-LS-029 - updateLivestreamStatus lưu replayUrl khi chuyển sang ended và luồng có video", async () => {
     const livestreamWithIvs = {
       ...createdLivestream,
       channelArn: "arn:aws:ivs:ap-northeast-1:123456789012:channel/replay-channel",
@@ -609,8 +609,8 @@ describe("LivestreamService - Unit Tests", () => {
     expect(result?.replayUrl).toBe("https://mybucket.s3.ap-southeast-1.amazonaws.com/recordings/test/master.m3u8");
   });
 
-  describe("updateLivestream", () => {
-    it("UT-LS-030 - update draft livestream successfully with partial fields", async () => {
+  describe("Cập nhật livestream", () => {
+    it("UT-LS-030 - Cập nhật livestream draft thành công với một phần trường dữ liệu", async () => {
       const existing = { ...createdLivestream, status: "draft" as const };
       const updated = { ...existing, title: "Updated Title", description: "Updated Desc" };
       vi.mocked(repository.findById).mockResolvedValue(existing);
@@ -632,7 +632,7 @@ describe("LivestreamService - Unit Tests", () => {
       });
     });
 
-    it("UT-LS-031 - update scheduled livestream successfully with all fields", async () => {
+    it("UT-LS-031 - Cập nhật livestream scheduled thành công với đầy đủ trường dữ liệu", async () => {
       const futureDate = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
       const existing = { ...createdLivestream, status: "scheduled" as const };
       const updated = {
@@ -663,7 +663,7 @@ describe("LivestreamService - Unit Tests", () => {
       });
     });
 
-    it("UT-LS-032 - throw LivestreamNotFoundError when session does not exist", async () => {
+    it("UT-LS-032 - Ném LivestreamNotFoundError khi phiên không tồn tại", async () => {
       vi.mocked(repository.findById).mockResolvedValue(null);
 
       await expect(
@@ -675,7 +675,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamNotFoundError);
     });
 
-    it("UT-LS-033 - throw UnauthorizedLivestreamAccessError when merchantId does not match", async () => {
+    it("UT-LS-033 - Ném UnauthorizedLivestreamAccessError khi merchantId không khớp", async () => {
       const existing = { ...createdLivestream, merchantId: "other-merchant" };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -688,7 +688,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(UnauthorizedLivestreamAccessError);
     });
 
-    it("UT-LS-034 - throw InvalidLivestreamEditStatusError when livestream is live, ended, or cancelled", async () => {
+    it("UT-LS-034 - Ném InvalidLivestreamEditStatusError khi livestream đang live, ended hoặc cancelled", async () => {
       const statuses = ["live", "ended", "cancelled"] as const;
       for (const st of statuses) {
         const existing = { ...createdLivestream, status: st };
@@ -704,7 +704,7 @@ describe("LivestreamService - Unit Tests", () => {
       }
     });
 
-    it("UT-LS-035 - throw error when title is empty or whitespace", async () => {
+    it("UT-LS-035 - Báo lỗi khi tiêu đề rỗng hoặc chỉ có khoảng trắng", async () => {
       const existing = { ...createdLivestream, status: "draft" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -717,7 +717,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow("title cannot be empty or only whitespace");
     });
 
-    it("UT-LS-036 - throw error when title exceeds 255 characters", async () => {
+    it("UT-LS-036 - Báo lỗi khi tiêu đề vượt quá 255 ký tự", async () => {
       const existing = { ...createdLivestream, status: "draft" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -730,7 +730,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow("title cannot exceed 255 characters");
     });
 
-    it("UT-LS-037 - throw LivestreamNotFoundError if repository.update returns null", async () => {
+    it("UT-LS-037 - Ném LivestreamNotFoundError nếu repository.update trả về null", async () => {
       const existing = { ...createdLivestream, status: "draft" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
       (repository as any).update = vi.fn().mockResolvedValue(null);
@@ -744,7 +744,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamNotFoundError);
     });
 
-    it("UT-LS-038 - throw error when scheduledAt is in the past", async () => {
+    it("UT-LS-038 - Báo lỗi khi scheduledAt nằm trong quá khứ", async () => {
       const existing = { ...createdLivestream, status: "scheduled" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -757,7 +757,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow("scheduledAt cannot be in the past");
     });
 
-    it("UT-LS-038b - throw error when scheduledAt is invalid timestamp", async () => {
+    it("UT-LS-038b - Báo lỗi khi scheduledAt không phải dấu thời gian hợp lệ", async () => {
       const existing = { ...createdLivestream, status: "scheduled" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -771,8 +771,8 @@ describe("LivestreamService - Unit Tests", () => {
     });
   });
 
-  describe("deleteLivestream", () => {
-    it("UT-LS-039 - delete draft livestream successfully", async () => {
+  describe("Xóa livestream", () => {
+    it("UT-LS-039 - Xóa livestream draft thành công", async () => {
       const existing = { ...createdLivestream, status: "draft" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
       (repository as any).delete = vi.fn().mockResolvedValue(true);
@@ -784,7 +784,7 @@ describe("LivestreamService - Unit Tests", () => {
       expect((repository as any).delete).toHaveBeenCalledWith(existing.id);
     });
 
-    it("UT-LS-040 - delete scheduled livestream and cleans up IVS channel & chat room", async () => {
+    it("UT-LS-040 - Xóa livestream scheduled và dọn dẹp kênh IVS cùng phòng chat", async () => {
       const existing = {
         ...createdLivestream,
         status: "scheduled" as const,
@@ -810,7 +810,7 @@ describe("LivestreamService - Unit Tests", () => {
       expect((repository as any).delete).toHaveBeenCalledWith(existing.id);
     });
 
-    it("UT-LS-041 - throw LivestreamNotFoundError when livestream does not exist", async () => {
+    it("UT-LS-041 - Ném LivestreamNotFoundError khi livestream không tồn tại", async () => {
       vi.mocked(repository.findById).mockResolvedValue(null);
 
       await expect(
@@ -818,7 +818,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamNotFoundError);
     });
 
-    it("UT-LS-042 - throw UnauthorizedLivestreamAccessError when merchant does not own livestream", async () => {
+    it("UT-LS-042 - Ném UnauthorizedLivestreamAccessError khi merchant không sở hữu livestream", async () => {
       const existing = { ...createdLivestream, merchantId: "other-merchant-uuid" };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -827,7 +827,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(UnauthorizedLivestreamAccessError);
     });
 
-    it("UT-LS-043 - throw InvalidLivestreamDeleteStatusError when livestream is currently live", async () => {
+    it("UT-LS-043 - Ném InvalidLivestreamDeleteStatusError khi livestream đang phát", async () => {
       const existing = { ...createdLivestream, status: "live" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -836,7 +836,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(InvalidLivestreamDeleteStatusError);
     });
 
-    it("UT-LS-044 - throw LivestreamHasOrdersError when repository delete throws foreign key violation", async () => {
+    it("UT-LS-044 - Ném LivestreamHasOrdersError khi repository báo vi phạm khóa ngoại lúc xóa", async () => {
       const existing = { ...createdLivestream, status: "ended" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
       const fkError = new Error("update or delete on table violates foreign key constraint");
@@ -848,7 +848,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamHasOrdersError);
     });
 
-    it("UT-LS-044b - logs warnings when IVS deleteChannel or deleteRoom rejects", async () => {
+    it("UT-LS-044b - Ghi cảnh báo khi IVS deleteChannel hoặc deleteRoom bị từ chối", async () => {
       const mockIvs = { deleteChannel: vi.fn().mockRejectedValue(new Error("AWS IVS error")) };
       const mockChat = { deleteRoom: vi.fn().mockRejectedValue(new Error("AWS Chat error")) };
       const svc = new LivestreamService(repository, undefined, mockIvs as any, mockChat as any);
@@ -881,7 +881,7 @@ describe("LivestreamService - Unit Tests", () => {
     });
   });
 
-  describe("IVS Stream & Chat Room Management", () => {
+  describe("Quản lý luồng IVS và phòng chat", () => {
     const mockIvs = {
       createChannel: vi.fn(),
       getStreamConfig: vi.fn(),
@@ -894,14 +894,14 @@ describe("LivestreamService - Unit Tests", () => {
       createChatToken: vi.fn(),
     };
 
-    it("UT-LS-058 - getOrCreateIvsStreamConfig returns null if livestream not found", async () => {
+    it("UT-LS-058 - getOrCreateIvsStreamConfig trả về null nếu không tìm thấy livestream", async () => {
       vi.mocked(repository.findById).mockResolvedValue(null);
       const svc = new LivestreamService(repository, undefined, mockIvs as any, mockChat as any);
       const res = await svc.getOrCreateIvsStreamConfig("not-found");
       expect(res).toBeNull();
     });
 
-    it("UT-LS-059 - getOrCreateIvsStreamConfig throws when ivsService not configured", async () => {
+    it("UT-LS-059 - getOrCreateIvsStreamConfig báo lỗi khi ivsService chưa được cấu hình", async () => {
       const svcWithoutIvs = new LivestreamService(repository);
       vi.mocked(repository.findById).mockResolvedValue(createdLivestream);
 
@@ -910,7 +910,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow("AWS IVS service is not configured");
     });
 
-    it("UT-LS-060 - getOrCreateIvsStreamConfig returns existing config if channelArn exists", async () => {
+    it("UT-LS-060 - getOrCreateIvsStreamConfig trả về cấu hình hiện có nếu đã có channelArn", async () => {
       const existing = {
         ...createdLivestream,
         channelArn: "arn:aws:ivs:channel-1",
@@ -929,7 +929,7 @@ describe("LivestreamService - Unit Tests", () => {
       expect(config?.streamKey).toBe("sk_val_1");
     });
 
-    it("UT-LS-061 - getOrCreateIvsStreamConfig creates channel and updates repository when channelArn missing or not on IVS", async () => {
+    it("UT-LS-061 - getOrCreateIvsStreamConfig tạo kênh và cập nhật repository khi thiếu channelArn hoặc kênh không có trên IVS", async () => {
       const existing = {
         ...createdLivestream,
         channelArn: null,
@@ -952,14 +952,14 @@ describe("LivestreamService - Unit Tests", () => {
       );
     });
 
-    it("UT-LS-062 - getOrCreateIvsChatRoom returns null if livestream not found", async () => {
+    it("UT-LS-062 - getOrCreateIvsChatRoom trả về null nếu không tìm thấy livestream", async () => {
       vi.mocked(repository.findById).mockResolvedValue(null);
       const svc = new LivestreamService(repository, undefined, mockIvs as any, mockChat as any);
       const res = await svc.getOrCreateIvsChatRoom("not-found");
       expect(res).toBeNull();
     });
 
-    it("UT-LS-063 - getOrCreateIvsChatRoom throws when ivsChatService not configured", async () => {
+    it("UT-LS-063 - getOrCreateIvsChatRoom báo lỗi khi ivsChatService chưa được cấu hình", async () => {
       const svcWithoutChat = new LivestreamService(repository);
       vi.mocked(repository.findById).mockResolvedValue(createdLivestream);
 
@@ -968,7 +968,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow("AWS IVS Chat service is not configured");
     });
 
-    it("UT-LS-064 - getOrCreateIvsChatRoom returns existing room when room exists", async () => {
+    it("UT-LS-064 - getOrCreateIvsChatRoom trả về phòng hiện có nếu phòng đã tồn tại", async () => {
       const existing = {
         ...createdLivestream,
         chatRoomArn: "arn:aws:ivschat:room-1",
@@ -985,7 +985,7 @@ describe("LivestreamService - Unit Tests", () => {
       expect(room?.roomArn).toBe("arn:aws:ivschat:room-1");
     });
 
-    it("UT-LS-065 - getOrCreateIvsChatRoom creates room when chatRoomArn missing or not on IVS", async () => {
+    it("UT-LS-065 - getOrCreateIvsChatRoom tạo phòng khi thiếu chatRoomArn hoặc phòng không có trên IVS", async () => {
       const existing = {
         ...createdLivestream,
         chatRoomArn: null,
@@ -1007,7 +1007,7 @@ describe("LivestreamService - Unit Tests", () => {
       );
     });
 
-    it("UT-LS-066 - createIvsChatToken returns null if room not found", async () => {
+    it("UT-LS-066 - createIvsChatToken trả về null nếu không tìm thấy phòng", async () => {
       vi.mocked(repository.findById).mockResolvedValue(null);
       const svc = new LivestreamService(repository, undefined, mockIvs as any, mockChat as any);
       const res = await svc.createIvsChatToken("not-found", {
@@ -1017,7 +1017,7 @@ describe("LivestreamService - Unit Tests", () => {
       expect(res).toBeNull();
     });
 
-    it("UT-LS-067 - createIvsChatToken throws when ivsChatService not configured", async () => {
+    it("UT-LS-067 - createIvsChatToken báo lỗi khi ivsChatService chưa được cấu hình", async () => {
       const existing = {
         ...createdLivestream,
         chatRoomArn: "arn:aws:ivschat:room-1",
@@ -1035,7 +1035,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow("AWS IVS Chat service is not configured");
     });
 
-    it("UT-LS-068 - createIvsChatToken successfully creates token and attaches roomArn", async () => {
+    it("UT-LS-068 - createIvsChatToken tạo mã thành công và gắn roomArn", async () => {
       const existing = {
         ...createdLivestream,
         chatRoomArn: "arn:aws:ivschat:room-1",
@@ -1064,8 +1064,8 @@ describe("LivestreamService - Unit Tests", () => {
     });
   });
 
-  describe("Schedule Conflict & Live Concurrency Guards", () => {
-    it("UT-LS-045 - throw LivestreamScheduleConflictError when createLivestream has conflicting schedule within 30 minutes", async () => {
+  describe("Kiểm soát xung đột lịch và phiên phát đồng thời", () => {
+    it("UT-LS-045 - Ném LivestreamScheduleConflictError khi createLivestream có lịch trùng trong vòng 30 phút", async () => {
       const scheduledAt = "2026-10-25T19:30:00.000Z";
       const conflictingLivestream = {
         ...createdLivestream,
@@ -1093,7 +1093,7 @@ describe("LivestreamService - Unit Tests", () => {
       expect(repository.create).not.toHaveBeenCalled();
     });
 
-    it("UT-LS-046 - createLivestream succeeds when scheduledAt has no conflict", async () => {
+    it("UT-LS-046 - createLivestream thành công khi scheduledAt không bị trùng lịch", async () => {
       const scheduledAt = "2026-10-25T19:30:00.000Z";
       vi.mocked(repository.findConflictingSchedule).mockResolvedValue(null);
       vi.mocked(repository.create).mockResolvedValue({
@@ -1111,7 +1111,7 @@ describe("LivestreamService - Unit Tests", () => {
       expect(repository.create).toHaveBeenCalled();
     });
 
-    it("UT-LS-047 - throw LivestreamScheduleConflictError when updateLivestream has conflicting schedule within 30 minutes", async () => {
+    it("UT-LS-047 - Ném LivestreamScheduleConflictError khi updateLivestream có lịch trùng trong vòng 30 phút", async () => {
       const existing = { ...createdLivestream, status: "scheduled" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -1137,7 +1137,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamScheduleConflictError);
     });
 
-    it("UT-LS-048 - updateLivestream does not conflict with itself when keeping same schedule", async () => {
+    it("UT-LS-048 - updateLivestream không xung đột với chính phiên đó khi giữ nguyên lịch", async () => {
       const futureDate = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
       const existing = {
         ...createdLivestream,
@@ -1167,7 +1167,7 @@ describe("LivestreamService - Unit Tests", () => {
       );
     });
 
-    it("UT-LS-049 - throw MerchantAlreadyLiveError when updateLivestreamStatus to 'live' while merchant already has an active live session", async () => {
+    it("UT-LS-049 - Ném MerchantAlreadyLiveError khi merchant đã có phiên phát và updateLivestreamStatus chuyển sang 'live'", async () => {
       const existing = { ...createdLivestream, status: "scheduled" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
 
@@ -1185,7 +1185,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(MerchantAlreadyLiveError);
     });
 
-    it("UT-LS-050 - updateLivestreamStatus to 'live' succeeds when merchant has no other active live session", async () => {
+    it("UT-LS-050 - updateLivestreamStatus chuyển sang 'live' thành công khi merchant không có phiên phát nào khác", async () => {
       const existing = { ...createdLivestream, status: "scheduled" as const };
       vi.mocked(repository.findById).mockResolvedValue(existing);
       vi.mocked(repository.findActiveLiveByMerchantId).mockResolvedValue(null);
@@ -1200,8 +1200,8 @@ describe("LivestreamService - Unit Tests", () => {
     });
   });
 
-  describe("deleteLivestream", () => {
-    it("UT-LS-051 - deleteLivestream successfully cleans up IVS channel, chat room and deletes record", async () => {
+  describe("Xóa livestream", () => {
+    it("UT-LS-051 - deleteLivestream dọn dẹp kênh IVS, phòng chat và xóa bản ghi thành công", async () => {
       const mockIvsService = {
         deleteChannel: vi.fn().mockResolvedValue(undefined),
       } as any;
@@ -1237,7 +1237,7 @@ describe("LivestreamService - Unit Tests", () => {
       expect((repository as any).delete).toHaveBeenCalledWith(existing.id);
     });
 
-    it("UT-LS-052 - deleteLivestream throws LivestreamNotFoundError when session does not exist", async () => {
+    it("UT-LS-052 - deleteLivestream ném LivestreamNotFoundError khi phiên không tồn tại", async () => {
       vi.mocked(repository.findById).mockResolvedValue(null);
 
       await expect(
@@ -1248,7 +1248,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamNotFoundError);
     });
 
-    it("UT-LS-053 - deleteLivestream throws UnauthorizedLivestreamAccessError when merchantId does not match", async () => {
+    it("UT-LS-053 - deleteLivestream ném UnauthorizedLivestreamAccessError khi merchantId không khớp", async () => {
       const existing = {
         ...createdLivestream,
         merchantId: "other-merchant",
@@ -1263,7 +1263,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(UnauthorizedLivestreamAccessError);
     });
 
-    it("UT-LS-054 - deleteLivestream throws InvalidLivestreamDeleteStatusError when session is currently live", async () => {
+    it("UT-LS-054 - deleteLivestream ném InvalidLivestreamDeleteStatusError khi phiên đang phát", async () => {
       const existing = {
         ...createdLivestream,
         status: "live" as const,
@@ -1278,7 +1278,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(InvalidLivestreamDeleteStatusError);
     });
 
-    it("UT-LS-055 - deleteLivestream throws LivestreamNotFoundError when repository.delete returns false", async () => {
+    it("UT-LS-055 - deleteLivestream ném LivestreamNotFoundError khi repository.delete trả về false", async () => {
       const existing = {
         ...createdLivestream,
         status: "draft" as const,
@@ -1294,7 +1294,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamNotFoundError);
     });
 
-    it("UT-LS-056 - deleteLivestream throws LivestreamHasOrdersError when foreign key error (23503)", async () => {
+    it("UT-LS-056 - deleteLivestream ném LivestreamHasOrdersError khi gặp lỗi khóa ngoại (23503)", async () => {
       const existing = {
         ...createdLivestream,
         status: "draft" as const,
@@ -1319,7 +1319,7 @@ describe("LivestreamService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamHasOrdersError);
     });
 
-    it("UT-LS-057 - deleteLivestream re-throws unexpected database error", async () => {
+    it("UT-LS-057 - deleteLivestream ném lại lỗi cơ sở dữ liệu không mong đợi", async () => {
       const existing = {
         ...createdLivestream,
         status: "draft" as const,

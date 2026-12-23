@@ -12,7 +12,7 @@ import { InMemoryLivestreamCommentRepository } from "../../../src/modules/livest
 import { ISqsService } from "../../../src/shared/queue/sqs.service.js";
 import { IIvsChatService } from "../../../src/shared/ivs/ivs-chat.service.js";
 
-describe("LivestreamCommentService Unit Tests", () => {
+describe("Kiểm thử đơn vị LivestreamCommentService", () => {
   let livestreamRepo: InMemoryLivestreamRepository;
   let commentRepo: InMemoryLivestreamCommentRepository;
   let mockSqsService: ISqsService;
@@ -44,7 +44,7 @@ describe("LivestreamCommentService Unit Tests", () => {
     );
   });
 
-  describe("getComments", () => {
+  describe("Lấy bình luận", () => {
     it("trả về null nếu livestream không tồn tại", async () => {
       const result = await service.getComments("non-existent-id");
       expect(result).toBeNull();
@@ -69,7 +69,7 @@ describe("LivestreamCommentService Unit Tests", () => {
     });
   });
 
-  describe("addComment", () => {
+  describe("Thêm bình luận", () => {
     it("báo lỗi LivestreamNotFoundError nếu phiên không tồn tại", async () => {
       await expect(
         service.addComment("non-existent-id", {
@@ -461,7 +461,7 @@ describe("LivestreamCommentService Unit Tests", () => {
     });
   });
 
-  describe("Redis In-Memory Caching", () => {
+  describe("Bộ nhớ đệm Redis trong bộ nhớ", () => {
     it("lấy bình luận trực tiếp từ Redis khi có cache và không truyền con trỏ before", async () => {
       const live = await livestreamRepo.create({
         merchantId: "m-1",
@@ -578,7 +578,7 @@ describe("LivestreamCommentService Unit Tests", () => {
     });
   });
 
-  describe("Security Guards - Role Spoofing & Prohibited Content", () => {
+  describe("Bảo vệ an toàn - Giả mạo vai trò và nội dung bị cấm", () => {
     it("chặn đứng và quăng lỗi UnauthorizedRoleClaimError nếu người gửi mạo danh 'host' không có merchantId", async () => {
       const live = await livestreamRepo.create({
         merchantId: "real-merchant-123",
@@ -746,7 +746,7 @@ describe("LivestreamCommentService Unit Tests", () => {
     });
   });
 
-  describe("normalizeCommentForAi", () => {
+  describe("Chuẩn hóa bình luận cho AI", () => {
     it("chuẩn hóa ký tự nhân Unicode × sang x và x1 thành 1 cái", () => {
       const normalized = normalizeCommentForAi("Mã 1 × 1");
       expect(normalized).toBe("Mã 1 1 cái");
