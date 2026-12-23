@@ -18,7 +18,15 @@ test.beforeEach(async ({ page }, testInfo) => {
     (window as unknown as { __IS_E2E__?: boolean }).__IS_E2E__ = true;
     localStorage.setItem("is_e2e_test", "1");
   });
-  if (!testInfo.title.includes("guest") && !testInfo.title.includes("must log in") && !testInfo.title.includes("unauthenticated")) {
+  const unauthenticatedTestTitle = [
+    "guest",
+    "must log in",
+    "unauthenticated",
+    "khách cần đăng nhập",
+    "hộp thoại xác thực",
+  ].some((keyword) => testInfo.title.toLowerCase().includes(keyword));
+
+  if (!unauthenticatedTestTitle) {
     await page.addInitScript(() => {
       localStorage.setItem("access_token", "e2e-valid-customer-jwt");
       localStorage.setItem("user_role", "customer");
