@@ -37,6 +37,12 @@ export interface AppConfig {
   realtimeEventsUrl?: string;
   /** Khoảng cách giữa hai lượt đẩy outbox. */
   outboxJobIntervalMs: number;
+  /** Số sự kiện tối đa mỗi lô outbox. */
+  outboxBatchSize: number;
+  /** Số thực thể (đơn, SKU) được gửi song song trong một lô. */
+  outboxConcurrency: number;
+  /** Lô đầy thì rút tiếp, tối đa chừng này lô mỗi lượt hẹn giờ. */
+  outboxMaxBatchesPerTick: number;
 
   // ── Guard nghiệp vụ (T11) ───────────────────────────────────────
   /** BẪY-05: một dòng xin nhiều hơn mức này thì đẩy review, vẫn giữ tồn. */
@@ -243,6 +249,9 @@ export const config: AppConfig = {
   // chạy ở chế độ ghi log, không sinh ra sự kiện FAILED giả.
   realtimeEventsUrl: process.env.REALTIME_EVENTS_URL || undefined,
   outboxJobIntervalMs: parseInt(process.env.OUTBOX_JOB_INTERVAL_MS || "2000", 10),
+  outboxBatchSize: parseInt(process.env.OUTBOX_BATCH_SIZE || "100", 10),
+  outboxConcurrency: parseInt(process.env.OUTBOX_CONCURRENCY || "10", 10),
+  outboxMaxBatchesPerTick: parseInt(process.env.OUTBOX_MAX_BATCHES_PER_TICK || "10", 10),
 
   // "cho e 100 cái" — gõ nhầm hay khách sỉ thật? Trên 10 thì để người
   // thật quyết, nhưng vẫn giữ tồn để không mất khách sỉ thật.
