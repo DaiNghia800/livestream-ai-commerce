@@ -85,7 +85,7 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 - [ ] M12.1 Merge PR #103 và #104. Xong khi: Deploy trên `dev` xanh, `/health` trả 200.
 - [ ] M12.2 PR #109 không còn JWT. Xong khi: job Gitleaks của PR xanh.
 - [ ] M12.3 `Commerce — Vitest` và `AI Worker — Pytest` là required check của `dev`. Xong khi: `gh api repos/{owner}/{repo}/branches/dev/protection` liệt kê cả hai.
-- [ ] M12.4 Issue C1, C2, C3, W1, W2 đã giao; TD-20 cập nhật. Xong khi: có link issue trong Nhật ký.
+- [x] M12.4 Issue C1 (#110), C2 (#111), C3 (#112), W1 (#113) đã tạo, chờ leader phân người; TD-20 cập nhật. W2 bỏ: đo lại trang chủ staging còn 0,1–0,2 giây.
 
 ### M13. Bật Gemini trên staging
 - [ ] M13.1 Lấy cấu hình Lambda đang chạy (chỉ đọc, chỉ tên biến môi trường), lưu ZIP quay lui. Xong khi: biết timeout, batch size, DLQ, visibility timeout.
@@ -156,3 +156,4 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 | 2026-12-20 | Mốc 9: KIEM_THU.md viết lại theo cấu trúc đề (6 mục), workbook dựng lại từ W4/C10/P1/E4 | 80 ca: Pass 78, Pass (chạy tay) 2, Expected fail 0, Fail 0 | Worker W4 1140 passed; doc test 13/13 |
 | 2026-12-24 | Leader duyệt kế hoạch Project 1, thêm M12–M16; cập nhật TD-20 (cột `response_payload` không tồn tại) | — |
 | 2026-12-24 | M13.2 model mặc định, key từ SSM, `--rest`; M13.3 bộ 38 comment có nhãn (nhãn chờ leader soát), mới đo regex: đúng 18/38, tạo nhầm 3 đơn, sót 12 đơn | 1152 passed |
+| 2026-12-24 | M12.4 tạo issue #110–#113 | — |
