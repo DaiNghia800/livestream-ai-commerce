@@ -89,7 +89,7 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 
 ### M13. Bật Gemini trên staging
 - [ ] M13.1 Lấy cấu hình Lambda đang chạy (chỉ đọc, chỉ tên biến môi trường), lưu ZIP quay lui. Xong khi: biết timeout, batch size, DLQ, visibility timeout.
-- [ ] M13.2 Model mặc định `gemini-3.5-flash-lite`; đọc API key từ SSM; smoke gọi được `gemini_rest`. Xong khi: pytest pass.
+- [x] M13.2 Model mặc định `gemini-3.5-flash-lite`; đọc API key từ SSM; smoke gọi được `gemini_rest`. Xong khi: pytest pass.
 - [ ] M13.3 Bộ đánh giá có nhãn, so regex với regex + Gemini. Xong khi: có số đo thật ở `docs/30-test-execution/ai-eval/`, leader đã soát nhãn.
 - [ ] M13.4 Terraform `modules/ai-worker`: import Lambda, DLQ, alarm. Xong khi: `plan` lần hai không có thay đổi.
 - [ ] M13.5 Bật `AI_WORKER_USE_AI=true` trên staging. Chờ issue C1. Xong khi: 4 comment đầu-cuối ra đúng kết quả.
@@ -155,3 +155,4 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 | 2026-12-20 | M11.8 TD-17 cả hai consumer | JSON hỏng/ZodError → REJECTED INVALID_AI_RESULT (consumer 1) hoặc xoá (consumer 2); lỗi DB vẫn giao lại | C10 1724/1724; nhánh gộp 4430/4915 = 90.13% |
 | 2026-12-20 | Mốc 9: KIEM_THU.md viết lại theo cấu trúc đề (6 mục), workbook dựng lại từ W4/C10/P1/E4 | 80 ca: Pass 78, Pass (chạy tay) 2, Expected fail 0, Fail 0 | Worker W4 1140 passed; doc test 13/13 |
 | 2026-12-24 | Leader duyệt kế hoạch Project 1, thêm M12–M16; cập nhật TD-20 (cột `response_payload` không tồn tại) | — |
+| 2026-12-24 | M13.2 model mặc định, key từ SSM, `--rest`; M13.3 bộ 38 comment có nhãn (nhãn chờ leader soát), mới đo regex: đúng 18/38, tạo nhầm 3 đơn, sót 12 đơn | 1152 passed |

@@ -1,0 +1,46 @@
+[
+  {"id": "clear-01", "group": "clear", "content": "Chốt A12 2 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "clear-02", "group": "clear", "content": "Chốt A12 màu đen size M 2 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "clear-03", "group": "clear", "content": "Đặt A12 3 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 3},
+  {"id": "clear-04", "group": "clear", "content": "chot A12 2 cai", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "clear-05", "group": "clear", "content": "Mua giúp chị A12 1 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 1},
+  {"id": "clear-06", "group": "clear", "content": "Chốt SP-POLO-012 1 cái", "decision": "purchase_candidate", "product_code": "SP-POLO-012", "quantity": 1},
+
+  {"id": "weak-01", "group": "weak_verb", "content": "Lấy A12 2 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "weak-02", "group": "weak_verb", "content": "Em lấy A12 2 cái nha shop", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "weak-03", "group": "weak_verb", "content": "Cho em A12 2 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "weak-04", "group": "weak_verb", "content": "lay A12 2 cai", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "weak-05", "group": "weak_verb", "content": "Shop gói A12 2 cái cho em", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "weak-06", "group": "weak_verb", "content": "Lấy A12 đen size M 2 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "weak-07", "group": "weak_verb", "content": "Cho mình B05 1 cái với", "decision": "purchase_candidate", "product_code": "B05", "quantity": 1},
+
+  {"id": "weak-no-01", "group": "weak_verb_not_buying", "content": "Bạn em lấy A12 2 cái tuần trước", "decision": "no_purchase"},
+  {"id": "weak-no-02", "group": "weak_verb_not_buying", "content": "Hôm trước lấy A12 2 cái mặc thích lắm", "decision": "no_purchase"},
+  {"id": "weak-no-03", "group": "weak_verb_not_buying", "content": "Lấy A12 2 cái về mà bị lỗi chỉ", "decision": "no_purchase"},
+  {"id": "weak-no-04", "group": "weak_verb_not_buying", "content": "Thấy mọi người lấy A12 2 cái mà ham", "decision": "no_purchase"},
+
+  {"id": "noverb-01", "group": "no_verb", "content": "A12 2 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "noverb-02", "group": "no_verb", "content": "A12 size M 1 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 1},
+  {"id": "noverb-03", "group": "no_verb", "content": "Để em A12 2 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 2},
+  {"id": "noverb-04", "group": "no_verb", "content": "Ship em A12 1 cái", "decision": "purchase_candidate", "product_code": "A12", "quantity": 1},
+  {"id": "noverb-05", "group": "no_verb", "content": "Thêm A12 1 cái nữa", "decision": "purchase_candidate", "product_code": "A12", "quantity": 1},
+
+  {"id": "story-01", "group": "strong_verb_not_buying", "content": "Hôm qua em mua A12 2 cái rồi", "decision": "no_purchase"},
+  {"id": "story-02", "group": "strong_verb_not_buying", "content": "Em vừa mua A12 2 cái mặc chật quá", "decision": "no_purchase"},
+  {"id": "story-03", "group": "strong_verb_not_buying", "content": "Mẹ em mua A12 2 cái đẹp lắm", "decision": "no_purchase"},
+  {"id": "story-04", "group": "strong_verb_not_buying", "content": "Ai mua A12 2 cái chưa nhận hàng giơ tay", "decision": "no_purchase"},
+
+  {"id": "missing-01", "group": "missing_info", "content": "Mua B05", "decision": "needs_clarification"},
+  {"id": "missing-02", "group": "missing_info", "content": "Lấy A12", "decision": "needs_clarification"},
+  {"id": "missing-03", "group": "missing_info", "content": "Mua áo thun đen 2 cái", "decision": "needs_clarification"},
+  {"id": "missing-04", "group": "missing_info", "content": "Chốt A12 đỏ hoặc đen 2 cái", "decision": "needs_clarification"},
+  {"id": "missing-05", "group": "missing_info", "content": "Chốt A12 size M hay XL 1 cái", "decision": "needs_clarification"},
+  {"id": "missing-06", "group": "missing_info", "content": "Lấy cho em 2 cái", "decision": "needs_clarification"},
+
+  {"id": "other-01", "group": "not_buying", "content": "Không mua A12 2 cái", "decision": "no_purchase"},
+  {"id": "other-02", "group": "not_buying", "content": "A12 đen còn không?", "decision": "no_purchase"},
+  {"id": "other-03", "group": "not_buying", "content": "A12 đẹp quá", "decision": "no_purchase"},
+  {"id": "other-04", "group": "not_buying", "content": "Shop ơi đẹp quá", "decision": "no_purchase"},
+  {"id": "other-05", "group": "not_buying", "content": "A12 2 cái giá 200k rẻ ghê", "decision": "no_purchase"},
+  {"id": "other-06", "group": "not_buying", "content": "không lấy A12 nha", "decision": "no_purchase"}
+]
