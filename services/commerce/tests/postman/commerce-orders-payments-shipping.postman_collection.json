@@ -1,0 +1,1636 @@
+{
+  "info": {
+    "_postman_id": "6f1d5c8e-2b7a-4c3e-9a41-0d2e7b9c5a10",
+    "name": "Commerce - Orders, Payments, Shipping (API test)",
+    "description": "API test hộp đen cho 3 module Đơn hàng, Thanh toán, Vận chuyển của services/commerce.\n\nChạy: `npm run test:api` trong services/commerce (tự bật server riêng ở cổng 8200 trên commerce_test_db, seed dữ liệu nền rồi chạy newman). Xem tests/postman/README.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Áp cho MỌI request: phản hồi là JSON và không chậm bất thường.",
+          "pm.test(\"[chung] Content-Type là JSON\", () => {",
+          "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+          "});",
+          "pm.test(\"[chung] phản hồi dưới 3 giây\", () => {",
+          "  pm.expect(pm.response.responseTime).to.be.below(3000);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Chuẩn bị",
+      "description": "Lấy mã phường dùng cho địa chỉ giao hàng ở các bước sau.",
+      "item": [
+        {
+          "name": "Lấy danh sách phường Khánh Hòa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/shipments/wards-current?province=Khánh Hòa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "shipments",
+                "wards-current"
+              ],
+              "query": [
+                {
+                  "key": "province",
+                  "value": "Khánh Hòa"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 và có ít nhất một phường\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().items).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set(\"wardCode\", pm.response.json().items[0].code);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Đơn hàng",
+      "description": "Tạo đơn nháp, mở link xác nhận, báo giá ship, xác nhận đơn.",
+      "item": [
+        {
+          "name": "TC-API-01 Tạo đơn nháp hợp lệ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "draft"
+              ]
+            },
+            "description": "Luồng chuẩn: một dòng hàng, số lượng 1.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"merchantId\": \"{{merchantId}}\",\n  \"livestreamId\": \"{{livestreamId}}\",\n  \"source\": \"BUTTON\",\n  \"lines\": [{ \"skuId\": \"{{skuId}}\", \"quantity\": {{quantity}} }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Mỗi lần chạy là một khách mới và một khoá idempotency mới, nên chạy",
+                  "// lại collection bao nhiêu lần cũng không đụng dữ liệu của lần trước.",
+                  "pm.collectionVariables.set(\"customerId\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"idemKey\", \"pm-\" + pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"quantity\", 1);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-01 trả 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"có id, mã đơn và token xác nhận\", () => {",
+                  "  pm.expect(body.id).to.match(/^[0-9a-f-]{36}$/);",
+                  "  pm.expect(body.orderCode).to.match(/^LIVE-/);",
+                  "  pm.expect(body.confirmToken).to.be.a(\"string\").and.have.length.above(20);",
+                  "});",
+                  "pm.test(\"đơn mới ở trạng thái DRAFT, tiền = giá SKU\", () => {",
+                  "  pm.expect(body.status).to.eql(\"DRAFT\");",
+                  "  pm.expect(Number(body.totalAmount)).to.eql(Number(pm.environment.get(\"price\")));",
+                  "});",
+                  "pm.collectionVariables.set(\"orderId\", body.id);",
+                  "pm.collectionVariables.set(\"orderCode\", body.orderCode);",
+                  "pm.collectionVariables.set(\"confirmToken\", body.confirmToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-02 Gửi lại đúng request với cùng Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "draft"
+              ]
+            },
+            "description": "Mạng chập chờn, client gửi lại: phải trả lại đơn cũ, không tạo đơn thứ hai.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"merchantId\": \"{{merchantId}}\",\n  \"livestreamId\": \"{{livestreamId}}\",\n  \"source\": \"BUTTON\",\n  \"lines\": [{ \"skuId\": \"{{skuId}}\", \"quantity\": {{quantity}} }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-02 trả cùng một đơn, không tạo đơn mới\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"orderId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-03 Thiếu Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "draft"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"merchantId\": \"{{merchantId}}\",\n  \"livestreamId\": \"{{livestreamId}}\",\n  \"source\": \"BUTTON\",\n  \"lines\": [{ \"skuId\": \"{{skuId}}\", \"quantity\": {{quantity}} }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-03 trả 400 BadRequest\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"BadRequest\");",
+                  "  pm.expect(pm.response.json().message).to.include(\"Idempotency-Key\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-04 Số lượng 101 (vượt biên trên)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}-q101"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "draft"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"merchantId\": \"{{merchantId}}\",\n  \"livestreamId\": \"{{livestreamId}}\",\n  \"source\": \"BUTTON\",\n  \"lines\": [{ \"skuId\": \"{{skuId}}\", \"quantity\": {{quantity}} }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"quantity\", 101);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-04 trả 400 ValidationError\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(body.error).to.eql(\"ValidationError\");",
+                  "});",
+                  "pm.test(\"chỉ rõ trường sai là lines[0].quantity\", () => {",
+                  "  pm.expect(body.details[0].path).to.eql([\"lines\", 0, \"quantity\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-05 Số lượng 0 (dưới biên dưới)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}-q0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "draft"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"merchantId\": \"{{merchantId}}\",\n  \"livestreamId\": \"{{livestreamId}}\",\n  \"source\": \"BUTTON\",\n  \"lines\": [{ \"skuId\": \"{{skuId}}\", \"quantity\": {{quantity}} }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"quantity\", 0);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-05 trả 400 ValidationError\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"ValidationError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-06 Số lượng 100 (đúng biên trên)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}-q100"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "draft"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"merchantId\": \"{{merchantId}}\",\n  \"livestreamId\": \"{{livestreamId}}\",\n  \"source\": \"BUTTON\",\n  \"lines\": [{ \"skuId\": \"{{skuId}}\", \"quantity\": {{quantity}} }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Khách khác: một khách chỉ có một đơn nháp mở trong mỗi phiên.",
+                  "pm.collectionVariables.set(\"customerId\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"quantity\", 100);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-06 biên 100 vẫn hợp lệ: 201\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"DRAFT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-07 Đặt SKU đã hết hàng",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}-soldout"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "draft"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"merchantId\": \"{{merchantId}}\",\n  \"livestreamId\": \"{{livestreamId}}\",\n  \"source\": \"BUTTON\",\n  \"lines\": [{ \"skuId\": \"{{soldOutSkuId}}\", \"quantity\": {{quantity}} }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"customerId\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"quantity\", 1);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-07 trả 409 OutOfStock\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"OutOfStock\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-08 Khách mở link xác nhận",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/confirm/{{confirmToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "confirm",
+                "{{confirmToken}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-08 trả 200, đúng đơn vừa tạo\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.orderCode).to.eql(pm.collectionVariables.get(\"orderCode\"));",
+                  "});",
+                  "pm.test(\"mở link chuyển đơn sang PENDING_CONFIRMATION\", () => {",
+                  "  pm.expect(body.status).to.eql(\"PENDING_CONFIRMATION\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-09 Token xác nhận bịa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/confirm/token-bia-khong-ton-tai-123456",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "confirm",
+                "token-bia-khong-ton-tai-123456"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-09 trả 404 OrderNotFound\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"OrderNotFound\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-10 Báo giá vận chuyển",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/confirm/{{confirmToken}}/shipping-options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "confirm",
+                "{{confirmToken}}",
+                "shipping-options"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provinceName\": \"Khánh Hòa\",\n  \"wardCode\": \"{{wardCode}}\",\n  \"streetLine\": \"88 Tran Phu\",\n  \"paymentMethod\": \"ONLINE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-10 trả 200 và có phương án ship\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.items).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"chỉ có hãng mock (môi trường test không gọi hãng thật)\", () => {",
+                  "  pm.expect(body.items.every((o) => o.carrier === \"mock\")).to.be.true;",
+                  "});",
+                  "const option = body.items[0];",
+                  "pm.collectionVariables.set(\"carrier\", option.carrier);",
+                  "pm.collectionVariables.set(\"serviceCode\", option.serviceCode);",
+                  "pm.collectionVariables.set(\"fee\", option.fee);",
+                  "pm.collectionVariables.set(\"wrongFee\", String(Number(option.fee) + 1000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-11 Xác nhận với phí ship đã đổi",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/confirm/{{confirmToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "confirm",
+                "{{confirmToken}}"
+              ]
+            },
+            "description": "Khách thấy phí cũ, server tính lại ra phí khác: phải báo lại, không lặng lẽ thu tiền khác.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipientName\": \"Khach API test\",\n  \"recipientPhone\": \"0989541246\",\n  \"provinceName\": \"Khánh Hòa\",\n  \"wardCode\": \"{{wardCode}}\",\n  \"streetLine\": \"88 Tran Phu\",\n  \"paymentMethod\": \"ONLINE\",\n  \"shippingOption\": { \"carrier\": \"{{carrier}}\", \"serviceCode\": \"{{serviceCode}}\", \"fee\": \"{{wrongFee}}\" }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-11 trả 409 ShippingQuoteChanged\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(body.error).to.eql(\"ShippingQuoteChanged\");",
+                  "});",
+                  "pm.test(\"báo đúng phí hiện tại để client hỏi lại khách\", () => {",
+                  "  pm.expect(body.actualFee).to.eql(pm.collectionVariables.get(\"fee\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-12 Xác nhận với hãng ship không có",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/confirm/{{confirmToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "confirm",
+                "{{confirmToken}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipientName\": \"Khach API test\",\n  \"recipientPhone\": \"0989541246\",\n  \"provinceName\": \"Khánh Hòa\",\n  \"wardCode\": \"{{wardCode}}\",\n  \"streetLine\": \"88 Tran Phu\",\n  \"paymentMethod\": \"ONLINE\",\n  \"shippingOption\": { \"carrier\": \"hang-khong-ton-tai\", \"serviceCode\": \"x\", \"fee\": \"{{fee}}\" }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-12 trả 422 ShippingOptionUnavailable\", () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"ShippingOptionUnavailable\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-13 Xác nhận đơn hợp lệ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/confirm/{{confirmToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "confirm",
+                "{{confirmToken}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipientName\": \"Khach API test\",\n  \"recipientPhone\": \"0989541246\",\n  \"provinceName\": \"Khánh Hòa\",\n  \"wardCode\": \"{{wardCode}}\",\n  \"streetLine\": \"88 Tran Phu\",\n  \"paymentMethod\": \"ONLINE\",\n  \"shippingOption\": { \"carrier\": \"{{carrier}}\", \"serviceCode\": \"{{serviceCode}}\", \"fee\": \"{{fee}}\" }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-13 trả 200, đơn chờ thanh toán\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.status).to.eql(\"AWAITING_PAYMENT\");",
+                  "});",
+                  "pm.test(\"tổng tiền = giá SKU + phí ship\", () => {",
+                  "  const expected = Number(pm.environment.get(\"price\")) + Number(pm.collectionVariables.get(\"fee\"));",
+                  "  pm.expect(Number(body.totalAmount)).to.eql(expected);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Thanh toán",
+      "description": "Lấy link thanh toán của cổng mock và giả lập cổng gọi IPN về.",
+      "item": [
+        {
+          "name": "TC-API-14 Tạo link thanh toán (cổng mock)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/customer/confirm/{{confirmToken}}/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "customer",
+                "confirm",
+                "{{confirmToken}}",
+                "checkout"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"gateway\": \"mock\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-14 trả 201, cổng mock\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(body.provider).to.eql(\"mock\");",
+                  "});",
+                  "// Sandbox của Postman không có lớp URL: tự tách query string.",
+                  "const query = (name) => {",
+                  "  const m = new RegExp(\"[?&]\" + name + \"=([^&]+)\").exec(body.payUrl);",
+                  "  return m ? decodeURIComponent(m[1]) : null;",
+                  "};",
+                  "pm.test(\"link mang mã giao dịch và đúng mã đơn\", () => {",
+                  "  pm.expect(query(\"txnRef\")).to.be.a(\"string\").that.is.not.empty;",
+                  "  pm.expect(query(\"orderCode\")).to.eql(pm.collectionVariables.get(\"orderCode\"));",
+                  "});",
+                  "pm.collectionVariables.set(\"txnRef\", query(\"txnRef\"));",
+                  "pm.collectionVariables.set(\"amount\", query(\"amount\"));",
+                  "pm.collectionVariables.set(\"providerTxnId\", \"PM-\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-15 IPN chữ ký sai",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/mock/ipn",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "mock",
+                "ipn"
+              ]
+            },
+            "description": "Kẻ gian tự gọi IPN để đánh dấu đơn đã trả tiền.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"txnRef\": \"{{txnRef}}\",\n  \"amount\": \"{{ipnAmount}}\",\n  \"providerTxnId\": \"{{providerTxnId}}\",\n  \"resultCode\": \"00\",\n  \"signature\": \"{{signature}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ký giống hệt cổng mock: HMAC-SHA256 của \"txnRef|amount|providerTxnId|resultCode\".",
+                  "const txnRef = pm.collectionVariables.get(\"txnRef\");",
+                  "const amount = pm.collectionVariables.get(\"amount\");",
+                  "const providerTxnId = pm.collectionVariables.get(\"providerTxnId\");",
+                  "pm.collectionVariables.set(\"ipnAmount\", amount);",
+                  "pm.collectionVariables.set(\"signature\", \"0\".repeat(64));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-15 bị từ chối: INVALID_SIGNATURE\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().result).to.eql(\"INVALID_SIGNATURE\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-16 Đơn KHÔNG đổi trạng thái sau IPN giả",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/by-code/{{orderCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "by-code",
+                "{{orderCode}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-16 đơn vẫn chờ thanh toán\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"AWAITING_PAYMENT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-17 IPN sửa số tiền (ký đúng)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/mock/ipn",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "mock",
+                "ipn"
+              ]
+            },
+            "description": "Chữ ký hợp lệ nhưng số tiền ít hơn tiền đơn: không được ghi nhận đã trả đủ.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"txnRef\": \"{{txnRef}}\",\n  \"amount\": \"{{ipnAmount}}\",\n  \"providerTxnId\": \"{{providerTxnId}}\",\n  \"resultCode\": \"00\",\n  \"signature\": \"{{signature}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ký giống hệt cổng mock: HMAC-SHA256 của \"txnRef|amount|providerTxnId|resultCode\".",
+                  "const txnRef = pm.collectionVariables.get(\"txnRef\");",
+                  "const amount = String(Number(pm.collectionVariables.get(\"amount\")) - 1000);",
+                  "const providerTxnId = pm.collectionVariables.get(\"providerTxnId\");",
+                  "pm.collectionVariables.set(\"ipnAmount\", amount);",
+                  "pm.collectionVariables.set(\"signature\", CryptoJS.HmacSHA256(`${txnRef}|${amount}|${providerTxnId}|00`, pm.environment.get(\"mockGatewaySecret\")).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-17 bị từ chối: INVALID_AMOUNT\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().result).to.eql(\"INVALID_AMOUNT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-18 IPN hợp lệ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/mock/ipn",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "mock",
+                "ipn"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"txnRef\": \"{{txnRef}}\",\n  \"amount\": \"{{ipnAmount}}\",\n  \"providerTxnId\": \"{{providerTxnId}}\",\n  \"resultCode\": \"00\",\n  \"signature\": \"{{signature}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ký giống hệt cổng mock: HMAC-SHA256 của \"txnRef|amount|providerTxnId|resultCode\".",
+                  "const txnRef = pm.collectionVariables.get(\"txnRef\");",
+                  "const amount = pm.collectionVariables.get(\"amount\");",
+                  "const providerTxnId = pm.collectionVariables.get(\"providerTxnId\");",
+                  "pm.collectionVariables.set(\"ipnAmount\", amount);",
+                  "pm.collectionVariables.set(\"signature\", CryptoJS.HmacSHA256(`${txnRef}|${amount}|${providerTxnId}|00`, pm.environment.get(\"mockGatewaySecret\")).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-18 ghi nhận thanh toán: SUCCESS\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().result).to.eql(\"SUCCESS\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-19 Cổng gửi lại cùng IPN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/mock/ipn",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "mock",
+                "ipn"
+              ]
+            },
+            "description": "Cổng thật gửi lại IPN nhiều lần: không được cộng tiền hai lần.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"txnRef\": \"{{txnRef}}\",\n  \"amount\": \"{{ipnAmount}}\",\n  \"providerTxnId\": \"{{providerTxnId}}\",\n  \"resultCode\": \"00\",\n  \"signature\": \"{{signature}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ký giống hệt cổng mock: HMAC-SHA256 của \"txnRef|amount|providerTxnId|resultCode\".",
+                  "const txnRef = pm.collectionVariables.get(\"txnRef\");",
+                  "const amount = pm.collectionVariables.get(\"amount\");",
+                  "const providerTxnId = pm.collectionVariables.get(\"providerTxnId\");",
+                  "pm.collectionVariables.set(\"ipnAmount\", amount);",
+                  "pm.collectionVariables.set(\"signature\", CryptoJS.HmacSHA256(`${txnRef}|${amount}|${providerTxnId}|00`, pm.environment.get(\"mockGatewaySecret\")).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-19 nhận ra đã xử lý: ALREADY_CONFIRMED\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().result).to.eql(\"ALREADY_CONFIRMED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-20 Thanh toán đã trả đủ, chỉ một lần",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payments/orders/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "orders",
+                "{{orderId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-20 payment PAID\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.status).to.eql(\"PAID\");",
+                  "});",
+                  "pm.test(\"đã thu đúng bằng số tiền đơn, không gấp đôi\", () => {",
+                  "  pm.expect(Number(body.paidAmount)).to.eql(Number(pm.collectionVariables.get(\"amount\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Vận chuyển",
+      "description": "Shop tạo vận đơn, hãng ship báo trạng thái qua webhook, khách tra cứu công khai.",
+      "item": [
+        {
+          "name": "TC-API-21 Tạo vận đơn cho đơn đã trả tiền",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/shipments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "shipments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"orderId\": \"{{orderId}}\", \"weightGram\": 500 }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-21 trả 201, vận đơn CREATED ở hãng mock\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(body.status).to.eql(\"CREATED\");",
+                  "  pm.expect(body.carrier).to.eql(\"mock\");",
+                  "  pm.expect(body.trackingCode).to.be.a(\"string\").that.is.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set(\"shipmentId\", body.id);",
+                  "pm.collectionVariables.set(\"trackingCode\", body.trackingCode);",
+                  "pm.collectionVariables.set(\"clientOrderCode\", body.clientOrderCode);",
+                  "pm.collectionVariables.set(\"trackingToken\", body.trackingToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-22 Tạo vận đơn cân nặng 0",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/shipments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "shipments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"orderId\": \"{{orderId}}\", \"weightGram\": 0 }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-22 trả 400 (cân nặng phải lớn hơn 0)\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-23 Webhook không có chữ ký",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping/mock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping",
+                "mock"
+              ]
+            },
+            "description": "Người lạ giả làm hãng ship gọi vào để đổi trạng thái vận đơn.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Hãng ship mock ký HMAC-SHA256 trên chính thân gói tin (JSON gọn).",
+                  "const body = JSON.stringify({",
+                  "  status: \"PICKED_UP\",",
+                  "  trackingCode: pm.collectionVariables.get(\"trackingCode\"),",
+                  "  clientOrderCode: pm.collectionVariables.get(\"clientOrderCode\"),",
+                  "  description: \"Da lay hang\"",
+                  "});",
+                  "pm.collectionVariables.set(\"webhookBody\", body);",
+                  "pm.collectionVariables.set(",
+                  "  \"webhookSignature\",",
+                  "  CryptoJS.HmacSHA256(body, pm.environment.get(\"mockCarrierSecret\")).toString()",
+                  ");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-23 trả 401 WEBHOOK_UNAUTHORIZED\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"WEBHOOK_UNAUTHORIZED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-24 Webhook hãng không tồn tại",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mock-signature",
+                "value": "{{webhookSignature}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping/hang-khong-ton-tai",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping",
+                "hang-khong-ton-tai"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-24 trả 404 UNKNOWN_CARRIER\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"UNKNOWN_CARRIER\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-25 Webhook hợp lệ: hãng đã lấy hàng",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mock-signature",
+                "value": "{{webhookSignature}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping/mock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping",
+                "mock"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-25 áp dụng trạng thái PICKED_UP\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.result).to.eql(\"APPLIED\");",
+                  "  pm.expect(body.status).to.eql(\"PICKED_UP\");",
+                  "  pm.expect(body.shipmentId).to.eql(pm.collectionVariables.get(\"shipmentId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-26 Hãng gửi lại cùng webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mock-signature",
+                "value": "{{webhookSignature}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping/mock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping",
+                "mock"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-26 vẫn 200 nhưng không đổi gì: NO_CHANGE\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().result).to.eql(\"NO_CHANGE\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-27 Khách tra cứu vận đơn công khai",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/{{trackingToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "{{trackingToken}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"TC-API-27 trả 200 với trạng thái mới nhất\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.status).to.eql(\"PICKED_UP\");",
+                  "  pm.expect(body.events).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"trang công khai che số điện thoại và tên người nhận\", () => {",
+                  "  pm.expect(body.recipientPhone).to.not.eql(\"0989541246\");",
+                  "  pm.expect(body.recipientPhone).to.include(\"*\");",
+                  "  pm.expect(body.recipientName).to.not.eql(\"Khach API test\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-API-28 Tra cứu bằng token bịa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/token-bia-khong-ton-tai",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "token-bia-khong-ton-tai"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-API-28 trả 404 TRACKING_NOT_FOUND\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"TRACKING_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "customerId",
+      "value": ""
+    },
+    {
+      "key": "idemKey",
+      "value": ""
+    },
+    {
+      "key": "quantity",
+      "value": ""
+    },
+    {
+      "key": "wardCode",
+      "value": ""
+    },
+    {
+      "key": "orderId",
+      "value": ""
+    },
+    {
+      "key": "orderCode",
+      "value": ""
+    },
+    {
+      "key": "confirmToken",
+      "value": ""
+    },
+    {
+      "key": "carrier",
+      "value": ""
+    },
+    {
+      "key": "serviceCode",
+      "value": ""
+    },
+    {
+      "key": "fee",
+      "value": ""
+    },
+    {
+      "key": "wrongFee",
+      "value": ""
+    },
+    {
+      "key": "txnRef",
+      "value": ""
+    },
+    {
+      "key": "amount",
+      "value": ""
+    },
+    {
+      "key": "ipnAmount",
+      "value": ""
+    },
+    {
+      "key": "providerTxnId",
+      "value": ""
+    },
+    {
+      "key": "signature",
+      "value": ""
+    },
+    {
+      "key": "shipmentId",
+      "value": ""
+    },
+    {
+      "key": "trackingCode",
+      "value": ""
+    },
+    {
+      "key": "clientOrderCode",
+      "value": ""
+    },
+    {
+      "key": "trackingToken",
+      "value": ""
+    },
+    {
+      "key": "webhookBody",
+      "value": ""
+    },
+    {
+      "key": "webhookSignature",
+      "value": ""
+    }
+  ]
+}
