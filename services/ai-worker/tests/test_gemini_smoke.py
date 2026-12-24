@@ -230,3 +230,16 @@ runpy.run_path(sys.argv[0], run_name='__main__')
     report = json.loads(result.stdout)
     assert len(report["results"]) == 8
     assert report["api_attempts_upper_bound"] == 0
+
+
+@pytest.mark.parametrize("flags,expected", [([], False), (["--rest"], True)])
+def test_rest_flag_is_forwarded_and_drops_the_openai_key(monkeypatch, capsys, flags, expected):
+    smoke, clock = load_smoke(), Clock()
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic")
+    run = Mock(side_effect=fake_cli(clock))
+    monkeypatch.setattr(smoke.subprocess, "run", run)
+    assert smoke.main(["--dry-run", *flags]) == 0
+    capsys.readouterr()
+    for call in run.call_args_list:
+        assert ("--rest" in call.args[0]) is expected
+        assert ("OPENAI_API_KEY" in call.kwargs["env"]) is not expected

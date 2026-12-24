@@ -34,7 +34,8 @@ from prompt_text import (
 logger = logging.getLogger(__name__)
 
 # Default model if not specified in env
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+# gemini-2.5-flash is past its 2026-12-01 shutdown date; Google routes it to this model.
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_MIN_INTERVAL = 8.0
 REQUEST_TIMEOUT_SECONDS = 10.0
 

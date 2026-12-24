@@ -442,3 +442,57 @@ def test_ai_fallback_published_envelope_keys_and_no_error_type_in_intent(adapter
     }
     assert set(body.keys()) == expected_envelope_keys
     assert "error_type" not in body["intent"]
+
+
+# ---------- M13.2: Gemini key from SSM ----------
+
+
+@pytest.fixture
+def ssm(adapter, monkeypatch):
+    """Fake boto3 whose ssm client returns a synthetic key."""
+    import sys
+    from types import SimpleNamespace
+
+    client = Mock()
+    client.get_parameter.return_value = {"Parameter": {"Value": "synthetic-key\n"}}
+    monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=Mock(return_value=client)))
+    monkeypatch.setenv("GEMINI_API_KEY_SSM_PARAM", "/test/GEMINI_API_KEY")
+    # Register the variable so monkeypatch removes what the handler writes to os.environ.
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setattr(adapter, "process_comment_event",
+                        lambda event, use_ai: process_comment_event(event, use_ai=False))
+    return client
+
+
+def test_gemini_key_is_read_from_ssm_once(adapter, monkeypatch, ssm):
+    import os
+
+    monkeypatch.setenv("AI_WORKER_USE_AI", "true")
+    adapter.handler({"Records": [record()]}, None)
+    adapter.handler({"Records": [record()]}, None)
+    ssm.get_parameter.assert_called_once_with(Name="/test/GEMINI_API_KEY", WithDecryption=True)
+    assert os.environ["GEMINI_API_KEY"] == "synthetic-key"
+
+
+@pytest.mark.parametrize("name,value", [
+    ("AI_WORKER_USE_AI", "false"),
+    ("GEMINI_API_KEY", "already-set"),
+    ("GEMINI_API_KEY_SSM_PARAM", ""),
+])
+def test_ssm_is_not_called_when_not_needed(adapter, monkeypatch, ssm, name, value):
+    monkeypatch.setenv("AI_WORKER_USE_AI", "true")
+    monkeypatch.setenv(name, value)
+    adapter.handler({"Records": [record()]}, None)
+    ssm.get_parameter.assert_not_called()
+
+
+def test_ssm_failure_keeps_regex_comments_working_and_hides_details(
+        adapter, monkeypatch, ssm, caplog):
+    monkeypatch.setenv("AI_WORKER_USE_AI", "true")
+    ssm.get_parameter.side_effect = RuntimeError("arn:aws:ssm:x:123456789012:secret")
+    assert adapter.handler({"Records": [record()]}, None) == {"batchItemFailures": []}
+    assert "Cannot read the Gemini key from SSM (RuntimeError)" in caplog.text
+    assert "123456789012" not in caplog.text
+    ssm.get_parameter.side_effect = None
+    adapter.handler({"Records": [record()]}, None)
+    assert ssm.get_parameter.call_count == 2  # retried on the next invocation

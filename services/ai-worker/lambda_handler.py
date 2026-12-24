@@ -24,6 +24,8 @@ _ERROR_TYPES = _INPUT_ERRORS | _TRANSIENT_ERRORS | _TECHNICAL_ERRORS | _INFORMAT
 _LOG_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 _RESULT_QUEUE_ENV = "COMMERCE_RESULT_QUEUE_URL"
 _AI_ENV = "AI_WORKER_USE_AI"
+_GEMINI_KEY_ENV = "GEMINI_API_KEY"
+_GEMINI_KEY_PARAM_ENV = "GEMINI_API_KEY_SSM_PARAM"
 
 
 def _use_ai_enabled() -> bool:
@@ -44,6 +46,27 @@ def _use_ai_enabled() -> bool:
     if val == "false":
         return False
     raise ValueError(f"Invalid {_AI_ENV} value: {raw!r}. Expected 'true' or 'false'.")
+
+
+def _load_gemini_key():
+    """Read the Gemini key from SSM once per process when only its name is configured.
+
+    The key stays out of the Lambda configuration and the Terraform state. A failed
+    read leaves the key unset: comments that need AI then fail as ai_configuration and
+    SQS redelivers them, while the rest of the batch is unaffected. The next invocation
+    tries again.
+    """
+    name = os.environ.get(_GEMINI_KEY_PARAM_ENV, "").strip()
+    if not name or os.environ.get(_GEMINI_KEY_ENV, "").strip():
+        return
+    try:
+        import boto3
+
+        response = boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)
+        os.environ[_GEMINI_KEY_ENV] = response["Parameter"]["Value"].strip()
+    except Exception as error:
+        # The exception text can hold the ARN and account ID; log only its type.
+        logger.error("Cannot read the Gemini key from SSM (%s)", type(error).__name__)
 
 
 def _safe_id(value):
@@ -115,6 +138,8 @@ def handler(event, context):
             raise ValueError("Every SQS record must have a non-empty messageId")
 
     use_ai = _use_ai_enabled()
+    if use_ai:
+        _load_gemini_key()
 
     failures = []
     for record in records:
