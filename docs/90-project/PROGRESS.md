@@ -4,14 +4,14 @@
 Quy ước: mỗi task làm xong trong ≤ 1 buổi; cột "Xong khi" phải kiểm chứng được (lệnh, file, số liệu). Mốc có **[cần duyệt]** thì không tự làm, phải có leader duyệt ghi vào Nhật ký trước.
 
 ## Trạng thái hiện tại
-- Mốc vừa xong: **M11 (bổ sung theo đề môn Kiểm thử)**, nhánh `chore/ai-worker-report-outline`, PR #103 vào `dev` đang mở (cập nhật 2026-12-20). M7 merge qua PR #101 (`185d8b2`), dàn ý báo cáo qua PR #102 (`2fded1d`), M5 qua PR #100 (`359afe4`), M4 qua PR #99 (`5bb6777`), M3 qua PR #98 (`484bad3`), M2 qua PR #97 (`a52a48d`).
-- M0 merge qua PR #90, M1 qua PR #94. Deploy Lambda thuộc M6 (cần duyệt).
-- Test: số chuẩn và nguồn ở [SO_LIEU_DOI_CHIEU.md](../50-reports/SO_LIEU_DOI_CHIEU.md). CI run `50643039793` (PR #103, `b382701`): Commerce 1724 passed, coverage nhánh 90.29%; job AI Worker đỏ 1 test tài liệu (bảng lỗi G.4 chưa có D-25, sửa ở commit soát số liệu 2026-12-20); Gitleaks đỏ do D-25.
+- Mốc vừa xong: **M11** (môn Kiểm thử), nhánh `chore/ai-worker-report-outline`, PR #103 vào `dev` đang mở. Lịch sử các mốc trước nằm ở Nhật ký.
+- Đang làm: **Project 1, M12–M16** (leader duyệt 2026-12-24, hạn 2026-12-31). Phạm vi sửa trực tiếp: AI Worker, Terraform, CI/CD. Việc Commerce/Web giao bằng issue.
+- Test: số chuẩn của báo cáo Kiểm thử ở [SO_LIEU_DOI_CHIEU.md](../50-reports/SO_LIEU_DOI_CHIEU.md).
 
 ## Task tiếp theo
-- **M11 xong (2026-12-20).** Việc còn lại cần người: điền phân công thành viên, lớp, GVHD, nhóm (KIEM_THU bìa + 1.4), link Google Sheets. D-25 đã sửa 2026-12-21; D-27 (Cao, mở – khoá ký mặc định fail-open) chờ chủ Commerce. TD-20 đã chốt 2026-12-20: không sửa (severity Cao, priority Thấp, Hướng mở rộng); push + PR #103 đã có. Làm M11 theo đúng thứ tự M11.1 → M11.8 (leader duyệt 2026-12-19, xem [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md)). Đóng băng code tối 22/12, hạn nộp 24/12.
-- M6, M8 (bản staging), M9, M10 chuyển sang **Hướng mở rộng**, không làm trước hạn nộp. M8 được thay bằng M11.2 (k6 local).
-- Phạm vi: toàn hệ thống; ai-worker kiểm thử sâu, Commerce/Web có dòng trong RTM. Worker phải > 90% cả coverage lệnh và nhánh. Mọi sửa Commerce phải kèm test (nhánh Commerce CI 90.29% ở run `50643039793`, sát ngưỡng 90%).
+- Leader: merge PR #103, rồi #104; thêm `Commerce — Vitest` và `AI Worker — Pytest` vào required checks của `dev`; lấy cấu hình Lambda (M13.1).
+- Agent: M13.2, M13.3. Lệnh `aws` và `terraform` chỉ leader chạy.
+- M6, M8, M9 được thay bằng M13–M15. M10 vẫn là Hướng phát triển.
 
 ## Checklist
 
@@ -81,6 +81,32 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 - [x] M11.7 TD-18 (Commerce, `ai-results-consumer.job.ts`): chỉ self-heal khi `reason_codes` rỗng hoặc chỉ gồm `uncertain_intent` / `missing_action_keyword`; log không được in nội dung comment; sửa luôn D-22 (`[CommentFilter] Skipped SQS`) và TD-16 cùng luật. Gỡ các `it.fails` TD-18 của M11.3. Xong khi: test cho từng reason chặn self-heal, 1 ca vẫn self-heal, test log không chứa comment cho dòng self-heal, D-22 và TD-16; `npm run test:coverage` xanh. **Xong (2026-12-20):** `allowsSelfHeal` + 37 test (`self-heal-reason-codes.test.ts`), 8 test log (`tests/unit/privacy/comment-log-privacy.test.ts`); 9 dòng log in comment đã bỏ (D-22, TD-16, D-24 mới); golden 17/17 không còn `it.fails`. Commerce C9: 1698/1698, nhánh gộp 90.06%. Phát hiện TD-20 (reconciler tạo đơn từ comment thô) – leader chốt 2026-12-20: không sửa, severity Cao, priority Thấp (đánh đổi Zero-Drop), đưa vào Hướng mở rộng.
 - [x] M11.8 TD-17 (Commerce, **cả hai** consumer `consume-ai-results.job.ts` và `ai-results-consumer.job.ts`): lỗi JSON / `ZodError` → ghi `REJECTED` lý do `INVALID_AI_RESULT` nếu đọc được `comment_id`, rồi xoá message; lỗi DB/mạng vẫn để SQS giao lại. Xong khi: test unit cho từng nhánh + ca sai schema trong bộ golden file M11.3 (DB thật); `npm run test:coverage` xanh. **Xong (2026-12-20):** `AiResultProcessor` ghi `REJECTED INVALID_AI_RESULT` rồi xoá; `AiResultsConsumerJob` xoá message không phải JSON object (không ghi REJECTED được – không có kênh `purchase_requests`, ghi ở TD-17). 22 test unit + 4 ca golden DB thật. C10: 1724/1724, nhánh gộp 90.13%.
 
+### M12. Chốt nền Project 1 (leader duyệt 2026-12-24)
+- [ ] M12.1 Merge PR #103 và #104. Xong khi: Deploy trên `dev` xanh, `/health` trả 200.
+- [ ] M12.2 PR #109 không còn JWT. Xong khi: job Gitleaks của PR xanh.
+- [ ] M12.3 `Commerce — Vitest` và `AI Worker — Pytest` là required check của `dev`. Xong khi: `gh api repos/{owner}/{repo}/branches/dev/protection` liệt kê cả hai.
+- [ ] M12.4 Issue C1, C2, C3, W1, W2 đã giao; TD-20 cập nhật. Xong khi: có link issue trong Nhật ký.
+
+### M13. Bật Gemini trên staging
+- [ ] M13.1 Lấy cấu hình Lambda đang chạy (chỉ đọc, chỉ tên biến môi trường), lưu ZIP quay lui. Xong khi: biết timeout, batch size, DLQ, visibility timeout.
+- [ ] M13.2 Model mặc định `gemini-3.5-flash-lite`; đọc API key từ SSM; smoke gọi được `gemini_rest`. Xong khi: pytest pass.
+- [ ] M13.3 Bộ đánh giá có nhãn, so regex với regex + Gemini. Xong khi: có số đo thật ở `docs/30-test-execution/ai-eval/`, leader đã soát nhãn.
+- [ ] M13.4 Terraform `modules/ai-worker`: import Lambda, DLQ, alarm. Xong khi: `plan` lần hai không có thay đổi.
+- [ ] M13.5 Bật `AI_WORKER_USE_AI=true` trên staging. Chờ issue C1. Xong khi: 4 comment đầu-cuối ra đúng kết quả.
+
+### M14. CI/CD hoàn chỉnh
+- [ ] M14.1 Workflow deploy Lambda. Xong khi: `CodeSha256` trên AWS khớp ZIP của workflow.
+- [ ] M14.2 CI chạy test realtime, `terraform fmt -check` và `validate`; Deploy gọi `/health`. Xong khi: run trên `dev` xanh.
+
+### M15. Đo tải trên staging
+- [ ] M15.1 Commit ngưỡng trước khi đo. Xong khi: commit ngưỡng có trước commit kết quả.
+- [ ] M15.2 Bài A (AI tắt, dưới trần API Gateway), bài B (tăng trần, tìm điểm nghẽn), bài C (AI bật). Xong khi: mỗi ngưỡng ghi đạt hoặc không đạt.
+
+### M16. Dọn thư mục, báo cáo, phát hành
+- [ ] M16.1 Dọn file thừa ở gốc và `docs/`, sửa README và CLAUDE.md. Xong khi: không còn link hỏng.
+- [ ] M16.2 `PROJECT1.md` có kết quả AI, staging, đo tải. Xong khi: không còn `[EM ĐIỀN]`, `[CẦN EM DUYỆT]`.
+- [ ] M16.3 Merge `dev` vào `main`, tag `v1.0-project1`, video demo.
+
 ## Nhật ký
 | Ngày | Task | Số liệu test |
 |---|---|---|
@@ -128,3 +154,4 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 | 2026-12-20 | M11.7 TD-18 + D-22 + TD-16 (+ D-24) | self-heal theo reason_codes; bỏ nội dung comment khỏi 9 dòng log; ghi TD-20 | Commerce C8 1 fail thời gian (D-23) → C9 1698/1698; nhánh gộp 4399/4884 = 90.06% |
 | 2026-12-20 | M11.8 TD-17 cả hai consumer | JSON hỏng/ZodError → REJECTED INVALID_AI_RESULT (consumer 1) hoặc xoá (consumer 2); lỗi DB vẫn giao lại | C10 1724/1724; nhánh gộp 4430/4915 = 90.13% |
 | 2026-12-20 | Mốc 9: KIEM_THU.md viết lại theo cấu trúc đề (6 mục), workbook dựng lại từ W4/C10/P1/E4 | 80 ca: Pass 78, Pass (chạy tay) 2, Expected fail 0, Fail 0 | Worker W4 1140 passed; doc test 13/13 |
+| 2026-12-24 | Leader duyệt kế hoạch Project 1, thêm M12–M16; cập nhật TD-20 (cột `response_payload` không tồn tại) | — |
