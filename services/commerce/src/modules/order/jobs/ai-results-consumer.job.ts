@@ -1229,7 +1229,7 @@ export class AiResultsConsumerJob {
       try {
         await this.reconcileMissingOrders();
       } catch (err) {
-        console.error("[AiResultsConsumerJob] Reconciler error:", err);
+        console.error("[AiResultsConsumerJob] Reconciler error:", err); 
       }
     }, 3_500);
   }

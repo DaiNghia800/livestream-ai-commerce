@@ -214,12 +214,17 @@ describe("Job biết khi nào KHÔNG cần hỏi", () => {
 
     // Đã DELIVERED thì lượt sau không nằm trong danh sách quét nữa
     await makeStale(shipmentId);
-    const after = await new SyncShipmentsJob(pool, {
-      staleMinutes: 1,
-    }).runOnce();
-    const shipment = await readShipment(shipmentId);
-    expect(shipment.status).toBe("DELIVERED");
-    expect(after.failed).toBe(0);
+    // Job quét CẢ BẢNG, gồm vận đơn do file test khác để lại, nên chỉ
+    // kiểm đúng vận đơn này chứ không kiểm số lỗi của cả lượt.
+    const getTracking = vi.spyOn(mock, "getTracking");
+    try {
+      await new SyncShipmentsJob(pool, { staleMinutes: 1 }).runOnce();
+      const askedCodes = getTracking.mock.calls.map(([code]) => code);
+      expect(askedCodes).not.toContain(trackingCode);
+    } finally {
+      getTracking.mockRestore();
+    }
+    expect((await readShipment(shipmentId)).status).toBe("DELIVERED");
   });
 });
 

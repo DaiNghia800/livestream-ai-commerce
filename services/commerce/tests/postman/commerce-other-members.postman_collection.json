@@ -1,0 +1,2250 @@
+{
+  "info": {
+    "_postman_id": "b2c7a4d1-5e38-4f06-8c19-7a3d60e1f524",
+    "name": "Commerce - Auth, Products, Inventory, Livestream (API test - phần của nhóm)",
+    "description": "API test hộp đen cho các module của những thành viên khác trong nhóm. Tên trong mỗi thư mục là người viết module, không phải người viết bộ test này.\n\nChạy: `npm run test:api` hoặc `sh tests/postman/run-api-tests.sh --others`. Chạy đúng thứ tự: request sau dùng giá trị request trước lưu lại.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Đăng ký, đăng nhập, phân quyền (module: NguyenThuyTram)",
+      "item": [
+        {
+          "name": "TC-NHOM-01 Đăng ký hợp lệ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Kỳ vọng: 201, có access_token và refresh_token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Khách API test\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Mỗi lần chạy một tài khoản mới, mật khẩu sinh ngẫu nhiên: không có mật khẩu nào nằm trong file.",
+                  "const tag = Date.now() + \"\" + Math.floor(Math.random() * 1e6);",
+                  "pm.collectionVariables.set(\"email\", \"api-test-\" + tag + \"@example.com\");",
+                  "pm.collectionVariables.set(\"password\", \"Pw-\" + tag + \"-x\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-01: 201, có access_token và refresh_token\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.access_token).to.be.a(\"string\").that.is.not.empty;",
+                  "  pm.expect(body.refresh_token).to.be.a(\"string\").that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-02 Đăng ký trùng email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Kỳ vọng: 409, có thông báo lỗi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Khách API test\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-02: 409, có thông báo lỗi\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.detail).to.be.a(\"string\").that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-03 Đăng ký mật khẩu 7 ký tự (dưới biên)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Kỳ vọng: 400, có thông báo lỗi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Khách API test\",\n  \"email\": \"bva7-{{email}}\",\n  \"password\": \"abcdefg\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-03: 400, có thông báo lỗi\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.detail).to.be.a(\"string\").that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-04 Đăng ký tự chọn role admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Kỳ vọng: 400, không cho khách tự chọn role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Khách API test\",\n  \"email\": \"role-{{email}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-04: 400, không cho khách tự chọn role\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.detail).to.be.a(\"string\").that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-05 Đăng nhập đúng",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Kỳ vọng: 200, có token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-05: 200, có token\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.access_token).to.be.a(\"string\").that.is.not.empty;",
+                  "});",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", s.access_token);",
+                  "pm.collectionVariables.set(\"refreshToken\", s.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-06 Đăng nhập sai mật khẩu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Kỳ vọng: 401, có thông báo lỗi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"sai-mat-khau\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-06: 401, có thông báo lỗi\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.detail).to.be.a(\"string\").that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-07 Làm mới phiên bằng refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Kỳ vọng: 200, cấp refresh token mới",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-07: 200, cấp refresh token mới\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.refresh_token).to.be.a(\"string\").and.not.eql(pm.collectionVariables.get(\"refreshToken\"));",
+                  "});",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", s.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-08 Refresh token bịa",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Kỳ vọng: 401, có thông báo lỗi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"token-khong-ton-tai-0000000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-08: 401, có thông báo lỗi\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.detail).to.be.a(\"string\").that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-09 Xem danh sách user khi chưa đăng nhập",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ]
+            },
+            "description": "Kỳ vọng: 401"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-09: 401\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-10 Khách thường xem danh sách user",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ]
+            },
+            "description": "Kỳ vọng: 403, chỉ admin được xem"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-10: 403, chỉ admin được xem\", () => {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Sản phẩm (module: NguyenDucTinh)",
+      "item": [
+        {
+          "name": "TC-NHOM-11 Danh mục sản phẩm (dùng chung)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "categories"
+              ]
+            },
+            "description": "Kỳ vọng: 200, data là mảng"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-11: 200, data là mảng\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-12 Thiếu X-Shop-Id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "description": "Kỳ vọng: 400 BadRequest"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-12: 400 BadRequest\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"BadRequest\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-13 Tạo sản phẩm có 1 SKU",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "description": "Kỳ vọng: 201, đúng mã, giá SKU 150000",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Áo API test\",\n  \"skus\": [\n    {\n      \"skuCode\": \"{{productCode}}-M\",\n      \"variantName\": \"M\",\n      \"price\": 150000,\n      \"stock\": 20\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"productCode\", \"NHOM-\" + Date.now() + Math.floor(Math.random() * 1000));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-13: 201, đúng mã, giá SKU 150000\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql(pm.collectionVariables.get(\"productCode\"));",
+                  "  pm.expect(body.skus).to.have.lengthOf(1);",
+                  "  pm.expect(Number(body.skus[0].price)).to.eql(150000);",
+                  "});",
+                  "const p = pm.response.json();",
+                  "pm.collectionVariables.set(\"productId\", String(p.id));",
+                  "pm.collectionVariables.set(\"teamSkuId\", String(p.skus[0].id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-14 Tạo sản phẩm trùng mã",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "description": "Kỳ vọng: 409 trùng mã",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Áo API test\",\n  \"skus\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-14: 409 trùng mã\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.be.a(\"string\").that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-15 Tạo sản phẩm thiếu mã",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "description": "Kỳ vọng: 400 ValidationError",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Thiếu mã\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-15: 400 ValidationError\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"ValidationError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-16 Tạo sản phẩm giá âm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "description": "Kỳ vọng: 400 ValidationError",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}-AM\",\n  \"name\": \"Giá âm\",\n  \"skus\": [\n    {\n      \"skuCode\": \"{{productCode}}-AM\",\n      \"variantName\": \"M\",\n      \"price\": -1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-16: 400 ValidationError\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"ValidationError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-17 Tìm sản phẩm theo mã",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products?q={{productCode}}&page=1&pageSize=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{productCode}}"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Kỳ vọng: 200, tìm thấy đúng sản phẩm"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-17: 200, tìm thấy đúng sản phẩm\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.pageSize).to.eql(5);",
+                  "  pm.expect(body.data.map((p) => String(p.id))).to.include(pm.collectionVariables.get(\"productId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-18 Shop khác xem sản phẩm",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "2"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "description": "Kỳ vọng: 404, không thấy hàng của shop khác"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-18: 404, không thấy hàng của shop khác\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-19 Sửa tên sản phẩm",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "description": "Kỳ vọng: 200, tên mới",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Áo API test đã sửa\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-19: 200, tên mới\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.name).to.eql(\"Áo API test đã sửa\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Kho (module: NguyenDucTinh)",
+      "item": [
+        {
+          "name": "TC-NHOM-20 Tồn kho của SKU vừa tạo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inventory/skus/{{teamSkuId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inventory",
+                "skus",
+                "{{teamSkuId}}"
+              ]
+            },
+            "description": "Kỳ vọng: 200, tồn 20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-20: 200, tồn 20\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.onHandQuantity).to.eql(20);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-21 Trừ kho 5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inventory/skus/{{teamSkuId}}/adjust",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inventory",
+                "skus",
+                "{{teamSkuId}}",
+                "adjust"
+              ]
+            },
+            "description": "Kỳ vọng: 200, tồn còn 15",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -5,\n  \"reason\": \"API test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-21: 200, tồn còn 15\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.item.onHandQuantity).to.eql(15);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-22 Trừ quá số tồn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inventory/skus/{{teamSkuId}}/adjust",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inventory",
+                "skus",
+                "{{teamSkuId}}",
+                "adjust"
+              ]
+            },
+            "description": "Kỳ vọng: 409 InsufficientStock",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -16,\n  \"reason\": \"API test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-22: 409 InsufficientStock\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"InsufficientStock\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-23 Tồn sau lần trừ bị từ chối",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inventory/skus/{{teamSkuId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inventory",
+                "skus",
+                "{{teamSkuId}}"
+              ]
+            },
+            "description": "Kỳ vọng: 200, tồn vẫn 15"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-23: 200, tồn vẫn 15\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.onHandQuantity).to.eql(15);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-24 Điều chỉnh với delta = 0",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inventory/skus/{{teamSkuId}}/adjust",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inventory",
+                "skus",
+                "{{teamSkuId}}",
+                "adjust"
+              ]
+            },
+            "description": "Kỳ vọng: 400 ValidationError",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": 0,\n  \"reason\": \"API test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-24: 400 ValidationError\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"ValidationError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-25 Gửi cả delta và newQuantity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inventory/skus/{{teamSkuId}}/adjust",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inventory",
+                "skus",
+                "{{teamSkuId}}",
+                "adjust"
+              ]
+            },
+            "description": "Kỳ vọng: 400 ValidationError",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": 1,\n  \"newQuantity\": 2,\n  \"reason\": \"API test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-25: 400 ValidationError\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"ValidationError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-26 SKU không tồn tại",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inventory/skus/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inventory",
+                "skus",
+                "999999999"
+              ]
+            },
+            "description": "Kỳ vọng: 404 NotFound"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-26: 404 NotFound\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"NotFound\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-27 Thiếu X-Shop-Id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/inventory",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inventory"
+              ]
+            },
+            "description": "Kỳ vọng: 400"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-27: 400\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Livestream và bình luận (module: Nguyen0362)",
+      "item": [
+        {
+          "name": "TC-NHOM-28 Tạo phiên live",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams"
+              ]
+            },
+            "description": "Kỳ vọng: 201, trạng thái draft",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Phiên live API test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"teamMerchantId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-28: 201, trạng thái draft\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"draft\");",
+                  "  pm.expect(body.merchantId).to.eql(pm.collectionVariables.get(\"teamMerchantId\"));",
+                  "});",
+                  "pm.collectionVariables.set(\"teamLivestreamId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-29 Thiếu X-Merchant-Id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams"
+              ]
+            },
+            "description": "Kỳ vọng: 400 BadRequest",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Thiếu header\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-29: 400 BadRequest\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"BadRequest\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-30 Tiêu đề 255 ký tự (đúng biên)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams"
+              ]
+            },
+            "description": "Kỳ vọng: 201, giữ đủ 255 ký tự",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{title255}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"title255\", \"a\".repeat(255));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-30: 201, giữ đủ 255 ký tự\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.title).to.have.lengthOf(255);",
+                  "});",
+                  "pm.collectionVariables.set(\"secondLivestreamId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-31 Tiêu đề 256 ký tự (vượt biên)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams"
+              ]
+            },
+            "description": "Kỳ vọng: 400 ValidationError",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{title255}}a\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-31: 400 ValidationError\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"ValidationError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-32 Phiên không tồn tại",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/00000000-0000-4000-8000-000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "00000000-0000-4000-8000-000000000000"
+              ]
+            },
+            "description": "Kỳ vọng: 404 NotFoundError"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-32: 404 NotFoundError\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"NotFoundError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-33 Shop khác sửa phiên live",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "00000000-0000-4000-8000-000000000000"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}"
+              ]
+            },
+            "description": "Kỳ vọng: 403 ForbiddenError",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sửa trộm\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-33: 403 ForbiddenError\", () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"ForbiddenError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-34 Gắn sản phẩm vào phiên",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "products"
+              ]
+            },
+            "description": "Kỳ vọng: 201",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"displayOrder\": 1,\n  \"isFeatured\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-34: 201\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-35 Gắn trùng sản phẩm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "products"
+              ]
+            },
+            "description": "Kỳ vọng: 409, không gắn hai lần",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"displayOrder\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-35: 409, không gắn hai lần\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-36 Bình luận khi phiên chưa live",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "comments"
+              ]
+            },
+            "description": "Kỳ vọng: 400, phiên chưa phát",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"api-test\",\n  \"username\": \"Khách API\",\n  \"content\": \"Áo này còn hàng không shop?\",\n  \"skipIvsBroadcast\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-36: 400, phiên chưa phát\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-37 Bắt đầu live",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "status"
+              ]
+            },
+            "description": "Kỳ vọng: 200, trạng thái live",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"live\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-37: 200, trạng thái live\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"live\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-38 Mở phiên live thứ hai cùng shop",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{secondLivestreamId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{secondLivestreamId}}",
+                "status"
+              ]
+            },
+            "description": "Kỳ vọng: 409 MerchantAlreadyLiveError",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"live\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-38: 409 MerchantAlreadyLiveError\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"MerchantAlreadyLiveError\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-39 Bình luận khi chưa đăng nhập",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "comments"
+              ]
+            },
+            "description": "Kỳ vọng: 401",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"api-test\",\n  \"username\": \"Khách API\",\n  \"content\": \"Áo này còn hàng không shop?\",\n  \"skipIvsBroadcast\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-39: 401\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-40 Bình luận hợp lệ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "comments"
+              ]
+            },
+            "description": "Kỳ vọng: 201, đúng nội dung",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"api-test\",\n  \"username\": \"Khách API\",\n  \"content\": \"Áo này còn hàng không shop?\",\n  \"skipIvsBroadcast\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-40: 201, đúng nội dung\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.content).to.eql(\"Áo này còn hàng không shop?\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-41 Khách mạo danh role host",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "comments"
+              ]
+            },
+            "description": "Kỳ vọng: 403 Forbidden",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"api-test\",\n  \"username\": \"Khách API\",\n  \"content\": \"Áo này còn hàng không shop?\",\n  \"skipIvsBroadcast\": true,\n  \"role\": \"host\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-41: 403 Forbidden\", () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"Forbidden\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-42 Đọc bình luận của phiên",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "comments"
+              ]
+            },
+            "description": "Kỳ vọng: 200, có bình luận vừa gửi"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-42: 200, có bình luận vừa gửi\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.map((c) => c.content)).to.include(\"Áo này còn hàng không shop?\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-43 Xoá phiên đang live",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}"
+              ]
+            },
+            "description": "Kỳ vọng: 400, không xoá được khi đang phát"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-43: 400, không xoá được khi đang phát\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-44 Kết thúc live",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "status"
+              ]
+            },
+            "description": "Kỳ vọng: 200, trạng thái ended",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ended\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-44: 200, trạng thái ended\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"ended\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-NHOM-45 Mở lại phiên đã kết thúc",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{teamMerchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/livestreams/{{teamLivestreamId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "livestreams",
+                "{{teamLivestreamId}}",
+                "status"
+              ]
+            },
+            "description": "Kỳ vọng: 400 InvalidStateTransition",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"live\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-45: 400 InvalidStateTransition\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error).to.eql(\"InvalidStateTransition\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Dọn dữ liệu",
+      "item": [
+        {
+          "name": "TC-NHOM-46 Lưu trữ sản phẩm (dọn dữ liệu)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Shop-Id",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "description": "Kỳ vọng: 200, trạng thái archived"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-NHOM-46: 200, trạng thái archived\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"archived\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Phản hồi là JSON, dưới 3 giây\", () => {",
+          "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+          "  pm.expect(pm.response.responseTime).to.be.below(3000);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "productCode",
+      "value": ""
+    },
+    {
+      "key": "productId",
+      "value": ""
+    },
+    {
+      "key": "teamSkuId",
+      "value": ""
+    },
+    {
+      "key": "teamMerchantId",
+      "value": ""
+    },
+    {
+      "key": "teamLivestreamId",
+      "value": ""
+    },
+    {
+      "key": "secondLivestreamId",
+      "value": ""
+    },
+    {
+      "key": "title255",
+      "value": ""
+    }
+  ]
+}
