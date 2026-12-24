@@ -18,7 +18,7 @@ const OTHER_MERCHANT_ID = "b0000000-0000-0000-0000-000000000002";
 const LIVESTREAM_ID = "11111111-1111-4111-8111-111111111111";
 const PRODUCT_ID = "22222222-2222-4222-8222-222222222222";
 
-describe("LivestreamProductService - Unit Tests", () => {
+describe("Kiểm thử đơn vị LivestreamProductService", () => {
   let livestreamRepo: ILivestreamRepository;
   let productRepo: ILivestreamProductRepository;
   let service: LivestreamProductService;
@@ -66,8 +66,8 @@ describe("LivestreamProductService - Unit Tests", () => {
     service = new LivestreamProductService(livestreamRepo, productRepo);
   });
 
-  describe("addProduct", () => {
-    it("UT-LP-001 - Add product successfully with defaults", async () => {
+  describe("Thêm sản phẩm", () => {
+    it("UT-LP-001 - Thêm sản phẩm thành công với các giá trị mặc định", async () => {
       const result = await service.addProduct(MERCHANT_ID, LIVESTREAM_ID, {
         productId: PRODUCT_ID,
         displayOrder: 0,
@@ -84,7 +84,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       });
     });
 
-    it("UT-LP-002 - Add product with custom displayOrder and isFeatured true", async () => {
+    it("UT-LP-002 - Thêm sản phẩm với displayOrder tùy chỉnh và isFeatured là true", async () => {
       const featuredProduct = { ...sampleProduct, isFeatured: true, displayOrder: 1 };
       vi.mocked(productRepo.addProduct).mockResolvedValue(featuredProduct);
 
@@ -98,7 +98,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       expect(result.displayOrder).toBe(1);
     });
 
-    it("UT-LP-003 - Throws LivestreamNotFoundError when livestream does not exist", async () => {
+    it("UT-LP-003 - Ném LivestreamNotFoundError khi livestream không tồn tại", async () => {
       vi.mocked(livestreamRepo.findById).mockResolvedValue(null);
 
       await expect(
@@ -110,7 +110,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamNotFoundError);
     });
 
-    it("UT-LP-004 - Throws ForbiddenMerchantError when merchant does not own livestream", async () => {
+    it("UT-LP-004 - Ném ForbiddenMerchantError khi merchant không sở hữu livestream", async () => {
       await expect(
         service.addProduct(OTHER_MERCHANT_ID, LIVESTREAM_ID, {
           productId: PRODUCT_ID,
@@ -120,7 +120,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(ForbiddenMerchantError);
     });
 
-    it("UT-LP-005 - Throws InvalidLivestreamStatusError when livestream is ended", async () => {
+    it("UT-LP-005 - Ném InvalidLivestreamStatusError khi livestream đã kết thúc", async () => {
       vi.mocked(livestreamRepo.findById).mockResolvedValue({
         ...sampleLivestream,
         status: "ended",
@@ -135,7 +135,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(InvalidLivestreamStatusError);
     });
 
-    it("UT-LP-006 - Throws InvalidLivestreamStatusError when livestream is cancelled", async () => {
+    it("UT-LP-006 - Ném InvalidLivestreamStatusError khi livestream đã bị hủy", async () => {
       vi.mocked(livestreamRepo.findById).mockResolvedValue({
         ...sampleLivestream,
         status: "cancelled",
@@ -150,7 +150,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(InvalidLivestreamStatusError);
     });
 
-    it("UT-LP-007 - Throws DuplicateProductError when product is already in livestream", async () => {
+    it("UT-LP-007 - Ném DuplicateProductError khi sản phẩm đã có trong livestream", async () => {
       vi.mocked(productRepo.findByLivestreamAndProduct).mockResolvedValue(sampleProduct);
 
       await expect(
@@ -162,7 +162,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(DuplicateProductError);
     });
 
-    it("UT-LP-007b - Throws ProductNotFoundError when product does not exist in catalog", async () => {
+    it("UT-LP-007b - Ném ProductNotFoundError khi sản phẩm không có trong danh mục", async () => {
       productRepo.productExists = vi.fn().mockResolvedValue(false);
 
       await expect(
@@ -175,14 +175,14 @@ describe("LivestreamProductService - Unit Tests", () => {
     });
   });
 
-  describe("getProducts", () => {
-    it("UT-LP-008 - Get products successfully", async () => {
+  describe("Lấy sản phẩm", () => {
+    it("UT-LP-008 - Lấy danh sách sản phẩm thành công", async () => {
       const list = await service.getProducts(LIVESTREAM_ID);
       expect(list).toEqual([sampleProduct]);
       expect(productRepo.findByLivestreamId).toHaveBeenCalledWith(LIVESTREAM_ID);
     });
 
-    it("UT-LP-009 - Throws LivestreamNotFoundError when livestream does not exist", async () => {
+    it("UT-LP-009 - Ném LivestreamNotFoundError khi livestream không tồn tại", async () => {
       vi.mocked(livestreamRepo.findById).mockResolvedValue(null);
 
       await expect(service.getProducts(LIVESTREAM_ID)).rejects.toThrow(
@@ -191,8 +191,8 @@ describe("LivestreamProductService - Unit Tests", () => {
     });
   });
 
-  describe("updateProduct", () => {
-    it("UT-LP-010 - Update product successfully", async () => {
+  describe("Cập nhật sản phẩm", () => {
+    it("UT-LP-010 - Cập nhật sản phẩm thành công", async () => {
       const updatedProduct = { ...sampleProduct, isFeatured: true, displayOrder: 5 };
       vi.mocked(productRepo.updateProduct).mockResolvedValue(updatedProduct);
 
@@ -211,7 +211,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       );
     });
 
-    it("UT-LP-011 - Throws LivestreamNotFoundError when livestream does not exist", async () => {
+    it("UT-LP-011 - Ném LivestreamNotFoundError khi livestream không tồn tại", async () => {
       vi.mocked(livestreamRepo.findById).mockResolvedValue(null);
 
       await expect(
@@ -221,7 +221,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamNotFoundError);
     });
 
-    it("UT-LP-012 - Throws ForbiddenMerchantError when merchant does not own livestream", async () => {
+    it("UT-LP-012 - Ném ForbiddenMerchantError khi merchant không sở hữu livestream", async () => {
       await expect(
         service.updateProduct(OTHER_MERCHANT_ID, LIVESTREAM_ID, PRODUCT_ID, {
           isFeatured: true,
@@ -229,7 +229,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(ForbiddenMerchantError);
     });
 
-    it("UT-LP-013 - Throws InvalidLivestreamStatusError when livestream is ended", async () => {
+    it("UT-LP-013 - Ném InvalidLivestreamStatusError khi livestream đã kết thúc", async () => {
       vi.mocked(livestreamRepo.findById).mockResolvedValue({
         ...sampleLivestream,
         status: "ended",
@@ -242,7 +242,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(InvalidLivestreamStatusError);
     });
 
-    it("UT-LP-014 - Throws ProductNotInLivestreamError when product not found in livestream", async () => {
+    it("UT-LP-014 - Ném ProductNotInLivestreamError khi không tìm thấy sản phẩm trong livestream", async () => {
       vi.mocked(productRepo.updateProduct).mockResolvedValue(null);
 
       await expect(
@@ -253,8 +253,8 @@ describe("LivestreamProductService - Unit Tests", () => {
     });
   });
 
-  describe("removeProduct", () => {
-    it("UT-LP-015 - Remove product successfully", async () => {
+  describe("Xóa sản phẩm", () => {
+    it("UT-LP-015 - Xóa sản phẩm thành công", async () => {
       await service.removeProduct(MERCHANT_ID, LIVESTREAM_ID, PRODUCT_ID);
       expect(productRepo.removeProduct).toHaveBeenCalledWith(
         LIVESTREAM_ID,
@@ -262,7 +262,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       );
     });
 
-    it("UT-LP-016 - Throws LivestreamNotFoundError when livestream does not exist", async () => {
+    it("UT-LP-016 - Ném LivestreamNotFoundError khi livestream không tồn tại", async () => {
       vi.mocked(livestreamRepo.findById).mockResolvedValue(null);
 
       await expect(
@@ -270,13 +270,13 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(LivestreamNotFoundError);
     });
 
-    it("UT-LP-017 - Throws ForbiddenMerchantError when merchant does not own livestream", async () => {
+    it("UT-LP-017 - Ném ForbiddenMerchantError khi merchant không sở hữu livestream", async () => {
       await expect(
         service.removeProduct(OTHER_MERCHANT_ID, LIVESTREAM_ID, PRODUCT_ID)
       ).rejects.toThrow(ForbiddenMerchantError);
     });
 
-    it("UT-LP-018 - Throws InvalidLivestreamStatusError when livestream is cancelled", async () => {
+    it("UT-LP-018 - Ném InvalidLivestreamStatusError khi livestream đã bị hủy", async () => {
       vi.mocked(livestreamRepo.findById).mockResolvedValue({
         ...sampleLivestream,
         status: "cancelled",
@@ -287,7 +287,7 @@ describe("LivestreamProductService - Unit Tests", () => {
       ).rejects.toThrow(InvalidLivestreamStatusError);
     });
 
-    it("UT-LP-019 - Throws ProductNotInLivestreamError when product not found in livestream", async () => {
+    it("UT-LP-019 - Ném ProductNotInLivestreamError khi không tìm thấy sản phẩm trong livestream", async () => {
       vi.mocked(productRepo.removeProduct).mockResolvedValue(false);
 
       await expect(

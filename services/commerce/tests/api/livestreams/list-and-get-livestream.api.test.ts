@@ -8,7 +8,7 @@ import { InMemoryIvsService } from "../../../src/shared/ivs/ivs.service.js";
 const VALID_MERCHANT_ID = "a0000000-0000-0000-0000-000000000001";
 const OTHER_MERCHANT_ID = "b0000000-0000-0000-0000-000000000002";
 
-describe("Livestream API - List and Get Detail Tests", () => {
+describe("API livestream - kiểm thử liệt kê và lấy chi tiết", () => {
   let mockLiveRepo: InMemoryLivestreamRepository;
   let mockProductRepo: InMemoryLivestreamProductRepository;
   let mockIvsService: InMemoryIvsService;
@@ -33,14 +33,14 @@ describe("Livestream API - List and Get Detail Tests", () => {
   // =========================================================================
   // GET /api/livestreams (List Livestreams)
   // =========================================================================
-  describe("GET /api/livestreams", () => {
-    it("TC-LL-001 - Missing X-Merchant-Id header -> HTTP 400", async () => {
+  describe("GET /api/livestreams - Liệt kê livestream", () => {
+    it("TC-LL-001 - Thiếu header X-Merchant-Id -> HTTP 400", async () => {
       const res = await request(app).get("/api/livestreams");
       expect(res.status).toBe(400);
       expect(res.body.error).toBe("BadRequest");
     });
 
-    it("TC-LL-002 - Invalid X-Merchant-Id format -> HTTP 400", async () => {
+    it("TC-LL-002 - X-Merchant-Id sai định dạng -> HTTP 400", async () => {
       const res = await request(app)
         .get("/api/livestreams")
         .set("X-Merchant-Id", "not-a-uuid");
@@ -48,7 +48,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("BadRequest");
     });
 
-    it("TC-LL-003 - Return empty list when merchant has no livestreams -> HTTP 200", async () => {
+    it("TC-LL-003 - Trả về danh sách rỗng khi merchant chưa có livestream -> HTTP 200", async () => {
       const res = await request(app)
         .get("/api/livestreams")
         .set("X-Merchant-Id", VALID_MERCHANT_ID);
@@ -63,7 +63,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       });
     });
 
-    it("TC-LL-004 - Return only livestreams belonging to authenticated merchant -> HTTP 200", async () => {
+    it("TC-LL-004 - Chỉ trả về livestream thuộc merchant đã xác thực -> HTTP 200", async () => {
       // Create livestream for merchant A
       const liveA = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
@@ -103,7 +103,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.items[0].merchantId).toBe(VALID_MERCHANT_ID);
     });
 
-    it("TC-LL-005 - Filter livestreams by status -> HTTP 200", async () => {
+    it("TC-LL-005 - Lọc livestream theo trạng thái -> HTTP 200", async () => {
       await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Draft Live",
@@ -140,7 +140,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.items[0].status).toBe("live");
     });
 
-    it("TC-LL-006 - Invalid status parameter -> HTTP 400", async () => {
+    it("TC-LL-006 - Tham số trạng thái không hợp lệ -> HTTP 400", async () => {
       const res = await request(app)
         .get("/api/livestreams?status=unknown_status")
         .set("X-Merchant-Id", VALID_MERCHANT_ID);
@@ -149,7 +149,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-LL-007 - Search by keyword in title -> HTTP 200", async () => {
+    it("TC-LL-007 - Tìm kiếm theo từ khóa trong tiêu đề -> HTTP 200", async () => {
       await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Mega Sale Tech Day",
@@ -185,7 +185,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.items[0].title).toBe("Mega Sale Tech Day");
     });
 
-    it("TC-LL-008 - Pagination with page and limit -> HTTP 200", async () => {
+    it("TC-LL-008 - Phân trang theo page và limit -> HTTP 200", async () => {
       for (let i = 1; i <= 5; i++) {
         await mockLiveRepo.create({
           merchantId: VALID_MERCHANT_ID,
@@ -213,7 +213,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.items).toHaveLength(2);
     });
 
-    it("TC-LL-009 - Invalid pagination numbers -> HTTP 400", async () => {
+    it("TC-LL-009 - Số liệu phân trang không hợp lệ -> HTTP 400", async () => {
       const resNegativePage = await request(app)
         .get("/api/livestreams?page=0")
         .set("X-Merchant-Id", VALID_MERCHANT_ID);
@@ -225,7 +225,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(resOverLimit.status).toBe(400);
     });
 
-    it("TC-LL-010 - Product count is included in list items -> HTTP 200", async () => {
+    it("TC-LL-010 - Mỗi mục trong danh sách có kèm số lượng sản phẩm -> HTTP 200", async () => {
       const live = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Stream with products",
@@ -249,7 +249,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.items[0].productCount).toBe(8);
     });
 
-    it("TC-LL-011 - Handle unexpected internal server error -> HTTP 500", async () => {
+    it("TC-LL-011 - Xử lý lỗi máy chủ nội bộ ngoài dự kiến -> HTTP 500", async () => {
       vi.spyOn(mockLiveRepo, "findMany").mockRejectedValueOnce(
         new Error("Database connection pool terminated")
       );
@@ -262,7 +262,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("InternalServerError");
     });
 
-    it("TC-LL-012 - Filter livestreams by date range (fromDate & toDate) -> HTTP 200", async () => {
+    it("TC-LL-012 - Lọc livestream theo khoảng ngày (fromDate và toDate) -> HTTP 200", async () => {
       // 1. Session before range
       await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
@@ -316,7 +316,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.items[0].title).toBe("Mid October Live");
     });
 
-    it("TC-LL-013 - Filter livestreams by fromDate only -> HTTP 200", async () => {
+    it("TC-LL-013 - Chỉ lọc livestream theo fromDate -> HTTP 200", async () => {
       await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "September Past Live",
@@ -352,7 +352,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.items[0].title).toBe("October Upcoming Live");
     });
 
-    it("TC-LL-014 - Filter livestreams by toDate only -> HTTP 200", async () => {
+    it("TC-LL-014 - Chỉ lọc livestream theo toDate -> HTTP 200", async () => {
       await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Old Stream",
@@ -392,14 +392,14 @@ describe("Livestream API - List and Get Detail Tests", () => {
   // =========================================================================
   // GET /api/livestreams/:id (Get Livestream Detail)
   // =========================================================================
-  describe("GET /api/livestreams/:id", () => {
-    it("TC-GD-001 - Invalid UUID format -> HTTP 400", async () => {
+  describe("GET /api/livestreams/:id - Lấy chi tiết livestream", () => {
+    it("TC-GD-001 - UUID sai định dạng -> HTTP 400", async () => {
       const res = await request(app).get("/api/livestreams/invalid-id-123");
       expect(res.status).toBe(400);
       expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-GD-002 - Livestream not found -> HTTP 404", async () => {
+    it("TC-GD-002 - Không tìm thấy livestream -> HTTP 404", async () => {
       const res = await request(app).get(
         "/api/livestreams/99999999-9999-4999-8999-999999999999"
       );
@@ -407,7 +407,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("NotFoundError");
     });
 
-    it("TC-GD-003 - Get livestream without products -> HTTP 200", async () => {
+    it("TC-GD-003 - Lấy livestream không có sản phẩm -> HTTP 200", async () => {
       const created = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Solo Stream",
@@ -430,7 +430,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.products).toEqual([]);
     });
 
-    it("TC-GD-004 - Get livestream with attached products -> HTTP 200", async () => {
+    it("TC-GD-004 - Lấy livestream kèm các sản phẩm đã gắn -> HTTP 200", async () => {
       const created = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Product Showcase",
@@ -464,7 +464,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.products[0].isFeatured).toBe(true);
     });
 
-    it("TC-GD-005 - Handle unexpected internal server error -> HTTP 500", async () => {
+    it("TC-GD-005 - Xử lý lỗi máy chủ nội bộ ngoài dự kiến -> HTTP 500", async () => {
       vi.spyOn(mockLiveRepo, "findById").mockRejectedValueOnce(
         new Error("Disk IO failure")
       );
@@ -481,8 +481,8 @@ describe("Livestream API - List and Get Detail Tests", () => {
   // =========================================================================
   // PATCH /api/livestreams/:id/status (Update Livestream Status)
   // =========================================================================
-  describe("PATCH /api/livestreams/:id/status", () => {
-    it("TC-ST-001 - Missing X-Merchant-Id header -> HTTP 400", async () => {
+  describe("PATCH /api/livestreams/:id/status - Cập nhật trạng thái", () => {
+    it("TC-ST-001 - Thiếu header X-Merchant-Id -> HTTP 400", async () => {
       const res = await request(app)
         .patch("/api/livestreams/11111111-1111-4111-8111-111111111111/status")
         .send({ status: "live" });
@@ -491,7 +491,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("BadRequest");
     });
 
-    it("TC-ST-002 - Invalid livestream ID format -> HTTP 400", async () => {
+    it("TC-ST-002 - Mã livestream sai định dạng -> HTTP 400", async () => {
       const res = await request(app)
         .patch("/api/livestreams/not-a-valid-uuid/status")
         .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -501,7 +501,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-ST-003 - Invalid status value -> HTTP 400", async () => {
+    it("TC-ST-003 - Giá trị trạng thái không hợp lệ -> HTTP 400", async () => {
       const res = await request(app)
         .patch("/api/livestreams/11111111-1111-4111-8111-111111111111/status")
         .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -511,7 +511,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-ST-004 - Livestream session not found -> HTTP 404", async () => {
+    it("TC-ST-004 - Không tìm thấy phiên livestream -> HTTP 404", async () => {
       const res = await request(app)
         .patch("/api/livestreams/99999999-9999-4999-8999-999999999999/status")
         .set("X-Merchant-Id", VALID_MERCHANT_ID)
@@ -521,7 +521,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("NotFoundError");
     });
 
-    it("TC-ST-005 - Start livestream (draft -> live): updates status and records startedAt -> HTTP 200", async () => {
+    it("TC-ST-005 - Bắt đầu livestream (draft -> live): cập nhật trạng thái và ghi startedAt -> HTTP 200", async () => {
       const created = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Flash Sale Live",
@@ -546,7 +546,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.startedAt).toBeDefined();
     });
 
-    it("TC-ST-006 - End livestream (live -> ended): updates status and records endedAt -> HTTP 200", async () => {
+    it("TC-ST-006 - Kết thúc livestream (live -> ended): cập nhật trạng thái và ghi endedAt -> HTTP 200", async () => {
       const created = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Active Live Session",
@@ -571,7 +571,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.endedAt).toBeDefined();
     });
 
-    it("TC-ST-007 - Reject restart if livestream is already ended -> HTTP 400", async () => {
+    it("TC-ST-007 - Từ chối bắt đầu lại nếu livestream đã kết thúc -> HTTP 400", async () => {
       const created = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Completed Session",
@@ -594,7 +594,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("InvalidStateTransition");
     });
 
-    it("TC-ST-008 - Handle unexpected server error -> HTTP 500", async () => {
+    it("TC-ST-008 - Xử lý lỗi máy chủ ngoài dự kiến -> HTTP 500", async () => {
       vi.spyOn(mockLiveRepo, "findById").mockRejectedValueOnce(
         new Error("Database crash")
       );
@@ -608,7 +608,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("InternalServerError");
     });
 
-    it("TC-ST-009 - Update status to 'live' when another stream is already 'live' -> HTTP 409 Conflict", async () => {
+    it("TC-ST-009 - Cập nhật sang 'live' khi đã có luồng khác đang 'live' -> HTTP 409 Conflict", async () => {
       // 1. Create an already LIVE stream for the merchant
       await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
@@ -653,8 +653,8 @@ describe("Livestream API - List and Get Detail Tests", () => {
   // =========================================================================
   // GET /api/livestreams/:id/stream-config (AWS IVS Stream Configuration)
   // =========================================================================
-  describe("GET /api/livestreams/:id/stream-config", () => {
-    it("TC-SC-001 - Missing X-Merchant-Id header -> HTTP 400", async () => {
+  describe("GET /api/livestreams/:id/stream-config - Lấy cấu hình luồng", () => {
+    it("TC-SC-001 - Thiếu header X-Merchant-Id -> HTTP 400", async () => {
       const res = await request(app).get(
         "/api/livestreams/11111111-1111-4111-8111-111111111111/stream-config"
       );
@@ -663,7 +663,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("BadRequest");
     });
 
-    it("TC-SC-002 - Invalid livestream ID format -> HTTP 400", async () => {
+    it("TC-SC-002 - Mã livestream sai định dạng -> HTTP 400", async () => {
       const res = await request(app)
         .get("/api/livestreams/invalid-uuid/stream-config")
         .set("X-Merchant-Id", VALID_MERCHANT_ID);
@@ -672,7 +672,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("ValidationError");
     });
 
-    it("TC-SC-003 - Livestream not found -> HTTP 404", async () => {
+    it("TC-SC-003 - Không tìm thấy livestream -> HTTP 404", async () => {
       const res = await request(app)
         .get("/api/livestreams/88888888-8888-4888-8888-888888888888/stream-config")
         .set("X-Merchant-Id", VALID_MERCHANT_ID);
@@ -681,7 +681,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("NotFoundError");
     });
 
-    it("TC-SC-004 - Auto-provisions IVS channel and returns stream config -> HTTP 200", async () => {
+    it("TC-SC-004 - Tự động tạo kênh IVS và trả về cấu hình luồng -> HTTP 200", async () => {
       const created = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
         title: "Grand Opening Livestream",
@@ -711,7 +711,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(updatedLivestream?.playbackUrl).toBe(res.body.playbackUrl);
     });
 
-    it("TC-SC-005 - Returns existing stream config when channel is already provisioned -> HTTP 200", async () => {
+    it("TC-SC-005 - Trả về cấu hình luồng hiện có khi kênh đã được tạo -> HTTP 200", async () => {
       // First provision channel
       const created = await mockLiveRepo.create({
         merchantId: VALID_MERCHANT_ID,
@@ -742,7 +742,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(secondRes.body.streamKey).toBe(firstRes.body.streamKey);
     });
 
-    it("TC-SC-006 - Handle AWS IVS not configured error -> HTTP 500 ConfigurationError", async () => {
+    it("TC-SC-006 - Xử lý lỗi AWS IVS chưa được cấu hình -> HTTP 500 ConfigurationError", async () => {
       vi.spyOn(mockLiveRepo, "findById").mockRejectedValueOnce(
         new Error("AWS IVS service is not configured")
       );
@@ -755,7 +755,7 @@ describe("Livestream API - List and Get Detail Tests", () => {
       expect(res.body.error).toBe("ConfigurationError");
     });
 
-    it("TC-SC-007 - Handle unexpected internal error -> HTTP 500 InternalServerError", async () => {
+    it("TC-SC-007 - Xử lý lỗi nội bộ ngoài dự kiến -> HTTP 500 InternalServerError", async () => {
       vi.spyOn(mockLiveRepo, "findById").mockRejectedValueOnce(
         new Error("Fatal AWS outage")
       );

@@ -59,7 +59,12 @@ async function bootstrap() {
   const publishOutboxJob = new PublishOutboxJob(
     pool,
     createEventTransport(config.realtimeEventsUrl),
-    { intervalMs: config.outboxJobIntervalMs }
+    {
+      intervalMs: config.outboxJobIntervalMs,
+      batchSize: config.outboxBatchSize,
+      concurrency: config.outboxConcurrency,
+      maxBatchesPerTick: config.outboxMaxBatchesPerTick,
+    }
   );
   publishOutboxJob.start();
 

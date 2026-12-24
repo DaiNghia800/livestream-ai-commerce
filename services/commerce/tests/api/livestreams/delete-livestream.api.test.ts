@@ -6,7 +6,7 @@ import { InMemoryLivestreamRepository } from "../../../src/modules/livestream/re
 const VALID_MERCHANT_ID = "a0000000-0000-0000-0000-000000000001";
 const OTHER_MERCHANT_ID = "b0000000-0000-0000-0000-000000000002";
 
-describe("DELETE /api/livestreams/:id - API Tests", () => {
+describe("Kiểm thử API DELETE /api/livestreams/:id", () => {
   let mockRepo: InMemoryLivestreamRepository;
   let app: ReturnType<typeof createApp>;
 
@@ -15,7 +15,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     app = createApp(mockRepo);
   });
 
-  it("TC-DL-001 - Missing X-Merchant-Id -> HTTP 400", async () => {
+  it("TC-DL-001 - Thiếu X-Merchant-Id -> HTTP 400", async () => {
     const res = await request(app).delete(
       "/api/livestreams/11111111-1111-4111-8111-111111111111"
     );
@@ -24,7 +24,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("BadRequest");
   });
 
-  it("TC-DL-002 - Invalid X-Merchant-Id format -> HTTP 400", async () => {
+  it("TC-DL-002 - X-Merchant-Id sai định dạng -> HTTP 400", async () => {
     const res = await request(app)
       .delete("/api/livestreams/11111111-1111-4111-8111-111111111111")
       .set("X-Merchant-Id", "not-a-uuid");
@@ -33,7 +33,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("BadRequest");
   });
 
-  it("TC-DL-003 - Invalid :id format -> HTTP 400", async () => {
+  it("TC-DL-003 - :id sai định dạng -> HTTP 400", async () => {
     const res = await request(app)
       .delete("/api/livestreams/invalid-uuid")
       .set("X-Merchant-Id", VALID_MERCHANT_ID);
@@ -42,7 +42,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("ValidationError");
   });
 
-  it("TC-DL-004 - Delete draft livestream successfully -> HTTP 200", async () => {
+  it("TC-DL-004 - Xóa livestream draft thành công -> HTTP 200", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Draft to Delete",
@@ -69,7 +69,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     expect(found).toBeNull();
   });
 
-  it("TC-DL-005 - Delete scheduled livestream successfully -> HTTP 200", async () => {
+  it("TC-DL-005 - Xóa livestream scheduled thành công -> HTTP 200", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Scheduled Session to Delete",
@@ -94,7 +94,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     expect(found).toBeNull();
   });
 
-  it("TC-DL-006 - Livestream not found -> HTTP 404", async () => {
+  it("TC-DL-006 - Không tìm thấy livestream -> HTTP 404", async () => {
     const res = await request(app)
       .delete("/api/livestreams/99999999-9999-4999-8999-999999999999")
       .set("X-Merchant-Id", VALID_MERCHANT_ID);
@@ -103,7 +103,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     expect(res.body.error).toBe("NotFoundError");
   });
 
-  it("TC-DL-007 - Forbidden when merchant ID does not match session owner -> HTTP 403", async () => {
+  it("TC-DL-007 - Từ chối khi mã merchant không khớp với chủ phiên -> HTTP 403", async () => {
     const created = await mockRepo.create({
       merchantId: OTHER_MERCHANT_ID,
       title: "Other Merchant Stream",
@@ -129,7 +129,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     expect(found).not.toBeNull();
   });
 
-  it("TC-DL-008 - Reject delete when livestream is currently live -> HTTP 400", async () => {
+  it("TC-DL-008 - Từ chối xóa khi livestream đang phát -> HTTP 400", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Live Session",
@@ -152,7 +152,7 @@ describe("DELETE /api/livestreams/:id - API Tests", () => {
     expect(res.body.message).toContain("Cannot delete livestream in 'live' status");
   });
 
-  it("TC-DL-009 - Reject delete when livestream has orders -> HTTP 409", async () => {
+  it("TC-DL-009 - Từ chối xóa khi livestream đã có đơn hàng -> HTTP 409", async () => {
     const created = await mockRepo.create({
       merchantId: VALID_MERCHANT_ID,
       title: "Stream with Orders",

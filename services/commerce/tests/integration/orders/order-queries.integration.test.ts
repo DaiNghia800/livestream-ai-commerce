@@ -21,7 +21,9 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function draft(opts: { merchantId?: string; quantity?: number } = {}) {
+async function draft(
+  opts: { merchantId?: string; quantity?: number; livestreamId?: string } = {}
+) {
   const sku = await createSkuWithStock(pool, 20);
   const res = await request(app)
     .post("/api/orders/draft")
@@ -29,7 +31,7 @@ async function draft(opts: { merchantId?: string; quantity?: number } = {}) {
     .send({
       customerId: crypto.randomUUID(),
       merchantId: opts.merchantId ?? crypto.randomUUID(),
-      livestreamId: await createLivestream(pool),
+      livestreamId: opts.livestreamId ?? (await createLivestream(pool)),
       source: "COMMENT_AI",
       lines: [{ skuId: sku, quantity: opts.quantity ?? 2 }],
     });
@@ -100,6 +102,31 @@ describe("GET /api/orders", () => {
       newer.orderCode,
       older.orderCode,
     ]);
+  });
+
+  it("lọc theo phiên live: chỉ đơn của phiên đó", async () => {
+    const livestreamId = await createLivestream(pool);
+    const first = await draft({ livestreamId });
+    const second = await draft({ livestreamId });
+    // Đơn của phiên khác, cùng lúc, không được lọt vào
+    await draft();
+
+    const res = await request(app).get(`/api/orders?livestreamId=${livestreamId}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.items.map((o: { orderCode: string }) => o.orderCode).sort()).toEqual(
+      [first.orderCode, second.orderCode].sort()
+    );
+    expect(
+      res.body.items.every((o: { livestreamId: string }) => o.livestreamId === livestreamId)
+    ).toBe(true);
+  });
+
+  it("livestreamId sai dạng thì trả 400 chứ không 500", async () => {
+    const res = await request(app).get("/api/orders?livestreamId=khong-phai-uuid");
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("ValidationError");
   });
 
   it("limit bị chặn trần 200", async () => {
