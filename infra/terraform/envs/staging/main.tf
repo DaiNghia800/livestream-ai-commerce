@@ -102,11 +102,22 @@ output "api_url" {
   value = module.edge.api_url
 }
 
+module "ai_worker" {
+  source               = "../../modules/ai-worker"
+  name                 = "liveorder-staging"
+  region               = "ap-southeast-1"
+  account_id           = data.aws_caller_identity.current.account_id
+  lambda_role_name     = "liveorder-staging-ai-worker-role-4663yyzo"
+  gemini_key_ssm_param = "/liveorder-staging/ai-worker/GEMINI_API_KEY"
+  ai_enabled           = false # bat sau khi Commerce da tat order recovery va Lambda co code moi
+}
+
 module "cicd" {
   source        = "../../modules/cicd"
   name          = "liveorder-staging"
   github_repo   = "DaiNghia800@169574430/livestream-ai-commerce@1369108752"
   github_branch = "dev"
+  worker_arn    = module.ai_worker.function_arn
   passrole_arns = [
     module.platform.execution_role_arn,
     module.platform.commerce_task_role_arn,

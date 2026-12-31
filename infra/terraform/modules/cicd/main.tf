@@ -74,6 +74,12 @@ data "aws_iam_policy_document" "deploy" {
   }
 
   statement {
+    sid       = "WorkerCode"
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunctionConfiguration"]
+    resources = [var.worker_arn]
+  }
+
+  statement {
     sid       = "PassTaskRoles"
     actions   = ["iam:PassRole"]
     resources = var.passrole_arns

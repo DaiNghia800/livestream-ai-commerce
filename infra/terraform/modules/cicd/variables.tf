@@ -13,3 +13,7 @@ variable "github_branch" {
 variable "passrole_arns" {
   type = list(string)
 }
+
+variable "worker_arn" {
+  type = string
+}
