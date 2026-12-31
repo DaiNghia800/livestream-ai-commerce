@@ -21,8 +21,13 @@ def main(argv: list[str] | None = None) -> int:
                        help="Disable Gemini calls (default)")
     modes.add_argument("--allow-ai", dest="use_ai", action="store_true",
                        help="Allow real Gemini calls when the parser needs AI assistance")
+    parser.add_argument("--rest", action="store_true",
+                        help="Use gemini_rest, the client shipped in the Lambda ZIP, not the SDK")
     parser.set_defaults(use_ai=False)
     args = parser.parse_args(argv)
+    if args.rest:
+        # A None entry makes "import gemini_client" raise ImportError, as on Lambda.
+        sys.modules["gemini_client"] = None
 
     # Limit input-error handling to file I/O and JSON decoding.
     try:

@@ -81,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--dry-run", action="store_true", help="Run every case offline (default)")
     modes.add_argument("--allow-ai", action="store_true", help="Explicitly permit live synthetic cases")
     parser.add_argument("--max-api-calls", type=int, default=5, help="Conservative attempt budget, 1 to 5")
+    parser.add_argument("--rest", action="store_true",
+                        help="Exercise gemini_rest, the client shipped in the Lambda ZIP")
     args = parser.parse_args(argv)
     if not 1 <= args.max_api_calls <= 5:
         parser.error("Attempt budget out of range")
@@ -96,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
 
     env = dict(os.environ, GEMINI_MAX_RETRIES="0", PYTHON_DOTENV_DISABLED="1", PYTHONDONTWRITEBYTECODE="1")
     env.pop("GOOGLE_API_KEY", None)
+    if args.rest:
+        env.pop("OPENAI_API_KEY", None)  # it would take precedence over Gemini
     if not args.allow_ai:
         env.pop("GEMINI_API_KEY", None)
     report = {"mode": "live" if args.allow_ai else "dry_run", "max_api_attempts": args.max_api_calls,
@@ -124,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
                 path.write_text(json.dumps(event, ensure_ascii=False), encoding="utf-8")
                 command = [sys.executable, "-X", "utf8", "-B", str(SERVICE / "read_example.py"),
                            "--allow-ai" if live else "--offline", "--file", str(path)]
+                if args.rest:
+                    command.append("--rest")
                 start = time.monotonic()
                 try:
                     child = subprocess.run(command, env=env, capture_output=True, text=True,

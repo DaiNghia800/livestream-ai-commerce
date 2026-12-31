@@ -44,6 +44,7 @@ locals {
       { name = "ENABLE_MOCK_PAYMENT", value = "true" },
       { name = "PAYMENT_GATEWAY", value = "mock" },
       { name = "SHIPPING_CARRIER", value = "mock" },
+      { name = "AI_ORDER_RECOVERY_ENABLED", value = "false" }, # issue #110
     ],
     var.public_base_url != "" ? [{ name = "PUBLIC_BASE_URL", value = var.public_base_url }] : [],
     var.web_base_url != "" ? [{ name = "WEB_BASE_URL", value = var.web_base_url }] : [],

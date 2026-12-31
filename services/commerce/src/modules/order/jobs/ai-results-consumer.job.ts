@@ -25,6 +25,8 @@ export interface AiResultsConsumerOptions {
   waitTimeSeconds?: number;
   customClient?: SQSClient;
   redisService?: IRedisService;
+  /** false: chỉ tạo đơn từ purchase_candidate; tắt job quét bù và self-heal (issue #110). */
+  orderRecoveryEnabled?: boolean;
 }
 
 export interface AiWorkerResultIntent {
@@ -95,6 +97,7 @@ export class AiResultsConsumerJob {
   private isStopped = false;
   private customerCooldownMap = new Map<string, number>();
   private redisService?: IRedisService;
+  private readonly orderRecoveryEnabled: boolean;
 
   constructor(
     private readonly pool: Pool,
@@ -107,6 +110,7 @@ export class AiResultsConsumerJob {
     this.batchSize = options.batchSize ?? 10;
     this.waitTimeSeconds = options.waitTimeSeconds ?? 2;
     this.redisService = options.redisService;
+    this.orderRecoveryEnabled = options.orderRecoveryEnabled ?? true;
 
     if (options.customClient) {
       this.client = options.customClient;
@@ -133,7 +137,13 @@ export class AiResultsConsumerJob {
       `[AiResultsConsumerJob] Started SQS Consumer on queue: ${this.queueUrl}`
     );
     this.scheduleNext();
-    this.startReconciler();
+    if (this.orderRecoveryEnabled) {
+      this.startReconciler();
+    } else {
+      console.log(
+        "[AiResultsConsumerJob] Order recovery disabled (AI_ORDER_RECOVERY_ENABLED=false): reconciler and self-heal are off."
+      );
+    }
   }
 
   stop(): void {
@@ -342,6 +352,7 @@ export class AiResultsConsumerJob {
       rawContent.match(/\b(A\d+|SP\d+|DM\d+|QJ\d+|PL\d+)\b/i);
 
     if (
+      this.orderRecoveryEnabled &&
       decision === "needs_clarification" &&
       allowsSelfHeal(intent.reason_codes) &&
       hasBuyAction &&

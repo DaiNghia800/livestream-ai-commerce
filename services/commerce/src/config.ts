@@ -20,6 +20,7 @@ export interface AppConfig {
   sqsQueueUrl?: string;
   aiWorkerResultQueueUrl?: string;
   sqsAiResultsQueueUrl?: string;
+  aiOrderRecoveryEnabled: boolean;
   /** Khoá riêng chỉ để đọc queue kết quả AI; thiếu thì dùng chuỗi credential mặc định. */
   aiWorkerResultCredentials?: { accessKeyId: string; secretAccessKey: string };
   redisUrl: string;
@@ -224,6 +225,10 @@ export const config: AppConfig = {
   sqsQueueUrl: process.env.SQS_QUEUE_URL || undefined,
   aiWorkerResultQueueUrl: process.env.AI_WORKER_RESULT_QUEUE_URL || undefined,
   sqsAiResultsQueueUrl: process.env.SQS_AI_RESULTS_QUEUE_URL || undefined,
+  // Cho phép Commerce tự tạo đơn bằng regex khi AI yêu cầu hỏi lại hoặc chưa trả
+  // lời (job quét bù + self-heal, issue #110). Chỉ "false" mới tắt.
+  aiOrderRecoveryEnabled:
+    process.env.AI_ORDER_RECOVERY_ENABLED?.trim().toLowerCase() !== "false",
   // Teammate cấp một IAM user riêng (commerce-result-consumer) chỉ có
   // quyền trên queue kết quả. Để riêng khỏi AWS_ACCESS_KEY_ID (khoá
   // IVS/S3/queue đầu vào) để thu hồi khoá nào cũng không kéo theo khoá kia.

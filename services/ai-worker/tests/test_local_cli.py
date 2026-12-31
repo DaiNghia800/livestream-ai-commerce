@@ -304,3 +304,15 @@ def test_documented_demo_fixtures(cli, capsys, name, decision):
     source = json.loads(path.read_text(encoding="utf-8"))
     assert result == process_comment.process_comment_event(source, use_ai=False)
     assert result["intent"]["decision"] == decision
+
+
+def test_rest_flag_hides_the_sdk_client_like_the_lambda_zip(monkeypatch, capsys):
+    import importlib
+    import sys
+
+    monkeypatch.setitem(sys.modules, "gemini_client", object())  # restored afterwards
+    cli = importlib.import_module("read_example")
+    assert cli.main(["--offline", "--rest"]) == 0
+    capsys.readouterr()
+    with pytest.raises(ImportError):
+        importlib.import_module("gemini_client")

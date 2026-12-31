@@ -106,8 +106,10 @@ def process_comment_event(
 
     clean_intent = intent
     ai_unavailable = False
+    ai_error_type = None
     if isinstance(intent, dict) and "error_type" in intent:
         clean_intent = dict(intent)
+        ai_error_type = clean_intent.pop("ai_error_type", None)
         if clean_intent.pop("error_type", None) == "ai_unavailable":
             ai_unavailable = True
 
@@ -123,4 +125,7 @@ def process_comment_event(
     }
     if ai_unavailable:
         res["error_type"] = "ai_unavailable"
+        if ai_error_type is not None:
+            # Lets the transport retry a rate limit; never part of the published intent.
+            res["ai_error_type"] = ai_error_type
     return res
