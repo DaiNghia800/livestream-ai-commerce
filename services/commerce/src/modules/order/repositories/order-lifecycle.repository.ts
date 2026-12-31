@@ -368,6 +368,8 @@ export interface OrderListFilter {
   merchantId?: string;
   status?: string;
   source?: string;
+  /** Chỉ lấy đơn của một phiên live (nút "Xem đơn hàng" ở trang phiên). */
+  livestreamId?: string;
   limit: number;
 }
 
@@ -409,9 +411,16 @@ export async function listOrders(
       WHERE ($1::uuid    IS NULL OR o.merchant_id = $1)
         AND ($2::varchar IS NULL OR o.status      = $2)
         AND ($3::varchar IS NULL OR o.source      = $3)
+        AND ($5::uuid    IS NULL OR o.livestream_id = $5)
       ORDER BY o.created_at DESC
       LIMIT $4`,
-    [filter.merchantId ?? null, filter.status ?? null, filter.source ?? null, filter.limit]
+    [
+      filter.merchantId ?? null,
+      filter.status ?? null,
+      filter.source ?? null,
+      filter.limit,
+      filter.livestreamId ?? null,
+    ]
   );
   return result.rows;
 }

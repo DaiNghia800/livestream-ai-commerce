@@ -5,8 +5,8 @@ import {
   InMemoryLivestreamCommentRepository,
 } from "../../../src/modules/livestream/repositories/livestream-comment.repository.js";
 
-describe("LivestreamCommentRepository Unit Tests", () => {
-  describe("PostgresLivestreamCommentRepository", () => {
+describe("Kiểm thử đơn vị LivestreamCommentRepository", () => {
+  describe("LivestreamCommentRepository trên PostgreSQL", () => {
     let repo: PostgresLivestreamCommentRepository;
 
     beforeEach(() => {
@@ -160,7 +160,7 @@ describe("LivestreamCommentRepository Unit Tests", () => {
     });
   });
 
-  describe("InMemoryLivestreamCommentRepository", () => {
+  describe("LivestreamCommentRepository trong bộ nhớ", () => {
     let repo: InMemoryLivestreamCommentRepository;
 
     beforeEach(() => {

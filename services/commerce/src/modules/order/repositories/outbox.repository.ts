@@ -73,20 +73,28 @@ export async function claimDueEvents(
 }
 
 /**
- * Gửi xong.
+ * Gửi xong: đánh dấu cả lô trong MỘT câu.
+ *
+ * Trước đây mỗi sự kiện gửi xong là mượn một kết nối để đánh dấu, tức
+ * một lô 100 sự kiện xếp hàng chờ pool 100 lần. Lúc tải cao pool đã
+ * đầy (load test SCRUM-66), mỗi lần chờ mất cả trăm mili giây và
+ * outbox xả không kịp. Gộp lại thì cả lô chỉ còn một lần.
  *
  * `AND status = 'PENDING'` để một bản ghi đã bị đánh FAILED bởi lượt
  * khác không bị kéo ngược về SENT.
  */
-export async function markEventSent(
+export async function markEventsSent(
   client: PoolClient,
-  eventId: string
+  eventIds: string[]
 ): Promise<void> {
+  if (eventIds.length === 0) {
+    return;
+  }
   await client.query(
     `UPDATE outbox_events
         SET status = 'SENT', sent_at = NOW(), last_error = NULL
-      WHERE id = $1 AND status = 'PENDING'`,
-    [eventId]
+      WHERE id = ANY($1::uuid[]) AND status = 'PENDING'`,
+    [eventIds]
   );
 }
 

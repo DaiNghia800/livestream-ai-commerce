@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { InMemoryLivestreamRepository } from "../../../src/modules/livestream/repositories/livestream.repository.js";
 import { createLivestreamRouter } from "../../../src/modules/livestream/routes/livestream.routes.js";
 
-describe("createLivestreamRouter - Unit Tests", () => {
-  it("ROUTE-001 - initializes router with default PostgresLivestreamRepository when no repository is passed", () => {
+describe("Kiểm thử đơn vị createLivestreamRouter", () => {
+  it("ROUTE-001 - Khởi tạo router với PostgresLivestreamRepository mặc định khi không truyền repository", () => {
     const router = createLivestreamRouter();
 
     expect(router).toBeDefined();
@@ -14,7 +14,7 @@ describe("createLivestreamRouter - Unit Tests", () => {
     expect(postRoute).toBeDefined();
   });
 
-  it("ROUTE-002 - initializes router with provided custom repository", () => {
+  it("ROUTE-002 - Khởi tạo router với repository tùy chỉnh được cung cấp", () => {
     const customRepo = new InMemoryLivestreamRepository();
     const router = createLivestreamRouter(customRepo);
 
@@ -25,7 +25,7 @@ describe("createLivestreamRouter - Unit Tests", () => {
     expect(postRoute).toBeDefined();
   });
 
-  it("ROUTE-003 - initializes router with custom and default AWS services coverage", () => {
+  it("ROUTE-003 - Khởi tạo router với các dịch vụ AWS tùy chỉnh và mặc định", () => {
     // Truyền custom repository, productRepository, commentRepository và kiểm tra khởi tạo đầy đủ
     const router = createLivestreamRouter(
       new InMemoryLivestreamRepository(),
@@ -43,7 +43,7 @@ describe("createLivestreamRouter - Unit Tests", () => {
     expect(patchRoute).toBeDefined();
   });
 
-  it("ROUTE-004 - initializes router with all custom services explicitly passed", () => {
+  it("ROUTE-004 - Khởi tạo router khi truyền tường minh tất cả dịch vụ tùy chỉnh", () => {
     const mockRepo: any = {};
     const mockProductRepo: any = {};
     const mockCommentRepo: any = {};
@@ -64,8 +64,8 @@ describe("createLivestreamRouter - Unit Tests", () => {
   });
 });
 
-describe("createUploadRouter - Unit Tests", () => {
-  it("UPLOAD-ROUTE-001 - initializes upload router with default S3 and local storage services", async () => {
+describe("Kiểm thử đơn vị createUploadRouter", () => {
+  it("UPLOAD-ROUTE-001 - Khởi tạo router tải lên với dịch vụ S3 và lưu trữ cục bộ mặc định", async () => {
     const { createUploadRouter } = await import(
       "../../../src/modules/livestream/routes/upload.routes.js"
     );
@@ -98,7 +98,7 @@ describe("createUploadRouter - Unit Tests", () => {
     expect(uploadLocalRoute).toBeDefined();
   });
 
-  it("UPLOAD-ROUTE-002 - initializes upload router with custom storage services", async () => {
+  it("UPLOAD-ROUTE-002 - Khởi tạo router tải lên với dịch vụ lưu trữ tùy chỉnh", async () => {
     const { createUploadRouter } = await import(
       "../../../src/modules/livestream/routes/upload.routes.js"
     );

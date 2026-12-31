@@ -144,9 +144,9 @@ export function DetailPageHeader({ session, isAdmin = false }: DetailPageHeaderP
         {/* Nút Xem đơn hàng của phiên (nếu phiên đã hoặc đang có đơn) */}
         {(session.status === "LIVE" || session.status === "ENDED" || (session.aiOrderCount ?? 0) > 0) && (
           <Link
-            href="/admin/orders"
+            href={`/admin/orders?livestreamId=${session.id}`}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all active:scale-[0.98]"
-            title="Mở danh sách quản lý đơn hàng"
+            title="Mở danh sách đơn hàng của phiên này"
           >
             <ShoppingBag className="h-4 w-4 text-white" aria-hidden="true" />
             <span>Xem đơn hàng</span>

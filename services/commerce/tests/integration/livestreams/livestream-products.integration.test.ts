@@ -8,7 +8,7 @@ import { PostgresLivestreamProductRepository } from "../../../src/modules/livest
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-describe("Livestream Products - PostgreSQL Integration Tests", () => {
+describe("Kiểm thử tích hợp PostgreSQL cho sản phẩm livestream", () => {
   const liveRepo = new PostgresLivestreamRepository();
   const productRepo = new PostgresLivestreamProductRepository();
   const liveApp = createApp(liveRepo, undefined, productRepo);
@@ -24,7 +24,7 @@ describe("Livestream Products - PostgreSQL Integration Tests", () => {
     }
   });
 
-  it("TC-LP-INT-001 - End-to-end add, list, update and remove products in PostgreSQL", async (ctx) => {
+  it("TC-LP-INT-001 - Thêm, liệt kê, cập nhật và xóa sản phẩm trên PostgreSQL từ đầu đến cuối", async (ctx) => {
     if (!dbConnected) {
       ctx.skip();
       return;

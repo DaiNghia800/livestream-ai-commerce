@@ -12,6 +12,7 @@ import {
   PackageCheck,
   Printer,
   ArrowUpDown,
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -26,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
 import { formatCountdown, formatDateTime, formatMoney } from "@/lib/format";
 import { ordersApi, type OrderDetail, type OrderListItem } from "@/lib/api";
+import { getLivestreamDetail } from "@/features/livestream/api/get-livestreams";
 import { useApi } from "@/lib/use-api";
 import { useNow } from "@/lib/use-now";
 import { orderSources, orderStatuses } from "./labels";
@@ -104,7 +106,15 @@ const SORT_OPTIONS = [
 
 type SortKey = (typeof SORT_OPTIONS)[number]["key"];
 
-export function MerchantOrderList() {
+/** Số đơn tối đa một lần tải (trần của API). */
+const LOAD_LIMIT = 200;
+
+export function MerchantOrderList({
+  livestreamId,
+}: {
+  /** Có thì chỉ hiện đơn của phiên live này (mở từ trang chi tiết phiên). */
+  livestreamId?: string;
+} = {}) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("newest");
   // Mở sẵn bốn điều kiện hay dùng; chưa chọn giá trị nên chưa lọc gì.
@@ -121,9 +131,20 @@ export function MerchantOrderList() {
   // Tải MỘT lô rồi lọc tại chỗ. Bộ dựng điều kiện vượt xa những gì API
   // lọc được (chỉ trạng thái và nguồn), mà đẩy từng tổ hợp xuống server
   // thì mỗi lần sửa một điều kiện lại phải chờ mạng.
+  //
+  // Lọc theo phiên thì đẩy xuống server: tải 200 đơn mới nhất của cả
+  // shop rồi lọc tại chỗ sẽ sót đơn của phiên cũ.
   const { data, loading, error, refreshing, reload } = useApi(
-    () => ordersApi.list({ limit: 200 }),
-    [],
+    () => ordersApi.list({ limit: LOAD_LIMIT, livestreamId }),
+    [livestreamId],
+  );
+  // Tên phiên chỉ để hiển thị: lỗi thì vẫn hiện danh sách, chỉ thiếu tên.
+  const { data: sessionTitle, loading: sessionLoading } = useApi(
+    () =>
+      livestreamId
+        ? getLivestreamDetail(livestreamId).then((s) => s.title)
+        : Promise.resolve(null),
+    [livestreamId],
   );
   const orders = useMemo(() => data ?? [], [data]);
   const now = useNow(orders.length > 0);
@@ -332,7 +353,9 @@ export function MerchantOrderList() {
       <div className={styles.head}>
         <div>
           <div className={styles.titleRow}>
-            <h1 className={styles.title}>Quản lý Đơn hàng Livestream</h1>
+            <h1 className={styles.title}>
+              {livestreamId ? "Đơn hàng của phiên live" : "Quản lý Đơn hàng Livestream"}
+            </h1>
             {/* Phản ánh tình trạng gọi API thật, không phải nhãn trang trí:
                 một chấm luôn xanh bất kể thực tế còn tệ hơn không có. */}
             <span
@@ -342,10 +365,30 @@ export function MerchantOrderList() {
               {error ? "Mất kết nối dịch vụ" : "Dữ liệu trực tiếp"}
             </span>
           </div>
-          <p className={styles.subtitle}>
-            Đơn chốt từ bình luận trong phiên live, kèm thời gian còn lại của
-            lượt giữ hàng và tình trạng thu tiền.
-          </p>
+          {livestreamId ? (
+            <div className={styles.session} data-testid="session-filter">
+              <p className={styles.subtitle}>
+                Phiên:{" "}
+                <strong>
+                  {sessionTitle ||
+                    (sessionLoading ? "Đang tải tên phiên…" : "Không tải được tên phiên")}
+                </strong>
+                {orders.length >= LOAD_LIMIT &&
+                  ` · đang hiện ${LOAD_LIMIT} đơn mới nhất`}
+              </p>
+              <div className={styles.sessionLinks}>
+                <Link href={`/admin/livestream/${livestreamId}`}>
+                  <ArrowLeft size={14} aria-hidden="true" /> Về trang phiên
+                </Link>
+                <Link href="/admin/orders">Xem tất cả đơn</Link>
+              </div>
+            </div>
+          ) : (
+            <p className={styles.subtitle}>
+              Đơn chốt từ bình luận trong phiên live, kèm thời gian còn lại của
+              lượt giữ hàng và tình trạng thu tiền.
+            </p>
+          )}
         </div>
 
         <div className={styles.headActions}>

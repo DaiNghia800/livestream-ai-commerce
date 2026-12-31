@@ -9,7 +9,7 @@ import { InMemoryRedisService } from "../../../src/shared/redis/redis.service.js
 
 const VALID_MERCHANT_ID = "a0000000-0000-0000-0000-000000000001";
 
-describe("Livestream Report API - GET /api/livestreams/:id/report", () => {
+describe("API báo cáo livestream - GET /api/livestreams/:id/report", () => {
   let mockLiveRepo: InMemoryLivestreamRepository;
   let mockProductRepo: InMemoryLivestreamProductRepository;
   let mockIvsService: InMemoryIvsService;
@@ -40,14 +40,14 @@ describe("Livestream Report API - GET /api/livestreams/:id/report", () => {
     );
   });
 
-  it("TC-REP-001 - Invalid UUID format -> HTTP 400 ValidationError", async () => {
+  it("TC-REP-001 - UUID sai định dạng -> HTTP 400 ValidationError", async () => {
     const res = await request(app).get("/api/livestreams/not-a-valid-uuid/report");
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("ValidationError");
   });
 
-  it("TC-REP-002 - Non-existent livestream -> HTTP 404 NotFoundError", async () => {
+  it("TC-REP-002 - Livestream không tồn tại -> HTTP 404 NotFoundError", async () => {
     const res = await request(app).get(
       "/api/livestreams/00000000-0000-0000-0000-000000000999/report"
     );
@@ -56,7 +56,7 @@ describe("Livestream Report API - GET /api/livestreams/:id/report", () => {
     expect(res.body.error).toBe("NotFoundError");
   });
 
-  it("TC-REP-003 - Successful report retrieval for existing livestream -> HTTP 200 with full metrics", async () => {
+  it("TC-REP-003 - Lấy báo cáo đầy đủ chỉ số của livestream hiện có thành công -> HTTP 200", async () => {
     // 1. Seed livestream in memory repository
     const createdSession = await mockLiveRepo.create({
       merchantId: VALID_MERCHANT_ID,
