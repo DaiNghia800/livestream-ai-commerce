@@ -1,9 +1,9 @@
 # Kế hoạch kiểm thử AI Worker (IEEE 829 rút gọn)
 
-Trạng thái: **đã hoàn thiện phần kế hoạch ở M2.1**. Các phụ lục được điền dần theo mốc trong [PROGRESS.md](PROGRESS.md).
+Trạng thái: **đã hoàn thiện phần kế hoạch ở M2.1**. Các phụ lục được điền dần theo mốc trong [PROGRESS.md](../90-project/PROGRESS.md).
 
 ## 1. Định danh
-- Mã: TP-AIW-01. Phiên bản 0.2 (2026-12-16). Bản 0.1 (2026-12-12) chỉ có khung.
+- Mã: TP-AIW-01. Phiên bản 0.3 (2026-12-20): mở rộng phạm vi sang toàn hệ thống (Commerce, Web, hiệu năng – M11), trùng phiên bản ở sheet TestPlan của workbook (commit `ded036b`). Bản 0.2 (2026-12-16) chỉ AI Worker; bản 0.1 (2026-12-12) chỉ có khung.
 - Đối tượng: `services/ai-worker` (Python, không DB, không gọi Commerce trực tiếp trừ `catalogue.py`).
 - Nhánh: kế hoạch áp dụng cho code trên `dev` từ PR #94 trở đi; mỗi mốc làm trên nhánh `feat/ai-worker-m<N>-*`.
 
@@ -11,8 +11,8 @@ Trạng thái: **đã hoàn thiện phần kế hoạch ở M2.1**. Các phụ l
 Mục tiêu: chứng minh AI Worker phân loại comment livestream đúng luật nghiệp vụ, không bao giờ tạo `purchase_candidate` khi thiếu bằng chứng hoặc khi AI không khả dụng, và gói Lambda chạy được không cần site-packages.
 
 Tham chiếu:
-- [ARCHITECTURE.md](ARCHITECTURE.md): thành phần, luồng xử lý, bảng `error_type` → hành vi, ADR.
-- [DEFECTS.md](DEFECTS.md): sổ lỗi. [docs/TECH_DEBT.md](../../../docs/TECH_DEBT.md): nợ kỹ thuật (TD-12, TD-13, TD-14).
+- [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md): thành phần, luồng xử lý, bảng `error_type` → hành vi, ADR.
+- [DEFECTS.md](../40-defects/DEFECTS.md): sổ lỗi. [docs/40-defects/TECH_DEBT.md](../40-defects/TECH_DEBT.md): nợ kỹ thuật (TD-12, TD-13, TD-14).
 - Contract: `contracts/examples/comment-created.v1.json` (input), `contracts/examples/comment-analyzed.v1.json` (output liên quan).
 - `CLAUDE.md` gốc, mục "AI Worker": luật nghiệp vụ dùng cho ma trận truy vết (M3.5).
 
@@ -51,7 +51,7 @@ Không kiểm thử trong pytest:
 | Integration | SDK thật + transport HTTP trong bộ nhớ, CLI + processor | đã có, kiểm kê ở M2.2 |
 | Contract / package | đối chiếu `contracts/examples/*.v1.json`, import ZIP không site-packages | M5 |
 | System | staging end-to-end | M6 [cần duyệt] |
-| Hiệu năng | k6/Locust trên staging | M8 [cần duyệt] |
+| Hiệu năng | k6 trên Commerce local + đo worker offline (mục 6.1, kết quả `docs/30-test-execution/perf/`); bản staging là Hướng mở rộng | M11.2 (thay M8) |
 
 Ràng buộc: `tests/conftest.py` chặn socket, `time.sleep`, dotenv và xoá biến AI; mọi I/O phải mock. Test hồi quy cho mỗi lỗi trong DEFECTS.md phải được viết và chạy fail trước khi sửa code.
 
@@ -68,13 +68,30 @@ Không đạt khi có bất kỳ điều sau:
 - Log chứa nội dung comment.
 - Gói ZIP import module ngoài `MODULES` hoặc cần site-packages.
 
+### 6.1 Ngưỡng hiệu năng (M11.2, ghi và commit **trước** lần chạy k6 đầu tiên)
+Áp cho Commerce chạy local (`perf/no-aws.cjs`, Postgres Docker), k6 `services/commerce/perf/k6/livestream-load.js`, mỗi endpoint 20 VU trong 2 phút, chạy lần lượt:
+
+| Endpoint | `http_req_failed` | `http_req_duration` p(95) |
+|---|---|---|
+| `GET /api/livestreams/:id/products` | < 1% | < 500 ms |
+| `GET /api/livestreams/:id/comments` | < 1% | < 500 ms |
+| `POST /api/livestreams/:id/comments` (Bearer token từ `POST /api/auth/login`) | < 1% | < 500 ms |
+
+Thêm cho đường ghi: tỷ lệ check `201` > 99% (để không tính nhầm phản hồi lỗi nhanh là đạt).
+
+Điều kiện hợp lệ của lần chạy: `setup()` đưa phiên về `live` và kiểm lại trước khi bắn tải (comment vào phiên `scheduled`/`ended` bị từ chối); nội dung comment khác nhau mỗi lượt (`__VU`/`__ITER`) để không rơi vào bộ chống trùng 2 s. Mỗi ngưỡng được báo cáo đạt / không đạt; **không sửa ngưỡng sau khi thấy kết quả** – nếu không đạt thì ghi nhận và phân tích.
+
+Giới hạn: Commerce local giả lập SQS (không gửi AWS) nên số đo không gồm độ trễ SQS/Lambda/Gemini; k6 chạy trong Docker gọi `host.docker.internal`.
+
+Worker (không có HTTP): đo `process_comment_event(use_ai=False)` offline bằng `services/ai-worker/scripts/bench_offline.py` (10 000 comment), báo p50/p95/p99 và comment/giây. Không đặt ngưỡng đạt/không đạt cho số này (chỉ để tham chiếu năng lực xử lý).
+
 ## 7. Tiêu chí tạm dừng / tiếp tục
 - Tạm dừng khi: gặp quyết định nghiệp vụ chưa rõ (ví dụ một test skip mà hành vi mong muốn không suy ra được từ code, contract hay CLAUDE.md); gặp ĐIỂM DỪNG CỨNG (aws, terraform, deploy, workflows, infra, migration, force push, secret); CI đỏ vì lý do ngoài ai-worker.
 - Tiếp tục khi leader trả lời và câu trả lời được ghi vào Nhật ký PROGRESS.md.
 
 ## 8. Sản phẩm bàn giao
 - TEST_PLAN.md (tài liệu này) kèm phụ lục kiểm kê, phân loại skip, lớp tương đương, giá trị biên, bảng quyết định.
-- [DEFECTS.md](DEFECTS.md), ma trận truy vết (M3.5), số liệu coverage/mutation (M4), tổng hợp số liệu (M7).
+- [DEFECTS.md](../40-defects/DEFECTS.md), ma trận truy vết (M3.5), số liệu coverage/mutation (M4), tổng hợp số liệu (M7).
 
 ## 9. Nhiệm vụ kiểm thử
 Danh sách task và tiêu chí xong nằm ở PROGRESS.md, mốc M2–M9. Thứ tự phụ thuộc: M2.3 (phân loại skip) → M3.1 (áp dụng) → M3.2–M3.5 → M4 → M5 → M7. M6, M8, M9 chỉ bắt đầu sau khi leader duyệt.
@@ -97,7 +114,7 @@ Mỗi task ≤ 1 buổi; mỗi mốc một nhánh và một PR vào `dev`. Ngày
 | Rủi ro | Giảm thiểu |
 |---|---|
 | Test bị skip che lỗi thật (TD-14 che D-10, D-11) | Đã xử lý hết ở M2 (phụ lục B); không dùng `skip` không có mã TD/D |
-| Ngữ pháp mã không khớp mã thật của Commerce (D-13) | Chờ leader quyết |
+| Ngữ pháp mã không khớp mã thật của Commerce (D-13) | Đã sửa bằng luật định dạng (`a471c04`, phương án 1 của leader); lời giải triệt để ADR-04 (M10, Hướng mở rộng) |
 | Rate limit chỉ trong một process (TD-12) | Đề xuất ở M9 [cần duyệt] |
 | DLQ chưa xác minh (TD-13) | Đề xuất ở M9 [cần duyệt] |
 | Test khớp code thay vì khớp môi trường thật (bài học D-05) | Mô phỏng đúng lỗi của môi trường (`ModuleNotFoundError`), test ZIP trong interpreter cô lập |
@@ -108,7 +125,7 @@ Kế hoạch có hiệu lực khi PR của mốc M2 được leader merge vào `
 ## Phụ lục
 
 ### A. Kiểm kê test theo file và mức (M2.2)
-M7.1 (cập nhật PR #102: +1 test tài liệu) Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1108 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
+M7.1 (cập nhật PR #102: +1 test tài liệu; M11.2: +2 test `test_bench_offline.py`; M11.3: +3 test `test_golden_files.py`; M11.5: +20 test `test_gemini_rest.py`, +7 test `test_sqs_worker.py`) Lệnh `python -B -m pytest services/ai-worker/tests --collect-only -q` → **1140 tests collected**. Cột "Thu thập" đếm cả từng tham số của `parametrize`; cột "Skip / xfail" đếm số marker trong file. Lần kiểm kê đầu (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 Cách xếp mức:
 - **unit**: một hoặc vài module, phụ thuộc ngoài (AI, HTTP, SQS, subprocess) bị mock.
@@ -124,6 +141,7 @@ Cách xếp mức:
 | `test_ai_provider.py` | unit | 8 | 0 |
 | `test_ai_unavailable.py` | unit | 10 | 0 |
 | `test_architecture_doc.py` | doc | 6 | 0 |
+| `test_bench_offline.py` | unit | 2 | 0 |
 | `test_boundaries.py` | unit | 30 | 0 |
 | `test_catalog.py` | unit | 12 | 0 |
 | `test_contracts.py` | integration | 43 | 0 |
@@ -132,9 +150,10 @@ Cách xếp mức:
 | `test_equivalence_classes.py` | unit | 33 | 0 |
 | `test_gemini_budget.py` | integration | 29 | 0 |
 | `test_gemini_client.py` | unit | 25 | 0 |
-| `test_gemini_rest.py` | unit | 9 | 0 |
+| `test_gemini_rest.py` | unit | 29 | 0 |
 | `test_gemini_retry_config.py` | integration | 19 | 0 |
 | `test_gemini_smoke.py` | unit | 27 | 0 |
+| `test_golden_files.py` | integration | 3 | 0 |
 | `test_intent_decision.py` | unit | 58 | 0 |
 | `test_lambda_handler.py` | unit | 74 | 0 |
 | `test_lambda_package.py` | package | 12 | 0 |
@@ -149,7 +168,7 @@ Cách xếp mức:
 | `test_prompt_text.py` | unit | 2 | 0 |
 | `test_quantity_validation.py` | unit | 78 | 0 |
 | `test_regex_confidence.py` | unit | 4 | 0 |
-| `test_sqs_worker.py` | unit | 3 | 0 |
+| `test_sqs_worker.py` | unit | 10 | 0 |
 | `test_test_plan_doc.py` | doc | 7 | 0 |
 | `test_variant_choice.py` | unit | 37 | 0 |
 | `test_variant_identifiers.py` | unit | 52 | 0 |
@@ -159,11 +178,11 @@ Tổng theo mức:
 
 | Mức | Thu thập | Skip / xfail |
 |---|---|---|
-| unit | 898 | 0 |
-| integration | 185 | 0 |
+| unit | 927 | 0 |
+| integration | 188 | 0 |
 | package | 12 | 0 |
 | doc | 13 | 0 |
-| **Tổng** | **1108** | **0** |
+| **Tổng** | **1140** | **0** |
 
 `tests/test_test_plan_doc.py` kiểm bảng trên liệt kê đúng mọi file `tests/test_*.py`; số đếm từng file phải cập nhật khi thêm test.
 
@@ -214,7 +233,7 @@ Quyết định:
 Tổng: Bỏ skip 21, Sửa code 2 (D-10 đã sửa; D-11 để M3.1, đang `xfail` strict), Viết lại 10 (Q1: 8, Q2: 2). Áp dụng xong ngày 2026-12-16: suite không còn `skip`.
 
 Leader trả lời (2026-12-16):
-- **Q1. Guard-first hay AI-first?** Giữ guard-first (ADR-03 trong [ARCHITECTURE.md](ARCHITECTURE.md)). Không xoá 8 test AI-first mà viết lại thành test khẳng định AI không được gọi cho từng loại.
+- **Q1. Guard-first hay AI-first?** Giữ guard-first (ADR-03 trong [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md)). Không xoá 8 test AI-first mà viết lại thành test khẳng định AI không được gọi cho từng loại.
 - **Q2. `AO-SM-LUA`**: kiểm tra seed/schema/migration Commerce (chỉ đọc). `AO-SM-LUA` là mã sản phẩm thật trong `services/commerce/scripts/seed-livestream-data.ts`, nên không chặn trước AI. Kiểm tra cũng cho thấy ngữ pháp mã MVP loại nhiều mã thật khác (D-13, chờ leader); TD-11 đã được cập nhật.
 
 ### C. Lớp tương đương, giá trị biên, bảng quyết định (M3.1–M3.4)
@@ -304,7 +323,7 @@ Biên lấy từ validation thật của Commerce, không tự đặt. Test: `te
 (clarify = `needs_clarification`.) Quy tắc rút ra: có `quantity_issue` thì không thêm `missing_quantity` hay `uncertain_intent`; chỉ R2 ra đơn (`test_only_one_column_allows_an_order`).
 
 ### D. Ma trận truy vết yêu cầu ↔ test (M3.5)
-Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract `contracts/examples/*.v1.json` (CT), ADR trong [ARCHITECTURE.md](ARCHITECTURE.md), và giới hạn đối chiếu với Commerce (CM). Mỗi ô test có dạng `file::test`; `tests/test_test_plan_doc.py::test_traceability_references_exist` kiểm các tham chiếu này còn tồn tại; `test_requirement_count_matches_progress_and_report` kiểm số dòng REQ và số yêu cầu chưa có test khớp `PROGRESS.md` (M3.5) và `report/KIEM_THU.md`. Lúc đóng M3.5 (`513720e`) ma trận có 25 yêu cầu và 3 chưa có test; M4.0 (`a875c84`) thêm REQ-26 và chuyển yêu cầu Docker thành REQ-27.
+Nguồn yêu cầu: mục "AI Worker" trong `CLAUDE.md` gốc (CLAUDE), contract `contracts/examples/*.v1.json` (CT), ADR trong [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md), và giới hạn đối chiếu với Commerce (CM). Mỗi ô test có dạng `file::test`; `tests/test_test_plan_doc.py::test_traceability_references_exist` kiểm các tham chiếu này còn tồn tại; `test_requirement_count_matches_progress_and_report` kiểm số dòng REQ và số yêu cầu chưa có test khớp `PROGRESS.md` (M3.5) và `report/KIEM_THU.md`. Lúc đóng M3.5 (`513720e`) ma trận có 25 yêu cầu và 3 chưa có test; M4.0 (`a875c84`) thêm REQ-26 và chuyển yêu cầu Docker thành REQ-27.
 
 | Mã | Yêu cầu | Nguồn | Test |
 |---|---|---|---|
@@ -478,7 +497,7 @@ Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code
 ### G. Số liệu tổng hợp cho báo cáo (M7.1)
 Đo ngày 2026-12-19 trên nhánh `feat/ai-worker-m7-report`. Code ai-worker không đổi kể từ `d6c8163` (từ đó chỉ sửa tài liệu và test tài liệu), nên số mutation chính thức đo trên `d6c8163` áp dụng cho code hiện tại. Mỗi số dưới đây có lệnh hoặc commit làm nguồn; `tests/test_test_plan_doc.py` kiểm tổng số test khớp phụ lục A và bảng lỗi khớp `DEFECTS.md`.
 
-**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1108 test** thu thập, 1108 passed, 0 skip, 0 xfail, 0 failed, 79–87 s trên Windows, Python 3.13.3. Theo mức (phụ lục A): unit 898, integration 185, package 12, doc 13 (doc 12 lúc đóng M7.1; PR #102 thêm test đếm REQ). Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
+**G.1 Số test.** Lệnh `python -B -m pytest services/ai-worker/tests -q -p no:cacheprovider --basetemp=<tmp>` (từ Git root): **1140 test** thu thập (đo lại 2026-12-20 sau M11.5: 1140 passed, 0 skip, 0 xfail, 0 failed, 111 s; sau M11.3: 1113 passed, 0 skip, 0 xfail, 0 failed, 105 s, Python 3.13.3; lượt M7.1 2026-12-19: 1108 passed, 79–87 s). Theo mức (phụ lục A): unit 927 (898 + 2 test `test_bench_offline.py` của M11.2 + 27 test nhánh lỗi `gemini_rest`/`sqs_worker` của M11.5), integration 188 (185 + 3 test `test_golden_files.py` của M11.3), package 12, doc 13 (doc 12 lúc đóng M7.1; PR #102 thêm test đếm REQ). Đầu dự án (M2.2, `9ed6c5b`): 832 test, 33 skip.
 
 **G.2 Coverage.** Lệnh ở phụ lục E (`--cov=services/ai-worker --cov-branch`), chỉ tính code (bỏ `tests/`). `scripts/run_mutation.py` không có trong bảng vì không test nào import nó.
 
@@ -493,27 +512,31 @@ Kiểm chứng ở `efb5b24` (code M5 + test mới; 938 mutant, thêm 15 do code
 | `process_comment.py` | 59/59 | 31/32 | 96.9% |
 | `lambda_handler.py` | 99/103 | 42/44 | 95.5% |
 | `gemini_client.py` | 90/92 | 31/32 | 96.9% |
+| `gemini_rest.py` | 95/97 | 20/20 | 100.0% |
+| `sqs_worker.py` | 39/40 | 9/10 | 90.0% |
 | `openai_client.py` | 68/71 | 19/22 | 86.4% |
+| `scripts/bench_offline.py` | 56/57 | 10/12 | 83.3% |
+| `scripts/generate_golden.py` | 44/45 | 9/10 | 90.0% |
 | `smoke_gemini.py` | 99/108 | 29/36 | 80.6% |
 | `scripts/build_lambda_zip.py` | 20/31 | 3/4 | 75.0% |
-| `gemini_rest.py` | 81/97 | 12/20 | 60.0% |
 | `prompt_text.py` | 49/70 | 22/38 | 57.9% |
-| `sqs_worker.py` | 26/40 | 4/10 | 40.0% |
 | `ai_errors.py`, `ai_prompt.py`, `read_example.py` | 51/51 | 2/2 | 100.0% |
-| **Tổng code** | **1082/1165 (92.9%)** | **355/402 (88.3%)** | gộp lệnh + nhánh 91.7% |
+| **Tổng code** | **1209/1267 (95.4%)** | **387/424 (91.3%)** | gộp lệnh + nhánh 94.4% |
 
-So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 → 46 nhánh và `parse_intent.py` 160 → 162 lệnh do xoá code chết D-21 và sửa D-17/D-19; các module khác giữ nguyên số. Hai nhánh còn thiếu của `parse_intent.py` không thể phủ trong cùng process (phụ lục E). Ba module thấp nhất (`sqs_worker.py`, `prompt_text.py`, `gemini_rest.py`) không nằm trong phạm vi M4.2; `sqs_worker.py` còn lỗi mở D-09.
+Đo lại 2026-12-20 sau M11.5 (lượt W3 trong `docs/30-test-execution/2026-12-19-night-runs.md`). Số lúc đóng M7.1: lệnh 1082/1165 (92.9%), nhánh 355/402 (88.3%). Mẫu số tăng 102 lệnh / 22 nhánh vì có thêm `scripts/bench_offline.py` (M11.2) và `scripts/generate_golden.py` (M11.3); không loại file nào khỏi phép đo. M11.5 chỉ thêm test: `gemini_rest.py` 12/20 → 20/20 (bảng HTTP status → `error_type`, thân lỗi đọc không được, URLError không phải timeout, phản hồi thiếu `candidates`/`text`), `sqs_worker.py` 4/10 → 9/10 (kết quả `status=error`, cấu hình queue thiếu/trùng trong `main()`; nhánh còn lại là `if __name__ == "__main__"`).
+
+So với phụ lục E (M4.2): `intent_policy.py` giảm 115 → 83 lệnh, 60 → 46 nhánh và `parse_intent.py` 160 → 162 lệnh do xoá code chết D-21 và sửa D-17/D-19; các module khác giữ nguyên số. Hai nhánh còn thiếu của `parse_intent.py` không thể phủ trong cùng process (phụ lục E). Module thấp nhất còn lại là `prompt_text.py` (các nhánh định dạng catalogue chỉ chạy khi gọi AI thật); `sqs_worker.py` vẫn còn lỗi mở D-09 (coverage cao không có nghĩa là hết lỗi).
 
 **G.3 Mutation score.** Nguồn: phụ lục F, dòng "SỐ CHÍNH THỨC", commit `d6c8163`, `scripts/run_mutation.py` với cấu hình đo v2 (21 file test), đích `parse_intent.py` và `intent_policy.py`: 764 mutant, 717 bị giết, 47 sống. **Điểm thường 94.1%**, **điểm chặt 93.8%**. Cả 47 mutant sống đã được phân loại (chỉ đổi log, tương đương, nhánh chết, chỉ tương đương trên Windows); không còn mutant sống nào chưa phân tích. Số 97.1% của M4.3 không dùng (D-20).
 
-**G.4 Lỗi theo mức độ.** Nguồn: `docs/DEFECTS.md`, D-01 đến D-21. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
+**G.4 Lỗi theo mức độ.** Nguồn: `docs/40-defects/DEFECTS.md`, D-01 đến D-27. "Đã sửa" gồm D-08 (sửa ở PR #92, PR vẫn mở chưa merge); "Chuyển sang TD" là D-18, chuyển thành TD-19 (sửa `contracts/` cần chủ Commerce đồng ý).
 
 | Mức độ | Tổng | Đã sửa | Mở | Chuyển sang TD |
 |---|---|---|---|---|
-| Cao | 8 | 8 | 0 | 0 |
-| Trung bình | 6 | 6 | 0 | 0 |
-| Thấp | 7 | 5 | 1 | 1 |
+| Cao | 11 | 10 | 1 | 0 |
+| Trung bình | 7 | 7 | 0 | 0 |
+| Thấp | 9 | 5 | 3 | 1 |
 
-Tổng 21 lỗi: 19 đã sửa, 1 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17).
+Tổng 27 lỗi: 22 đã sửa (D-22 và D-24 – Commerce log nội dung comment – sửa ở M11.7, 2026-12-20; D-25 – summary k6 chứa JWT local – sửa 2026-12-21: `handleSummary` bỏ `setup_data`, HEAD sạch, `check_no_jwt_in_results.mjs`), 4 mở (D-09, Thấp: `sqs_worker` log nhầm lỗi AI thành "Invalid comment event"; D-23, Thấp: test integration Commerce phụ thuộc trạng thái DB/tải máy, thêm 2026-12-20; D-26, Thấp: test UI Web `customer-livestream.spec.ts:647` fail cả 2 lượt ở CI `50644459573` do race giữa event và hydrate, thêm 2026-12-21; D-27, Cao: `config.ts` lùi về khoá ký JWT mặc định công khai khi thiếu `SECRET_KEY`, chặn chỉ chạy khi `NODE_ENV=production` (fail-open), thêm 2026-12-21, chưa sửa – cần chủ Commerce), 1 chuyển sang TD-19. Cách phát hiện các lỗi mức Cao: rà soát ZIP và review code (D-01, D-03, D-04), gỡ skip (D-10), đối chiếu seed Commerce (D-13), phân vùng tương đương (D-14), giá trị biên (D-16), contract test (D-17), đọc code Commerce (D-22), grep toàn bộ log khi sửa (D-24); lỗi Cao còn mở D-27 tìm bằng đọc code cấu hình khi xác nhận khoá ký cho D-25.
 
-Nợ kỹ thuật phía Commerce còn chặn system test (M6): TD-17, TD-18 (`docs/TECH_DEBT.md`).
+Nợ kỹ thuật phía Commerce: TD-18 đã sửa ở M11.7, TD-17 ở M11.8; TD-20 (reconciler tạo đơn từ comment thô) là lỗi đã biết, leader chốt 2026-12-20 **không sửa** trước hạn nộp (severity Cao, priority Thấp – đánh đổi Zero-Drop: thà tạo nhầm đơn còn hơn mất đơn), đưa vào Hướng mở rộng cùng M6 (`docs/40-defects/TECH_DEBT.md`).

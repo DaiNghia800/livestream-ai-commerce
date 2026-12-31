@@ -63,6 +63,25 @@ export interface AiWorkerResultPayload {
   reason_codes?: string[];
 }
 
+/**
+ * Reason code của worker cho phép Commerce tự "phục hồi" needs_clarification
+ * thành đơn (TD-18). Mọi reason khác (nhiều size/màu, nhiều mã, câu điều kiện,
+ * số lượng không hợp lệ, ...) là worker CỐ Ý hỏi lại nên không được tự tạo đơn.
+ */
+export const SELF_HEAL_ALLOWED_REASONS: ReadonlySet<string> = new Set([
+  "uncertain_intent",
+  "missing_action_keyword",
+]);
+
+export function allowsSelfHeal(reasonCodes: unknown): boolean {
+  if (reasonCodes === undefined || reasonCodes === null) return true;
+  // Dữ liệu lạ thì chọn hướng an toàn: không tự tạo đơn.
+  if (!Array.isArray(reasonCodes)) return false;
+  return reasonCodes.every(
+    (code) => typeof code === "string" && SELF_HEAL_ALLOWED_REASONS.has(code)
+  );
+}
+
 export class AiResultsConsumerJob {
   private client: SQSClient | null = null;
   private queueUrl?: string;
@@ -181,8 +200,35 @@ export class AiResultsConsumerJob {
       const processingPromises = messages.map(async (msg) => {
         if (!msg.Body || !msg.ReceiptHandle) return false;
 
+        // TD-17: message hỏng (JSON lỗi, không phải object) không bao giờ tự
+        // hết khi giao lại → xoá luôn, chỉ log messageId (không in nội dung).
+        let parsed: unknown;
         try {
-          const payload = JSON.parse(msg.Body) as AiWorkerResultPayload;
+          parsed = JSON.parse(msg.Body);
+        } catch {
+          parsed = undefined;
+        }
+        if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+          console.warn(
+            `[AiResultsConsumerJob] Dropping invalid AI result message ${msg.MessageId} (not a JSON object)`
+          );
+          try {
+            // client/queueUrl đã được kiểm ở đầu pollAndProcess (return 0 nếu thiếu).
+            await this.client!.send(
+              new DeleteMessageCommand({ QueueUrl: this.queueUrl!, ReceiptHandle: msg.ReceiptHandle })
+            );
+            return true;
+          } catch (deleteErr) {
+            console.error(
+              `[AiResultsConsumerJob] Failed to delete invalid message ${msg.MessageId}:`,
+              deleteErr
+            );
+            return false;
+          }
+        }
+
+        try {
+          const payload = parsed as AiWorkerResultPayload;
           console.log(
             `[TRACE-SQS-RECEIVE] 📨 Đã nhận message từ SQS: msgId=${msg.MessageId}, commentId=${payload.comment_id}, customerId=${payload.customer_id}`
           );
@@ -246,7 +292,7 @@ export class AiResultsConsumerJob {
     );
 
     if (!sessionId) {
-      console.warn("[AiResultsConsumerJob] Ignored payload without session_id:", payload);
+      console.warn(`[AiResultsConsumerJob] Ignored payload without session_id: commentId=${commentId}`);
       return;
     }
 
@@ -295,7 +341,13 @@ export class AiResultsConsumerJob {
       rawContent.match(/(?:mã\s*(?:số)?|sp|#)\s*0*(\d+)/i) ||
       rawContent.match(/\b(A\d+|SP\d+|DM\d+|QJ\d+|PL\d+)\b/i);
 
-    if (decision === "needs_clarification" && hasBuyAction && !isNegative && productMatch) {
+    if (
+      decision === "needs_clarification" &&
+      allowsSelfHeal(intent.reason_codes) &&
+      hasBuyAction &&
+      !isNegative &&
+      productMatch
+    ) {
       const recoveredProductCode =
         productMatch[0].startsWith("mã") ||
           productMatch[0].startsWith("Mã") ||
@@ -309,7 +361,7 @@ export class AiResultsConsumerJob {
       const recoveredQty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
 
       console.log(
-        `[AiResultsConsumerJob] Self-healed needs_clarification into purchase_candidate for: "${rawContent}" -> code: ${recoveredProductCode}, qty: ${recoveredQty}`
+        `[AiResultsConsumerJob] Self-healed needs_clarification into purchase_candidate: commentId=${commentId} -> code: ${recoveredProductCode}, qty: ${recoveredQty}`
       );
       await this.handlePurchaseCandidate({
         livestream,
@@ -357,7 +409,7 @@ export class AiResultsConsumerJob {
         : (productCode || "Mã sản phẩm");
 
       console.log(
-        `[AiResultsConsumerJob] Detected product syntax without buy verb: "${rawContent}". Asking customer to add 'Chốt' / 'Lấy'.`
+        `[AiResultsConsumerJob] Detected product syntax without buy verb: commentId=${commentId}. Asking customer to add 'Chốt' / 'Lấy'.`
       );
 
       await this.handleNeedsClarification({
@@ -1285,7 +1337,7 @@ export class AiResultsConsumerJob {
 
         if (hasBuyAction && !isNegative && productMatch) {
           console.log(
-            `[TRACE-RECONCILER] 🛡️ Phát hiện comment chưa có đơn sau 3s: commentId=${comment.id}, content="${comment.content}". Tự động kích hoạt tạo/gộp đơn bảo đảm Zero-Drop!`
+            `[TRACE-RECONCILER] 🛡️ Phát hiện comment chưa có đơn sau 3s: commentId=${comment.id}, length=${rawContent.length}. Tự động kích hoạt tạo/gộp đơn bảo đảm Zero-Drop!`
           );
 
           const recoveredProductCode =

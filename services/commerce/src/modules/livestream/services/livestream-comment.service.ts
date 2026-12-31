@@ -232,7 +232,7 @@ export class LivestreamCommentService {
     // Broadcast tới AWS IVS Chat Room qua SendEventCommand (hiển thị tức thì trên WebSocket của Studio và Viewers)
     // Nếu client đã gửi trực tiếp qua WebSocket (skipIvsBroadcast: true), chỉ đẩy vào SQS mà không broadcast lại để tránh trùng tin nhắn
     console.log(
-      `[TRACE-COMMENT-IN] 💬 Nhận bình luận mới: commentId=${savedComment.id}, userId=${savedComment.userId} (${savedComment.username}), content="${savedComment.content}"`
+      `[TRACE-COMMENT-IN] 💬 Nhận bình luận mới: commentId=${savedComment.id}, userId=${savedComment.userId}, length=${savedComment.content.length}`
     );
 
     if (!input.skipIvsBroadcast && livestream.chatRoomArn && this.ivsChatService) {
@@ -274,7 +274,7 @@ export class LivestreamCommentService {
       // Chuẩn hóa cú pháp livestream (Mã 1 -> SP01, x1 -> 1 cái) giúp AI Worker bóc tách chính xác
       const aiContent = normalizeCommentForAi(savedComment.content);
       console.log(
-        `[TRACE-SQS-PUSH] 🚀 Chuẩn bị đẩy vào AWS SQS: commentId=${savedComment.id}, rawContent="${savedComment.content}" -> aiContent="${aiContent}"`
+        `[TRACE-SQS-PUSH] 🚀 Chuẩn bị đẩy vào AWS SQS: commentId=${savedComment.id}, length=${savedComment.content.length} -> aiLength=${aiContent.length}`
       );
       const event: CommentCreatedEvent = {
         schema_version: 1,
@@ -297,7 +297,7 @@ export class LivestreamCommentService {
       }
     } else {
       console.log(
-        `[CommentFilter] Skipped SQS (reason: ${filterResult.reason}): "${savedComment.content}" (role: ${savedComment.role})`
+        `[CommentFilter] Skipped SQS (reason: ${filterResult.reason}): commentId=${savedComment.id} (role: ${savedComment.role})`
       );
 
       // Nếu bị chặn do gửi trùng lặp quá nhanh (anti-flood duplicate trong vòng 2 giây), thông báo tức thời cho người dùng

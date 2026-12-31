@@ -1,4 +1,4 @@
-"""Keep the test inventory in docs/TEST_PLAN.md in step with tests/.
+"""Keep the test inventory in docs/10-test-plan/TEST_PLAN.md in step with tests/.
 
 Only reads files. Counts per file are checked by hand against
 `pytest --collect-only -q` (see PROGRESS.md M2.2); this guard catches a
@@ -9,7 +9,8 @@ import re
 from pathlib import Path
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
-TEST_PLAN = SERVICE_DIR / "docs" / "TEST_PLAN.md"
+DOCS_DIR = SERVICE_DIR.parents[1] / "docs"
+TEST_PLAN = DOCS_DIR / "10-test-plan" / "TEST_PLAN.md"
 LEVELS = {"unit", "integration", "package", "doc"}
 ROW = re.compile(r"^\| `(test_\w+\.py)` \| (\w+) \| (\d+) \| (\d+) \|", re.MULTILINE)
 
@@ -53,7 +54,7 @@ def test_every_requirement_has_a_test():
         assert "::" in tests, req
 
 
-DEFECTS = SERVICE_DIR / "docs" / "DEFECTS.md"
+DEFECTS = DOCS_DIR / "40-defects" / "DEFECTS.md"
 SEVERITIES = ("Cao", "Trung bình", "Thấp")
 
 
@@ -99,8 +100,8 @@ def test_report_test_total_matches_inventory():
     assert reported.group(1) == total.group(1)
 
 
-PROGRESS = SERVICE_DIR / "docs" / "PROGRESS.md"
-KIEM_THU = SERVICE_DIR / "docs" / "report" / "KIEM_THU.md"
+PROGRESS = DOCS_DIR / "90-project" / "PROGRESS.md"
+KIEM_THU = DOCS_DIR / "50-reports" / "KIEM_THU.md"
 
 
 def test_requirement_count_matches_progress_and_report():

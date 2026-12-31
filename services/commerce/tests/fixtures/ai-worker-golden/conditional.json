@@ -1,0 +1,31 @@
+{
+  "case": "conditional",
+  "expected_commerce_outcome": "no_order",
+  "why": "guard: câu điều kiện",
+  "generated_by": "services/ai-worker/scripts/generate_golden.py (process_comment_event use_ai=False)",
+  "message": {
+    "schema_name": "ai-worker.intent-result",
+    "schema_version": 1,
+    "event_id": "00000001-0000-4000-8000-000000000006",
+    "comment_id": "00000002-0000-4000-8000-000000000006",
+    "session_id": "00000003-0000-4000-8000-000000000006",
+    "customer_id": "00000004-0000-4000-8000-000000000006",
+    "source_schema_version": 1,
+    "occurred_at": "2026-12-19T12:00:00Z",
+    "content": "nếu rẻ thì chốt A12 2 cái",
+    "intent": {
+      "has_intent": true,
+      "confidence": "low",
+      "source": "regex",
+      "product_code": null,
+      "color": null,
+      "size": null,
+      "quantity": null,
+      "raw": "nếu rẻ thì chốt A12 2 cái",
+      "decision": "needs_clarification",
+      "reason_codes": [
+        "conditional_purchase"
+      ]
+    }
+  }
+}

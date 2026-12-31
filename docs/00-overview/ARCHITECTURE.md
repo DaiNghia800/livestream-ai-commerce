@@ -1,12 +1,12 @@
 # Kiến trúc AI Worker
 
-Trạng thái: **hoàn thiện M1** (2026-12-14, xem [PROGRESS.md](PROGRESS.md)). Test `tests/test_architecture_doc.py` giữ tài liệu khớp với code. Tóm tắt ngắn nằm ở [CLAUDE.md](../../../CLAUDE.md) gốc, mục "AI Worker".
+Trạng thái: **hoàn thiện M1** (2026-12-14, xem [PROGRESS.md](../90-project/PROGRESS.md)). Test `tests/test_architecture_doc.py` giữ tài liệu khớp với code. Tóm tắt ngắn nằm ở [CLAUDE.md](../../CLAUDE.md) gốc, mục "AI Worker".
 
 ## 1. Bối cảnh
 AI Worker không có DB. Nhận `comment.created` qua SQS, trả kết quả intent cho Commerce qua SQS. Commerce là nguồn sự thật; kết quả AI không tự cho phép tạo đơn.
 
 ## 2. Thành phần (M1.1)
-Cột "ZIP" đối chiếu với `MODULES` trong [scripts/build_lambda_zip.py](../scripts/build_lambda_zip.py) (10 module, không có thư viện bên thứ ba). "stdlib" nghĩa là chỉ dùng thư viện chuẩn Python.
+Cột "ZIP" đối chiếu với `MODULES` trong [scripts/build_lambda_zip.py](../../services/ai-worker/scripts/build_lambda_zip.py) (10 module, không có thư viện bên thứ ba). "stdlib" nghĩa là chỉ dùng thư viện chuẩn Python.
 
 | Module | Vai trò | Phụ thuộc | ZIP |
 |---|---|---|---|
@@ -81,7 +81,7 @@ Ghi chú:
 - Danh mục sản phẩm (`catalogue.py`) chỉ được lấy khi `parse_purchase_intent` nhận `session_id`, nhưng `process_comment` không truyền tham số này, nên AI hiện không thấy danh mục (TD-11).
 
 ## 4. Transport (M1.2)
-Hai transport dùng chung lõi `process_comment_event` nhưng khác nhau về envelope kết quả, biến môi trường và cách xác nhận message. Đối chiếu với [lambda_handler.py](../lambda_handler.py) và [sqs_worker.py](../sqs_worker.py); test `tests/test_architecture_doc.py` kiểm các tên dưới đây có thật trong code.
+Hai transport dùng chung lõi `process_comment_event` nhưng khác nhau về envelope kết quả, biến môi trường và cách xác nhận message. Đối chiếu với [lambda_handler.py](../../services/ai-worker/lambda_handler.py) và [sqs_worker.py](../../services/ai-worker/sqs_worker.py); test `tests/test_architecture_doc.py` kiểm các tên dưới đây có thật trong code.
 
 ### 4.1 Lambda (`lambda_handler.handler`)
 ```text
@@ -208,4 +208,4 @@ Chỉ ghi quyết định đã có người duyệt hoặc đã merge. Quyết �
 - **Hệ quả:** nếu duyệt, worker không cần mạng tới Commerce, bỏ được `catalogue.py` khỏi luồng Lambda (TD-10), không cần truyền `session_id` cho việc lấy danh mục (TD-11). Contract mới cần cập nhật `contracts/examples/`, `process_comment` chấp nhận cả v1 và v2 trong thời gian chuyển đổi, Commerce sửa `sqs.service.ts` và `livestream-comment.service.ts`. Nếu không duyệt: giữ luật định dạng; mã bịa đúng dạng để Commerce trả `SKU_NOT_FOUND`.
 
 ## 7. Hạn chế đã biết
-TD-10, TD-11, TD-12, TD-13, TD-14 trong [docs/TECH_DEBT.md](../../../docs/TECH_DEBT.md).
+TD-10, TD-11, TD-12, TD-13, TD-14 trong [docs/40-defects/TECH_DEBT.md](../40-defects/TECH_DEBT.md).

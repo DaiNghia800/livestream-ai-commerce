@@ -1,0 +1,23 @@
+{
+  "count": 10000,
+  "distinct_comments": 39,
+  "warmup": 200,
+  "p50_ms": 0.3617,
+  "p95_ms": 1.0465,
+  "p99_ms": 2.5727,
+  "max_ms": 20.2809,
+  "mean_ms": 0.4591,
+  "wall_s": 4.636,
+  "comments_per_s": 2157.0,
+  "status": {
+    "ok": 10000
+  },
+  "decision": {
+    "needs_clarification": 4618,
+    "purchase_candidate": 3589,
+    "no_purchase": 1793
+  },
+  "python": "3.13.3",
+  "machine": "Windows-10-10.0.19045-SP0",
+  "use_ai": false
+}

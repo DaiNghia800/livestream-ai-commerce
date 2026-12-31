@@ -22,6 +22,7 @@ export const REJECT_REASONS = {
   SKU_NOT_FOUND: "SKU_NOT_FOUND",
   OUT_OF_STOCK: "OUT_OF_STOCK",
   LIVESTREAM_CLOSED: "LIVESTREAM_CLOSED",
+  INVALID_AI_RESULT: "INVALID_AI_RESULT",
 } as const;
 export type RejectReason = (typeof REJECT_REASONS)[keyof typeof REJECT_REASONS];
 
@@ -73,6 +74,44 @@ const intentResultSchema = z.object({
 }).passthrough();
 
 const aiResultSchema = z.union([analyzedCommentSchema, intentResultSchema]);
+
+/**
+ * TD-17: chỉ các ID cần để ghi một dòng REJECTED cho kết quả sai schema.
+ * session_id/customer_id phải là UUID, nếu không câu INSERT sẽ lỗi kiểu dữ
+ * liệu và message lại bị giao lại mãi – đúng thứ đang cần tránh.
+ */
+const invalidResultIdsSchema = z.object({
+  comment_id: z.string().min(1).max(100),
+  session_id: z.string().uuid(),
+  customer_id: z.string().uuid(),
+  event_id: z.string().max(100).optional(),
+});
+
+/** Lỗi do chính message (không bao giờ tự hết khi giao lại), khác lỗi hạ tầng. */
+export function isInvalidAiResultError(error: unknown): error is SyntaxError | z.ZodError {
+  return error instanceof SyntaxError || error instanceof z.ZodError;
+}
+
+/** Chỉ đường dẫn + mã lỗi; không in giá trị (có thể chứa nội dung comment). */
+export function describeInvalidAiResult(error: SyntaxError | z.ZodError): string {
+  if (error instanceof SyntaxError) return "invalid JSON";
+  return error.issues
+    .slice(0, 5)
+    .map((issue) => `${issue.path.join(".") || "(root)"}:${issue.code}`)
+    .join(", ");
+}
+
+/** Đọc các ID từ message sai schema; null nếu không đủ để ghi REJECTED. */
+export function readInvalidResultIds(body: string): z.infer<typeof invalidResultIdsSchema> | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const ids = invalidResultIdsSchema.safeParse(raw);
+  return ids.success ? ids.data : null;
+}
 
 export type AnalyzedComment = z.infer<typeof aiResultSchema>;
 
@@ -142,7 +181,14 @@ export class AiResultProcessor {
    * Chỉ lỗi hạ tầng (database, mạng) mới ném ra ngoài để SQS giao lại.
    */
   async process(body: string): Promise<void> {
-    const event = aiResultSchema.parse(JSON.parse(body));
+    let event: AnalyzedComment;
+    try {
+      event = aiResultSchema.parse(JSON.parse(body));
+    } catch (error) {
+      if (!isInvalidAiResultError(error)) throw error;
+      await this.rejectInvalid(body, error);
+      return;
+    }
 
     const existing = await this.pool.query(
       `SELECT 1 FROM purchase_requests
@@ -241,6 +287,45 @@ export class AiResultProcessor {
       if ((error as { code?: string }).code !== "23505") throw error;
       await this.purchaseRequests.submit(request);
     }
+  }
+
+  /**
+   * TD-17: kết quả sai schema / JSON hỏng không bao giờ tự hết khi giao lại.
+   * Ghi REJECTED INVALID_AI_RESULT nếu đọc được ID, rồi trả về bình thường để
+   * job xoá message. Lỗi DB trong bước này vẫn ném ra (SQS giao lại).
+   */
+  private async rejectInvalid(body: string, error: SyntaxError | z.ZodError): Promise<void> {
+    const detail = describeInvalidAiResult(error);
+    const ids = readInvalidResultIds(body);
+    if (!ids) {
+      console.warn(`[AiResultConsumer] Dropping invalid AI result without readable ids (${detail})`);
+      return;
+    }
+    const session = await this.pool.query<{ merchant_id: string }>(
+      "SELECT merchant_id FROM livestreams WHERE id = $1",
+      [ids.session_id]
+    );
+    const merchantId = session.rows[0]?.merchant_id;
+    if (!merchantId) {
+      console.warn(`[AiResultConsumer] Dropping invalid AI result for unknown session: commentId=${ids.comment_id} (${detail})`);
+      return;
+    }
+    console.warn(`[AiResultConsumer] Rejecting invalid AI result: commentId=${ids.comment_id} (${detail})`);
+    await this.purchaseRequests.recordRejected(
+      {
+        customerId: ids.customer_id,
+        merchantId,
+        livestreamId: ids.session_id,
+        commentId: ids.comment_id,
+        source: "COMMENT_AI",
+        aiResult: {
+          eventId: ids.event_id ?? null,
+          reason: REJECT_REASONS.INVALID_AI_RESULT,
+          issues: detail,
+        },
+      },
+      REJECT_REASONS.INVALID_AI_RESULT
+    );
   }
 
   /** Ghi REJECTED kèm lý do. Phiên không tồn tại thì không có gì để ghi. */

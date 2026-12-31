@@ -270,7 +270,9 @@ describe("AI result processing", () => {
     await expect(processor.process(JSON.stringify({
       ...event,
       customer_id: "not-a-uuid",
-    }))).rejects.toThrow();
+      // TD-17 (M11.8): trước đây ném lỗi → SQS giao lại mãi. Nay kết thúc bình
+      // thường (job xoá message); ID không phải UUID nên không ghi được REJECTED.
+    }))).resolves.toBeUndefined();
     expect(pool.query).not.toHaveBeenCalled();
   });
 
@@ -290,7 +292,7 @@ describe("AI result processing", () => {
       occurred_at: "2026-10-21T03:00:00Z",
       content: "Chốt A12 màu đen size M 2 cái",
       intent: event.intent,
-    }))).rejects.toThrow();
+    }))).resolves.toBeUndefined();
     expect(pool.query).not.toHaveBeenCalled();
   });
 });
