@@ -317,6 +317,8 @@ export const ordersApi = {
     merchantId?: string;
     status?: string;
     source?: string;
+    /** Chỉ đơn của một phiên live. */
+    livestreamId?: string;
     limit?: number;
   } = {}) =>
     call<{ items: OrderListItem[] }>(`/orders${queryString(filter)}`).then(

@@ -34,7 +34,7 @@ const TEST_MERCHANT: User = {
   shopName: "Shop Test",
 };
 
-describe("Livestream Comments Endpoints - API Tests", () => {
+describe("Kiểm thử API các endpoint bình luận livestream", () => {
   let mockRepo: InMemoryLivestreamRepository;
   let mockCommentRepo: InMemoryLivestreamCommentRepository;
   let mockAuthRepo: IAuthRepository;
@@ -94,7 +94,7 @@ describe("Livestream Comments Endpoints - API Tests", () => {
     createdSessionId = res.body.id;
   });
 
-  describe("GET /api/livestreams/:id/comments", () => {
+  describe("GET /api/livestreams/:id/comments - Lấy bình luận", () => {
     it("trả về 404 nếu phiên livestream không tồn tại", async () => {
       const res = await request(app).get(
         "/api/livestreams/00000000-0000-0000-0000-000000000000/comments"
@@ -114,7 +114,7 @@ describe("Livestream Comments Endpoints - API Tests", () => {
     });
   });
 
-  describe("POST /api/livestreams/:id/comments", () => {
+  describe("POST /api/livestreams/:id/comments - Tạo bình luận", () => {
     it("trả về 401 Unauthorized nếu chưa đăng nhập (thiếu Bearer token)", async () => {
       const res = await request(app)
         .post(`/api/livestreams/${createdSessionId}/comments`)

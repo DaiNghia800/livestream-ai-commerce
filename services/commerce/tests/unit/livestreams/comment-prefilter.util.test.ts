@@ -4,12 +4,12 @@ import {
   resetAntiFloodCache,
 } from "../../../src/modules/livestream/utils/comment-prefilter.util.js";
 
-describe("Comment Pre-filter Utility Unit Tests", () => {
+describe("Kiểm thử đơn vị tiện ích lọc bình luận", () => {
   beforeEach(() => {
     resetAntiFloodCache();
   });
 
-  describe("Role Filter", () => {
+  describe("Lọc theo vai trò", () => {
     it("từ chối comment nếu vai trò là host (chủ shop)", () => {
       const result = evaluateCommentForSqs({
         userId: "host-1",
@@ -40,7 +40,7 @@ describe("Comment Pre-filter Utility Unit Tests", () => {
     });
   });
 
-  describe("Length & Character Validation", () => {
+  describe("Kiểm tra độ dài và ký tự", () => {
     it("từ chối comment chỉ có 1 ký tự hoặc rỗng", () => {
       expect(
         evaluateCommentForSqs({ content: "a", role: "buyer" }).reason
@@ -75,7 +75,7 @@ describe("Comment Pre-filter Utility Unit Tests", () => {
     });
   });
 
-  describe("Laughter & Spam Repeated Characters", () => {
+  describe("Chuỗi cười và ký tự lặp có dấu hiệu spam", () => {
     it("từ chối các chuỗi tiếng cười phổ biến (kkk, haha, hihi)", () => {
       expect(
         evaluateCommentForSqs({ content: "kkkkk", role: "buyer" }).reason
@@ -101,7 +101,7 @@ describe("Comment Pre-filter Utility Unit Tests", () => {
     });
   });
 
-  describe("Technical Stream Complaints", () => {
+  describe("Phàn nàn về chất lượng đường truyền", () => {
     it("từ chối phàn nàn đường truyền (mờ, giật lag, mất tiếng)", () => {
       expect(
         evaluateCommentForSqs({ content: "mờ quá shop ơi", role: "buyer" }).reason
@@ -115,7 +115,7 @@ describe("Comment Pre-filter Utility Unit Tests", () => {
     });
   });
 
-  describe("Purchase Candidate Signal Gate", () => {
+  describe("Lọc tín hiệu có khả năng mua hàng", () => {
     it("từ chối chat xã giao, khen ngợi không chứa bất kỳ tín hiệu mua hàng nào", () => {
       expect(
         evaluateCommentForSqs({ content: "chào shop", role: "buyer" }).reason
@@ -162,7 +162,7 @@ describe("Comment Pre-filter Utility Unit Tests", () => {
     });
   });
 
-  describe("Anti-flood User Deduplication", () => {
+  describe("Chống spam bằng cách loại trùng người dùng", () => {
     it("chặn bình luận trùng lặp từ cùng 1 user trong 2 giây", () => {
       const t0 = 100000;
       const res1 = evaluateCommentForSqs(

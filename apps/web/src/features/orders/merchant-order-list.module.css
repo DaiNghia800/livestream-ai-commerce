@@ -44,6 +44,32 @@
   max-width: 62ch;
 }
 
+/* Đang xem đơn của MỘT phiên: tên phiên + đường quay lại. */
+.session strong {
+  color: var(--color-text);
+}
+
+.sessionLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.sessionLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sessionLinks a:hover {
+  text-decoration: underline;
+}
+
 /*
  * Chấm trạng thái kết nối.
  *

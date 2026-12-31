@@ -6,7 +6,7 @@ import { InMemoryIvsChatService } from "../../../src/shared/ivs/ivs-chat.service
 
 const VALID_MERCHANT_ID = "a0000000-0000-0000-0000-000000000001";
 
-describe("Livestream IVS Chat Endpoints - API Tests", () => {
+describe("Kiểm thử API các endpoint IVS Chat của livestream", () => {
   let mockRepo: InMemoryLivestreamRepository;
   let mockChatService: InMemoryIvsChatService;
   let app: ReturnType<typeof createApp>;
@@ -39,7 +39,7 @@ describe("Livestream IVS Chat Endpoints - API Tests", () => {
     createdSessionId = res.body.id;
   });
 
-  describe("GET /api/livestreams/:id/chat-config", () => {
+  describe("GET /api/livestreams/:id/chat-config - Lấy cấu hình chat", () => {
     it("trả về thông tin phòng chat mới tạo nếu chưa có", async () => {
       const res = await request(app)
         .get(`/api/livestreams/${createdSessionId}/chat-config`);
@@ -74,7 +74,7 @@ describe("Livestream IVS Chat Endpoints - API Tests", () => {
     });
   });
 
-  describe("POST /api/livestreams/:id/chat-token", () => {
+  describe("POST /api/livestreams/:id/chat-token - Tạo mã chat", () => {
     it("cấp token chat cho HOST kèm đầy đủ thông tin", async () => {
       const res = await request(app)
         .post(`/api/livestreams/${createdSessionId}/chat-token`)

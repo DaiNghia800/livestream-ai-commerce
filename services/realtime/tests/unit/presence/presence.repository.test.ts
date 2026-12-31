@@ -4,14 +4,14 @@ import {
   RedisPresenceRepository,
 } from "../../../src/modules/presence/presence.repository.js";
 
-describe("PresenceRepository Unit Tests", () => {
+describe("Kiểm thử đơn vị PresenceRepository", () => {
   beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   describe("InMemoryPresenceRepository", () => {
-    it("registers viewers and tracks peak viewer count", async () => {
+    it("ghi nhận người xem và theo dõi số người xem cao nhất", async () => {
       const repo = new InMemoryPresenceRepository();
       expect(repo.isAvailable()).toBe(true);
 
@@ -29,7 +29,7 @@ describe("PresenceRepository Unit Tests", () => {
       expect(r3.peakViewers).toBe(2);
     });
 
-    it("prunes silent viewers who exceed timeoutMs", async () => {
+    it("loại người xem im lặng quá thời gian timeoutMs", async () => {
       const repo = new InMemoryPresenceRepository();
       const now = Date.now();
       vi.spyOn(Date, "now").mockReturnValue(now);
@@ -46,7 +46,7 @@ describe("PresenceRepository Unit Tests", () => {
       expect(stats.peakViewers).toBe(1); // Peak remains recorded
     });
 
-    it("leave removes viewer immediately and updates count", async () => {
+    it("leave xóa người xem ngay lập tức và cập nhật số lượng", async () => {
       const repo = new InMemoryPresenceRepository();
       await repo.heartbeat("live-1", "viewer-1");
       await repo.heartbeat("live-1", "viewer-2");
@@ -63,7 +63,7 @@ describe("PresenceRepository Unit Tests", () => {
       expect(after.viewerCount).toBe(1);
     });
 
-    it("handles leave and getViewers gracefully on empty or non-existent session", async () => {
+    it("xử lý leave và getViewers khi phiên rỗng hoặc không tồn tại", async () => {
       const repo = new InMemoryPresenceRepository();
       const stats = await repo.getViewers("non-existent");
       expect(stats.viewerCount).toBe(0);
@@ -73,7 +73,7 @@ describe("PresenceRepository Unit Tests", () => {
       expect(leaveStats.viewerCount).toBe(0);
     });
 
-    it("disconnect resets all sessions", async () => {
+    it("disconnect xóa trạng thái của tất cả phiên", async () => {
       const repo = new InMemoryPresenceRepository();
       await repo.heartbeat("live-1", "v-1");
       await repo.disconnect();
@@ -84,12 +84,12 @@ describe("PresenceRepository Unit Tests", () => {
   });
 
   describe("RedisPresenceRepository", () => {
-    it("handles Redis event listeners and retryStrategy", () => {
+    it("xử lý listener sự kiện Redis và retryStrategy", () => {
       const repo = new RedisPresenceRepository("redis://127.0.0.1:6379");
       expect(repo).toBeDefined();
     });
 
-    it("falls back to in-memory repository when Redis is offline or errors", async () => {
+    it("chuyển sang repository trong bộ nhớ khi Redis ngoại tuyến hoặc gặp lỗi", async () => {
       const fallback = new InMemoryPresenceRepository();
       const fallbackSpy = vi.spyOn(fallback, "heartbeat");
 
@@ -111,7 +111,7 @@ describe("PresenceRepository Unit Tests", () => {
       expect(leaveResult.viewerCount).toBe(0);
     });
 
-    it("executes sliding window pipeline commands when Redis client is available", async () => {
+    it("chạy các lệnh pipeline sliding window khi Redis khả dụng", async () => {
       const mockPipeline = {
         zadd: vi.fn().mockReturnThis(),
         zremrangebyscore: vi.fn().mockReturnThis(),
@@ -196,7 +196,7 @@ describe("PresenceRepository Unit Tests", () => {
       expect(mockRedis.quit).toHaveBeenCalled();
     });
 
-    it("falls back to in-memory if pipeline.exec returns null or throws", async () => {
+    it("chuyển sang bộ nhớ nếu pipeline.exec trả về null hoặc ném lỗi", async () => {
       const mockPipeline = {
         zadd: vi.fn().mockReturnThis(),
         zremrangebyscore: vi.fn().mockReturnThis(),
@@ -251,7 +251,7 @@ describe("PresenceRepository Unit Tests", () => {
       expect(mockRedis.disconnect).toHaveBeenCalled();
     });
 
-    it("does not update peak when current viewerCount is lower than existing peak", async () => {
+    it("không cập nhật số đỉnh khi số người xem hiện tại thấp hơn số đỉnh đã có", async () => {
       const mockPipeline = {
         zadd: vi.fn().mockReturnThis(),
         zremrangebyscore: vi.fn().mockReturnThis(),

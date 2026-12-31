@@ -7,7 +7,7 @@ import {
   ProhibitedCommentError,
 } from "../../../src/modules/livestream/services/livestream-comment.service.js";
 
-describe("LivestreamCommentController Unit Tests", () => {
+describe("Kiểm thử đơn vị LivestreamCommentController", () => {
   let mockService: any;
   let controller: LivestreamCommentController;
   let mockReq: Partial<Request>;
@@ -32,7 +32,7 @@ describe("LivestreamCommentController Unit Tests", () => {
     };
   });
 
-  describe("getComments", () => {
+  describe("Lấy bình luận", () => {
     it("trả về 400 nếu query params không hợp lệ", async () => {
       mockReq = {
         params: { id: "live-1" },
@@ -111,7 +111,7 @@ describe("LivestreamCommentController Unit Tests", () => {
     });
   });
 
-  describe("createComment", () => {
+  describe("Tạo bình luận", () => {
     it("trả về 400 nếu body không hợp lệ (thiếu userId hoặc content trống)", async () => {
       mockReq = {
         params: { id: "live-1" },

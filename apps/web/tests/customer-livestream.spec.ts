@@ -18,7 +18,15 @@ test.beforeEach(async ({ page }, testInfo) => {
     (window as unknown as { __IS_E2E__?: boolean }).__IS_E2E__ = true;
     localStorage.setItem("is_e2e_test", "1");
   });
-  if (!testInfo.title.includes("guest") && !testInfo.title.includes("must log in") && !testInfo.title.includes("unauthenticated")) {
+  const unauthenticatedTestTitle = [
+    "guest",
+    "must log in",
+    "unauthenticated",
+    "khách cần đăng nhập",
+    "hộp thoại xác thực",
+  ].some((keyword) => testInfo.title.toLowerCase().includes(keyword));
+
+  if (!unauthenticatedTestTitle) {
     await page.addInitScript(() => {
       localStorage.setItem("access_token", "e2e-valid-customer-jwt");
       localStorage.setItem("user_role", "customer");
@@ -35,7 +43,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   }
 });
 
-test("customer livestream page renders header, player, pinned product and chat", async ({
+test("trang livestream dành cho khách hiển thị tiêu đề, trình phát, sản phẩm ghim và chat", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -103,7 +111,7 @@ test("customer livestream page renders header, player, pinned product and chat",
   expect(consoleErrors).toEqual([]);
 });
 
-test("customer product detail modal opens and closes properly", async ({
+test("hộp thoại chi tiết sản phẩm mở và đóng đúng cách", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -137,7 +145,7 @@ test("customer product detail modal opens and closes properly", async ({
   expect(consoleErrors).toEqual([]);
 });
 
-test("customer livestream UX improvements (urgency, countdown, viewing indicators, like effects)", async ({
+test("trải nghiệm livestream có thông báo khẩn cấp, đếm ngược, chỉ báo lượt xem và hiệu ứng thích", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -197,7 +205,7 @@ test("customer livestream UX improvements (urgency, countdown, viewing indicator
   expect(consoleErrors).toEqual([]);
 });
 
-test("customer mobile sticky product bar displays and functions on small screen", async ({
+test("thanh sản phẩm ghim trên điện thoại hiển thị và hoạt động ở màn hình nhỏ", async ({
   page,
 }) => {
   // Set viewport to mobile
@@ -219,7 +227,7 @@ test("customer mobile sticky product bar displays and functions on small screen"
   await expect(commentInput).toHaveValue(/Chốt.*(?:Mã 1|A001).*x1/i);
 });
 
-test("floating in-video pinned product card allows instant purchase without scrolling", async ({
+test("thẻ sản phẩm ghim nổi trên video cho phép mua nhanh mà không cần cuộn trang", async ({
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -263,7 +271,7 @@ test("floating in-video pinned product card allows instant purchase without scro
   expect(consoleErrors).toEqual([]);
 });
 
-test("tiktok-style horizontal product carousel displays multiple products and supports quick syntax fill", async ({
+test("băng chuyền sản phẩm ngang kiểu TikTok hiển thị nhiều sản phẩm và hỗ trợ điền nhanh cú pháp", async ({
   page,
 }, testInfo) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -296,7 +304,7 @@ test("tiktok-style horizontal product carousel displays multiple products and su
   expect(consoleErrors).toEqual([]);
 });
 
-test("in-live quick order modal dialog opens cleanly without horizontal overflow or duplicate buttons", async ({
+test("hộp thoại đặt hàng nhanh trong livestream mở gọn, không tràn ngang hoặc lặp nút", async ({
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -338,7 +346,7 @@ test("in-live quick order modal dialog opens cleanly without horizontal overflow
   expect(consoleErrors).toEqual([]);
 });
 
-test("customer must log in with real account to comment, add to cart, and order", async ({
+test("khách cần đăng nhập tài khoản để bình luận, thêm vào giỏ và đặt hàng", async ({
   page,
 }, testInfo) => {
   test.slow();
@@ -413,7 +421,7 @@ test("customer must log in with real account to comment, add to cart, and order"
   }
 });
 
-test("customer live auth dialog supports unauthenticated quick registration without guest mode", async ({
+test("hộp thoại xác thực khi xem livestream hỗ trợ đăng ký nhanh mà không cần chế độ khách", async ({
   page,
 }, testInfo) => {
   await page.route("**/api/auth/register", async (route) => {
@@ -480,7 +488,7 @@ test("customer live auth dialog supports unauthenticated quick registration with
   await expect(page.locator("input[placeholder*='Cú pháp']")).toBeVisible();
 });
 
-test("customer can add products to personal cart and checkout multi-item order", async ({
+test("khách có thể thêm sản phẩm vào giỏ cá nhân và thanh toán đơn nhiều mặt hàng", async ({
   page,
 }) => {
   await page.goto("/");
@@ -519,7 +527,7 @@ test("customer can add products to personal cart and checkout multi-item order",
   await expect(liveCheckout.getByText(/Áo sơ mi Linen/i)).toBeVisible();
 });
 
-test("personal cart accumulates same variant and keeps distinct variants separate", async ({
+test("giỏ cá nhân cộng dồn cùng biến thể và giữ riêng các biến thể khác nhau", async ({
   page,
 }) => {
   const consoleErrors = collectConsoleErrors(page);
@@ -554,7 +562,7 @@ test("personal cart accumulates same variant and keeps distinct variants separat
   expect(consoleErrors).toEqual([]);
 });
 
-test("real live session shows actual viewerCount starting from 1 and updates within 3s polling", async ({
+test("phiên livestream thật hiển thị viewerCount từ 1 và cập nhật sau mỗi chu kỳ thăm dò 3 giây", async ({
   page,
 }) => {
   const liveId = "22222222-2222-4222-8222-222222222222";
@@ -644,7 +652,7 @@ test("real live session shows actual viewerCount starting from 1 and updates wit
   await expect(counter).toHaveText("2", { timeout: 5000 });
 });
 
-test("clarification event for same product keeps active AI hold popup visible", async ({
+test("sự kiện yêu cầu làm rõ cùng sản phẩm vẫn giữ cửa sổ giữ hàng AI đang hoạt động", async ({
   page,
 }, testInfo) => {
   await page.goto("/");

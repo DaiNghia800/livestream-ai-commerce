@@ -842,6 +842,7 @@ export class OrderLifecycleService {
     merchantId?: string;
     status?: string;
     source?: string;
+    livestreamId?: string;
     limit?: number;
   }): Promise<unknown[]> {
     const client = await this.pool.connect();
