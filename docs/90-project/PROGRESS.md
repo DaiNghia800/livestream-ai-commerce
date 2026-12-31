@@ -157,3 +157,4 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 | 2026-12-24 | Leader duyệt kế hoạch Project 1, thêm M12–M16; cập nhật TD-20 (cột `response_payload` không tồn tại) | — |
 | 2026-12-24 | M13.2 model mặc định, key từ SSM, `--rest`; M13.3 bộ 38 comment có nhãn (nhãn chờ leader soát), mới đo regex: đúng 18/38, tạo nhầm 3 đơn, sót 12 đơn | 1152 passed |
 | 2026-12-24 | M12.4 tạo issue #110–#113 | — |
+| 2026-12-31 | Leader duyệt kế hoạch tới 5/1: giữ ECS + Lambda, thêm Route 53, công tắc cho #110, thử lại rate limit qua SQS. Xong phần code: `AI_ORDER_RECOVERY_ENABLED` (Commerce) và retry `ai_rate_limit` (worker). Chưa deploy | worker 1162 passed; Commerce xem CI của PR |

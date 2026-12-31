@@ -120,7 +120,9 @@ def parse_purchase_intent(
         return _ground_ai_result(ai_result, regex_result)
     except AIRestFallbackError as fb:
         logger.warning("AI unavailable (%s), falling back to regex", fb.error_type)
-        return _fallback_ai_unavailable(regex_result)
+        fallback = _fallback_ai_unavailable(regex_result)
+        fallback["ai_error_type"] = fb.error_type
+        return fallback
 
 
 def _fallback_ai_unavailable(regex_result: dict) -> dict:

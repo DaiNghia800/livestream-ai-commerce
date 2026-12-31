@@ -117,7 +117,7 @@ return {`batchItemFailures`: [...]}   SQS chỉ giao lại các message trong da
 - Envelope `ai-worker.intent-result` gồm `schema_name`, `schema_version`, `event_id`, `comment_id`, `session_id`, `customer_id`, `source_schema_version`, `occurred_at`, `content`, `intent`. Không có `error_type`, nên Commerce không phân biệt được kết quả fallback `ai_unavailable` (chỉ thấy `needs_clarification` + `uncertain_intent`).
 - Publish trước, xác nhận sau: nếu Lambda chết sau khi publish thì message được giao lại và publish lần nữa. Đây là at-least-once, Commerce phải dedupe theo `event_id`.
 - Lỗi input (`invalid_input`) cũng nằm trong `batchItemFailures`, nên message hỏng sẽ được giao lại tới khi hết `maxReceiveCount`; có tới DLQ hay không phụ thuộc cấu hình queue ở `infra/` (TD-13).
-- `ai_unavailable` là lỗi "thông tin": kết quả vẫn được publish và message được xác nhận.
+- `ai_unavailable` là lỗi "thông tin": kết quả vẫn được publish và message được xác nhận. Ngoại lệ: nguyên nhân là `ai_rate_limit` và message mới được giao lần 1 hoặc 2 thì handler chưa publish, đặt visibility 10 s rồi 15 s (`ChangeMessageVisibility`) và trả message về SQS (ADR-01, bổ sung 2026-12-31).
 
 ### 4.2 Worker local (`sqs_worker.py`)
 ```text
@@ -152,7 +152,7 @@ Hành vi lỗi AI phụ thuộc client (mục 2):
 | `empty_content` | `content` rỗng sau `strip()` | — | — | `status=error` | `invalid_input` → giao lại |
 | `ai_timeout` | hết thời gian chờ / hết ngân sách retry | ném lên | fallback regex | SDK: `status=error`; REST: `ai_unavailable` | `transient` → giao lại (chỉ xảy ra với SDK) |
 | `ai_network` | lỗi kết nối, lỗi giao tiếp lạ | ném lên | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
-| `ai_rate_limit` | HTTP 429 / `RESOURCE_EXHAUSTED`; với REST còn do bộ giới hạn trong process (`GEMINI_MIN_INTERVAL_SECONDS`, TD-12) | ném lên (sau retry) | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
+| `ai_rate_limit` | HTTP 429 / `RESOURCE_EXHAUSTED`; với REST còn do bộ giới hạn trong process (`GEMINI_MIN_INTERVAL_SECONDS`, TD-12) | ném lên (sau retry) | fallback regex | như trên, kèm `ai_error_type` nội bộ | `transient` → giao lại; REST tối đa 2 lần, lần giao thứ 3 thì publish `needs_clarification` |
 | `ai_transient` | HTTP 408 / 5xx | ném lên (sau retry) | fallback regex | như trên | `transient` → giao lại (chỉ SDK) |
 | `ai_invalid_response` | JSON/schema AI trả về sai | ném lên | fallback regex | như trên | `technical` → giao lại (chỉ SDK) |
 | `ai_authentication` | HTTP 401 / 403 | ném lên | **ném lên** | `status=error` | `technical` → giao lại (TD-13) |
@@ -173,6 +173,7 @@ Chỉ ghi quyết định đã có người duyệt hoặc đã merge. Quyết �
 - **Bối cảnh:** Lambda ZIP không có SDK nên chỉ chạy được `gemini_rest` (D-01). Client này chỉ gọi 1 lần, không retry. Retry khi 429 làm tăng chi phí và độ trễ, còn DLQ chưa được kiểm chứng (TD-13), nên ném lỗi tạm thời ra để SQS giao lại là rủi ro.
 - **Quyết định:** với `gemini_rest`, `ai_timeout`, `ai_network`, `ai_rate_limit`, `ai_transient`, `ai_invalid_response` chuyển thành `AIRestFallbackError`; `parse_intent` dùng kết quả regex, hạ `purchase_candidate` xuống `needs_clarification` (+ `uncertain_intent`) và gắn `error_type="ai_unavailable"`. `ai_configuration`, `ai_authentication` vẫn ném lên. Client SDK giữ hành vi cũ (ném mọi lỗi).
 - **Hệ quả:** comment được trả lời nhanh, không tạo đơn sai khi AI vắng mặt (D-04), nhưng khách có thể bị hỏi lại thay vì chốt được. Hành vi local (SDK) và Lambda (REST) khác nhau với cùng một lỗi (mục 5). Envelope kết quả chưa mang `ai_unavailable` sang Commerce (mục 4.1). Test: `tests/test_ai_unavailable.py`.
+- **Bổ sung (leader duyệt 2026-12-31, PR của M13):** riêng `ai_rate_limit` được thử lại qua SQS trước khi hỏi lại khách, vì hết lượt gọi là lỗi tự hết theo thời gian. Lần giao 1 và 2 chờ 10 s và 15 s, tổng khoảng 25 s vì trang khách ngừng tự kiểm tra sau 60 s; lần giao 3 trả lời bằng regex như cũ. Không đổi được visibility thì trả lời ngay, không chờ theo mặc định của queue. Điều kiện hạ tầng: `maxReceiveCount` > 3, Lambda có quyền `sqs:ChangeMessageVisibility`. Test: `test_lambda_handler.py::test_rate_limited_*`.
 
 ### ADR-02. Bỏ cache kết quả trong `gemini_rest`
 - **Trạng thái:** đã merge, commit `941c89f`, PR #90.

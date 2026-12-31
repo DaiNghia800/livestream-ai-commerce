@@ -496,3 +496,81 @@ def test_ssm_failure_keeps_regex_comments_working_and_hides_details(
     ssm.get_parameter.side_effect = None
     adapter.handler({"Records": [record()]}, None)
     assert ssm.get_parameter.call_count == 2  # retried on the next invocation
+
+
+def rate_limited_record(attempt, message_id="sqs-001", content="lấy A12 2 cái"):
+    return dict(
+        record(comment(content), message_id),
+        receiptHandle=f"handle-{message_id}",
+        eventSourceARN="arn:aws:sqs:ap-southeast-1:123456789012:comments",
+        attributes={"ApproximateReceiveCount": attempt},
+    )
+
+
+@pytest.fixture
+def rate_limited(adapter, monkeypatch):
+    """Gemini always answers 429; return the fake SQS client."""
+    import parse_intent
+    client = Mock()
+    monkeypatch.setenv("AI_WORKER_USE_AI", "true")
+    monkeypatch.setenv("COMMERCE_RESULT_QUEUE_URL", "https://example.invalid/results")
+    monkeypatch.setattr(adapter, "_create_sqs_client", lambda: client)
+    monkeypatch.setattr(parse_intent, "_try_ai",
+                        Mock(side_effect=parse_intent.AIRestFallbackError("ai_rate_limit")))
+    return client
+
+
+@pytest.mark.parametrize("attempt,delay", [("1", 10), ("2", 15)])
+def test_rate_limited_comment_returns_to_the_queue(adapter, caplog, rate_limited, attempt, delay):
+    response = adapter.handler({"Records": [rate_limited_record(attempt)]}, None)
+
+    assert response == {"batchItemFailures": [{"itemIdentifier": "sqs-001"}]}
+    rate_limited.send_message.assert_not_called()
+    rate_limited.change_message_visibility.assert_called_once_with(
+        QueueUrl="https://sqs.ap-southeast-1.amazonaws.com/123456789012/comments",
+        ReceiptHandle="handle-sqs-001", VisibilityTimeout=delay)
+    entry = json.loads(caplog.records[-1].message)
+    assert (entry["error_type"], entry["failure_kind"], entry["decision"]) == (
+        "ai_rate_limit", "transient", None)
+
+
+@pytest.mark.parametrize("attempt", ["3", "4", "0", "bad", None])
+def test_rate_limited_comment_is_answered_when_retries_are_over(adapter, rate_limited, attempt):
+    response = adapter.handler({"Records": [rate_limited_record(attempt)]}, None)
+
+    assert response == {"batchItemFailures": []}
+    rate_limited.change_message_visibility.assert_not_called()
+    intent = json.loads(rate_limited.send_message.call_args.kwargs["MessageBody"])["intent"]
+    assert intent["decision"] == "needs_clarification"
+    assert not {"error_type", "ai_error_type"} & intent.keys()
+
+
+def test_rate_limited_comment_is_answered_when_it_cannot_be_delayed(
+        adapter, caplog, rate_limited):
+    rate_limited.change_message_visibility.side_effect = RuntimeError("secret arn")
+
+    assert adapter.handler({"Records": [rate_limited_record("1")]}, None) == {
+        "batchItemFailures": []}
+    rate_limited.send_message.assert_called_once()
+    assert "secret arn" not in caplog.text
+
+
+def test_rate_limit_retry_does_not_hold_back_the_rest_of_the_batch(adapter, rate_limited):
+    records = [rate_limited_record("1", "limited"),
+               rate_limited_record("1", "clear", "Chốt A12 2 cái")]
+
+    assert adapter.handler({"Records": records}, None) == {
+        "batchItemFailures": [{"itemIdentifier": "limited"}]}
+    intent = json.loads(rate_limited.send_message.call_args.kwargs["MessageBody"])["intent"]
+    assert intent["decision"] == "purchase_candidate"
+
+
+def test_other_ai_errors_are_answered_without_a_retry(adapter, monkeypatch, rate_limited):
+    import parse_intent
+    monkeypatch.setattr(parse_intent, "_try_ai",
+                        Mock(side_effect=parse_intent.AIRestFallbackError("ai_timeout")))
+
+    assert adapter.handler({"Records": [rate_limited_record("1")]}, None) == {
+        "batchItemFailures": []}
+    rate_limited.change_message_visibility.assert_not_called()
+    rate_limited.send_message.assert_called_once()
