@@ -124,6 +124,7 @@ async function bootstrap() {
       intervalMs: 1500,
       waitTimeSeconds: 2,
       redisService,
+      orderRecoveryEnabled: config.aiOrderRecoveryEnabled,
     }
   );
   // Hai consumer cùng đọc một queue thì tranh message, mỗi bình luận chỉ

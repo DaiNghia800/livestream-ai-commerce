@@ -83,14 +83,15 @@ describe("AiResultsConsumerJob.processSingleMessage – self-heal theo reason_co
     };
   });
 
-  function newJob() {
+  function newJob(orderRecoveryEnabled?: boolean) {
     return new AiResultsConsumerJob(
       mockPool as unknown as Pool,
       mockDraftOrderService as unknown as DraftOrderService,
       mockIvsChatService,
       {
         queueUrl: "https://sqs.ap-southeast-1.amazonaws.com/123/ai-results",
-        customClient: { send: vi.fn() } as unknown as SQSClient,
+        customClient: { send: vi.fn().mockResolvedValue({}) } as unknown as SQSClient,
+        orderRecoveryEnabled,
       }
     );
   }
@@ -115,6 +116,45 @@ describe("AiResultsConsumerJob.processSingleMessage – self-heal theo reason_co
       expect(logged).not.toContain("Self-healed");
     }
   );
+
+  it.each([["uncertain_intent", ["uncertain_intent"]], ["vắng", undefined]])(
+    "tắt order recovery, reason_codes %s: không tạo đơn, vẫn hỏi lại khách (#110)",
+    async (_label, reasonCodes) => {
+      await newJob(false).processSingleMessage({
+        comment_id: "cmt-110",
+        session_id: sessionId,
+        customer_id: customerId,
+        username: "Khách 110",
+        content,
+        intent: { has_intent: true, decision: "needs_clarification", reason_codes: reasonCodes },
+      });
+
+      expect(mockDraftOrderService.createDraftOrder).not.toHaveBeenCalled();
+      expect(mockIvsChatService.sendEvent).toHaveBeenCalledWith(
+        chatRoomArn,
+        "app:order_needs_clarification",
+        expect.objectContaining({ commentId: "cmt-110" })
+      );
+    }
+  );
+
+  it.each([
+    ["mặc định: có chạy", undefined, true],
+    ["bật: có chạy", true, true],
+    ["tắt: không chạy", false, false],
+  ])("job quét bù khi order recovery %s", async (_label, enabled, runs) => {
+    vi.useFakeTimers();
+    const job = newJob(enabled);
+    const reconcile = vi.spyOn(job, "reconcileMissingOrders").mockResolvedValue();
+    try {
+      job.start();
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(reconcile.mock.calls.length > 0).toBe(runs);
+    } finally {
+      job.stop();
+      vi.useRealTimers();
+    }
+  });
 
   it("reason_codes chỉ có uncertain_intent: vẫn self-heal và log không chứa nội dung comment", async () => {
     const marker = "PRIVACYMARK";
