@@ -54,9 +54,9 @@ Nguồn chung: [ARCHITECTURE.md](../00-overview/ARCHITECTURE.md), [PROGRESS.md](
 
 ### 2.1 Kiến trúc tổng thể hệ thống
 
-Hệ thống là một monorepo gồm: `apps/web` (Next.js 16, giao diện khách và người bán), `services/commerce` (Express 4 + TypeScript, sở hữu `commerce_db` trên PostgreSQL), `services/ai-worker` (Python, chạy trên AWS Lambda, không có DB), `services/realtime` (chưa triển khai, chỉ có `.gitkeep`) và `contracts/` (ví dụ contract và fixture sự kiện sai).
+Hệ thống là một monorepo gồm: `apps/web` (Next.js 16, giao diện khách và người bán), `services/commerce` (Express 4 + TypeScript, sở hữu `commerce_db` trên PostgreSQL), `services/ai-worker` (Python, chạy trên AWS Lambda, không có DB), `services/realtime` (Express + Redis: đếm người xem và lượt thích) và `contracts/` (ví dụ contract và fixture sự kiện sai).
 
-Ranh giới service được giữ chặt: worker chỉ nói chuyện với Commerce qua hai hàng đợi SQS — nhận `comment.created` v1 và trả `ai-worker.intent-result` v1 — và không truy cập DB của Commerce. Commerce ghi sự kiện miền vào bảng `outbox_events` trong **cùng transaction** với thay đổi dữ liệu (transactional outbox); vì `services/realtime` chưa có nên khi `REALTIME_EVENTS_URL` không đặt, publisher chỉ ghi log. Gemini chỉ được gọi khi regex không chắc **và** cờ `AI_WORKER_USE_AI` cho phép.
+Ranh giới service được giữ chặt: worker chỉ nói chuyện với Commerce qua hai hàng đợi SQS — nhận `comment.created` v1 và trả `ai-worker.intent-result` v1 — và không truy cập DB của Commerce. Commerce ghi sự kiện miền vào bảng `outbox_events` trong **cùng transaction** với thay đổi dữ liệu (transactional outbox); trên staging `REALTIME_EVENTS_URL` chưa đặt và `services/realtime` chưa có endpoint nhận sự kiện, nên publisher mới chỉ ghi log. Gemini chỉ được gọi khi regex không chắc **và** cờ `AI_WORKER_USE_AI` cho phép.
 
 **Hình 2.1 — Kiến trúc tổng thể**
 ```mermaid
@@ -69,15 +69,53 @@ flowchart LR
     AIW -- "ai-worker.intent-result v1" --> Q2["SQS ket qua"]
     Q2 --> COM
     AIW -. "chi khi duoc phep" .-> GEM["Gemini API"]
-    COM -. "outbox, chua co noi nhan" .-> RT["services realtime - chua trien khai"]
+    WEB -- "nguoi xem, luot thich" --> RT["services realtime - Express va Redis"]
 ```
 
-**Nguồn:** CLAUDE.md gốc, bảng Layout và mục Architecture; ARCHITECTURE mục 1, 4.
+**Hình 2.1b — Triển khai trên AWS staging**
+```mermaid
+flowchart LR
+    U["Trinh duyet: khach, nguoi ban"] --> AMP["Amplify: web Next.js"]
+    U -- "HTTPS /api" --> GW["API Gateway HTTP, 50 req/s, burst 100"]
+    U -- "xem video" --> IVS["Amazon IVS, ap-northeast-1"]
+    U -- "upload anh" --> S3[("S3 anh san pham")]
+    subgraph VPC["VPC, 2 AZ"]
+        LINK["VPC Link + Cloud Map"]
+        subgraph APP["Subnet app, ECS Fargate"]
+            COM["Commerce, 1 task"]
+            RT["Realtime, 1 task"]
+        end
+        subgraph DATA["Subnet data, khong ra Internet"]
+            PG[("RDS PostgreSQL 16")]
+            RD[("ElastiCache Redis")]
+        end
+        NAT["NAT Gateway"]
+    end
+    GW --> LINK
+    LINK -- "/api/v1/realtime" --> RT
+    LINK -- "/api con lai" --> COM
+    COM --> PG
+    COM --> RD
+    RT --> RD
+    COM --> NAT
+    NAT -- "comment.created v1" --> Q1["SQS comments"]
+    Q1 -- "batch 1, toi da 2 song song" --> L["Lambda AI Worker"]
+    Q1 -. "qua 5 lan nhan" .-> D1["DLQ comments"]
+    L -. "chi khi regex khong chac va AI bat" .-> GEM["Gemini API"]
+    L -- "intent-result v1" --> Q2["SQS results"]
+    Q2 -- "Commerce long-poll" --> COM
+    Q2 -. "qua 5 lan nhan" .-> D2["DLQ results"]
+    GH["GitHub Actions, OIDC"] -. "deploy" .-> COM
+    GH -. "deploy" .-> RT
+    GH -. "deploy" .-> L
+```
+
+**Nguồn:** CLAUDE.md gốc, bảng Layout và mục Architecture; ARCHITECTURE mục 1, 4, 8; `infra/terraform/envs/staging`.
 
 **Câu hỏi vấn đáp dự kiến**
 - *Vì sao worker không gọi thẳng API Commerce mà đi qua SQS?* — Tách thời gian sống của hai service: Commerce không phải chờ AI, worker chậm hay lỗi thì message nằm lại trong hàng đợi và được giao lại; worker cũng không cần đường mạng tới Commerce (lý do này được dùng lại để chọn phương án push ở ADR-04).
 - *Worker không có DB thì dedupe khi SQS giao lại ở đâu?* — Ở Commerce, theo `event_id`. Worker publish trước rồi mới xác nhận, nên một comment có thể được publish hai lần (at-least-once, ARCHITECTURE 4.1).
-- *Vì sao chọn Lambda thay vì container chạy liên tục?* — `[CẦN EM DUYỆT]` Dữ kiện có trong repo: worker không trạng thái, không DB, kích hoạt theo sự kiện SQS và báo lỗi theo từng record bằng `batchItemFailures`; Docker image của worker chỉ là CLI demo offline. Repo không có ADR ghi lý do gốc của việc chọn Lambda (quyết định có từ trước Project 1) — lý do gốc: [EM ĐIỀN].
+- *Vì sao chọn Lambda thay vì container chạy liên tục?* — `[CẦN EM DUYỆT]` Dữ kiện có trong repo: worker không trạng thái, không DB, kích hoạt theo sự kiện SQS và báo lỗi theo từng record bằng `batchItemFailures`; Docker image của worker chỉ là CLI demo offline. Lý do giữ lựa chọn này và so sánh với Kubernetes nằm ở ADR-05 (2026-12-31). Lý do gốc lúc chọn Lambda, trước Project 1: [EM ĐIỀN].
 
 ### 2.2 Kiến trúc bên trong AI Worker
 
@@ -165,7 +203,7 @@ flowchart TD
 
 ---
 
-## Chương 4. Quyết định kiến trúc (ADR-01..04) và đánh đổi
+## Chương 4. Quyết định kiến trúc (ADR-01..05) và đánh đổi
 
 Mỗi ADR được trình bày theo: bối cảnh → quyết định → được gì → mất gì → trạng thái. Toàn văn ở ARCHITECTURE mục 6; test `test_every_adr_links_to_a_commit_or_pr` bắt buộc mỗi ADR dẫn tới commit hoặc PR.
 
@@ -202,12 +240,16 @@ Mỗi ADR được trình bày theo: bối cảnh → quyết định → đư�
 | Kích thước payload | không ảnh hưởng | ~36 KB cho 200 SKU × 3 mã; cần trần và quy tắc khi vượt |
 | Nhất quán | danh mục lệch tối đa 60 s, rỗng khi Commerce lỗi | ảnh chụp lúc nhận comment; Commerce vẫn kiểm lại bằng `resolveAnalyzedSku` |
 
+*Bổ sung 2026-12-31:* riêng `ai_rate_limit` được trả về SQS để thử lại trước khi hỏi khách. Lần giao 1 chờ 10 giây, lần giao 2 chờ 15 giây, lần giao 3 trả lời bằng regex như cũ. Lý do: hết lượt gọi là lỗi tự hết theo thời gian, và queue đã có DLQ với `maxReceiveCount` 5.
+
 **Hình 4.1 — Luồng fallback của ADR-01**
 ```mermaid
 flowchart TD
     A["gemini_rest goi 1 lan"] --> B{"Co loi?"}
     B -- "khong" --> OK["Ket qua AI, doi chieu bang chung, apply_decision"]
-    B -- "timeout, network, 429, 5xx, JSON sai" --> F["AIRestFallbackError"]
+    B -- "429, lan giao 1 hoac 2" --> Q["Tra ve SQS, cho 10 s roi 15 s"]
+    Q --> A
+    B -- "429 lan giao 3, timeout, network, 5xx, JSON sai" --> F["AIRestFallbackError"]
     B -- "401, 403, cau hinh" --> E["Nem len: status error"]
     F --> R["Ket qua regex"]
     R --> H{"purchase_candidate?"}
@@ -218,7 +260,8 @@ flowchart TD
 **Nguồn:** ARCHITECTURE mục 6; DEFECTS D-01, D-03, D-04, D-13; TECH_DEBT TD-10..TD-14.
 
 **Câu hỏi vấn đáp dự kiến**
-- *ADR-01: tại sao không retry như client SDK?* — Retry khi 429 làm tăng chi phí và độ trễ, còn ném lỗi ra để SQS giao lại thì rủi ro vì DLQ chưa được kiểm chứng (TD-13). Hạ mức về `needs_clarification` an toàn hơn: tệ nhất khách bị hỏi lại.
+- *ADR-01: tại sao không retry như client SDK?* — Retry ngay trong Lambda thì vừa giữ máy chờ vừa dễ dính 429 tiếp. Vì vậy chỉ 429 được thử lại, và thử qua SQS: message nằm trong queue chứ không giữ Lambda. Hết lượt thử thì hạ về `needs_clarification`: tệ nhất khách bị hỏi lại, không có đơn sai.
+- *ADR-05: sao không dùng Kubernetes?* — Chỉ có hai service chạy liên tục, chưa đủ để bù công vận hành một cụm. ECS Fargate vẫn chạy container chuẩn nên sau này chuyển sang EKS được.
 - *ADR-03: khi nào nên chuyển sang AI-first?* — Khi tỷ lệ comment hợp lệ bị hỏi lại vì diễn đạt lạ đủ lớn để đáng chi phí AI. Muốn chuyển phải mở mốc riêng để thiết kế lại guard (ARCHITECTURE ADR-03, mục Hệ quả) và đo lại bảng quyết định; repo hiện chưa có số đo tỷ lệ này.
 - *ADR-04: nếu Commerce từ chối thì sao? Push có rủi ro nhất quán nào?* — Giữ luật định dạng D-13; mã bịa đúng dạng sẽ bị Commerce trả `SKU_NOT_FOUND` và khách thấy "Không nhận ra mã sản phẩm" (đường hỏi lại đã kiểm ở M3.0 bước 1). Rủi ro của push: sản phẩm thêm vào phiên sau khi comment được gửi sẽ không có trong danh sách; Commerce vẫn kiểm lại nên không tạo đơn sai.
 
@@ -418,7 +461,18 @@ flowchart TD
 
 **Những gì chạy được thật:** Lambda ZIP chỉ stdlib (10 module, 25 100 byte nén), import được trong môi trường cô lập kể cả khi bật AI (`test_isolated_zip_with_ai_enabled_routes_to_gemini_rest`); AI bật qua `gemini_rest`; fallback an toàn không bao giờ ra `purchase_candidate`; output thật của worker được hai consumer Commerce xử lý đúng nghiệp vụ trên DB thật (golden 21 pass).
 
-**Những gì chưa:** system test trên staging với SQS/Lambda/Gemini thật (M6) và đo hiệu năng có độ trễ AWS. Đã thay bằng k6 trên Commerce local (Commerce giả lập SQS, số đo không gồm độ trễ AWS) và đo worker offline.
+**Trạng thái staging (2027-01-01):**
+
+| Hạng mục | Trạng thái |
+|---|---|
+| Commerce, Realtime trên ECS | Đang chạy; Deploy run `53154765487` xanh, `/health` trả 200 |
+| Queue, DLQ, Lambda, trigger | Đã vào Terraform (PR #116): 6 tài nguyên được import, không tạo lại |
+| Gemini trên staging | Chưa bật; bật sau khi Lambda có code mới |
+| Test worker | 1162 passed (local, 2027-01-01) |
+| Bộ 38 comment có nhãn, chỉ regex | Đúng 18/38, tạo nhầm 3 đơn, sót 12 đơn (2026-12-24, nhãn chờ leader soát) |
+| Bộ 38 comment, regex + Gemini | Chưa đo |
+
+**Những gì chưa:** system test trên staging với Gemini thật (M13.5) và đo hiệu năng có độ trễ AWS (M15). Đã thay bằng k6 trên Commerce local (Commerce giả lập SQS, số đo không gồm độ trễ AWS) và đo worker offline.
 
 **Nguồn:** TEST_PLAN phụ lục G; KIEM_THU.md bảng "Số liệu chốt" và mục 5; [2026-12-19-night-runs.md](../30-test-execution/2026-12-19-night-runs.md) (mã lượt W4, C10, P1, E1–E4, K1, B1); `gh run view 50645296882`.
 
@@ -431,13 +485,30 @@ flowchart TD
 
 Các mốc dưới đây đã được leader chuyển sang **Hướng mở rộng** ngày 2026-12-19 (PROGRESS "Task tiếp theo"), không làm trước hạn nộp.
 
-- **TD-20 — lỗi đã biết, không sửa** (quyết định leader 2026-12-20). Reconciler "Zero-Drop" của Commerce (`AiResultsConsumerJob`, mỗi 3.5 s) có thể tạo đơn từ comment thô mà worker đã cố ý hỏi lại, khi kết quả AI đến sau 3 s hoặc phiên không có chat room. Severity **Cao** (cùng hậu quả với TD-18), priority **Thấp**: đây là đánh đổi có chủ đích của Zero-Drop — thà tạo nhầm đơn (người bán còn huỷ được) còn hơn mất đơn của khách đã chốt. Hướng làm: ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI (trước mọi nhánh); reconciler chỉ tạo đơn cho comment chưa có kết quả AI sau ngưỡng dài hơn độ trễ worker, hoặc đẩy lại comment vào queue thay vì tự tạo đơn; thêm golden "reconciler chạy trước kết quả AI" (`several-sizes`) trên `livestream_comments` thật.
+- **TD-20 — đã có công tắc tắt trên staging** (2026-12-31, issue #110). `AI_ORDER_RECOVERY_ENABLED=false` tắt cả reconciler và self-heal; mặc định trong code vẫn là `true`. Bối cảnh lúc quyết định 2026-12-20: Reconciler "Zero-Drop" của Commerce (`AiResultsConsumerJob`, mỗi 3.5 s) có thể tạo đơn từ comment thô mà worker đã cố ý hỏi lại, khi kết quả AI đến sau 3 s hoặc phiên không có chat room. Severity **Cao** (cùng hậu quả với TD-18), priority **Thấp**: đây là đánh đổi có chủ đích của Zero-Drop — thà tạo nhầm đơn (người bán còn huỷ được) còn hơn mất đơn của khách đã chốt. Hướng làm: ghi khoá `ai-comment-<id>` ngay khi nhận kết quả AI (trước mọi nhánh); reconciler chỉ tạo đơn cho comment chưa có kết quả AI sau ngưỡng dài hơn độ trễ worker, hoặc đẩy lại comment vào queue thay vì tự tạo đơn; thêm golden "reconciler chạy trước kết quả AI" (`several-sizes`) trên `livestream_comments` thật.
 - **M6 — System test end-to-end trên staging** [cần duyệt]: TD-17, TD-18 đã sửa ở M11.8/M11.7; TD-20 đã chốt không sửa nên phải đưa vào kịch bản như rủi ro đã biết. Không tự chạy `aws` hay deploy.
 - **M8 — Hiệu năng trên staging**: k6 đẩy comment vào staging, đo p50/p95 độ trễ đầu-cuối và tỷ lệ `ai_unavailable` (bản local đã có ở M11.2).
 - **M9 — Chi phí và tải AWS**: reserved concurrency / rate limit chung cho Gemini (TD-12), DLQ + alarm (TD-13); thay đổi `infra/**` chỉ sau khi duyệt.
 - **M10 — ADR-04**: `comment.created` v2 có `catalog_codes`; worker nhận cả v1 và v2; đóng TD-10, TD-11; mã bịa đúng dạng ra `needs_clarification` ở v2.
 - **D-27** (Cao, mở): Commerce lùi về khoá ký JWT mặc định công khai khi thiếu `SECRET_KEY`, chặn chỉ chạy khi `NODE_ENV=production` – đảo thành fail-closed (cần chủ Commerce; đề xuất ở DEFECTS.md).
 - **Ngoài mốc**: sửa D-09 (`sqs_worker` log nhầm lỗi AI thành "Invalid comment event"); D-23 (test integration Commerce phụ thuộc trạng thái DB, cần chủ Commerce); chọn một consumer kết quả ở Commerce (TD-07); đưa `ai_unavailable` vào envelope; đo coverage worker trong CI; tăng biên an toàn nhánh Commerce trên 90%; đưa E2E không stub vào CI.
+
+### 9.1 Nếu tải tăng 10 lần
+
+Các trần dưới đây đọc từ cấu hình; chưa đo trên staging.
+
+| Thứ tự nghẽn | Trần hiện tại | Khi vượt trần | Cách nâng |
+|---|---|---|---|
+| 1. Gemini | 2 Lambda song song, mỗi instance cách 8 giây/lượt, tức khoảng 15 lượt/phút | Message quay lại SQS hai lần, sau đó khách được hỏi lại; không ra đơn sai | Gói trả phí, rồi giảm `GEMINI_MIN_INTERVAL_SECONDS` và tăng `maximum_concurrency` |
+| 2. API Gateway | 50 req/s, burst 100 | Trả 429 cho trình duyệt | Nâng throttling của stage |
+| 3. Pool PostgreSQL | 10 kết nối mỗi task Commerce | Request xếp hàng, p95 tăng | Cho chỉnh kích thước pool, thêm task, rồi mới tới RDS lớn hơn |
+| 4. Outbox | 100 sự kiện mỗi 2 giây | Sự kiện trễ, không mất | Tăng kích thước lượt gửi |
+
+Comment mà regex hiểu được không gọi Gemini nên không bị trần số 1. SQS giữ phần dồn lại: comment bị trễ chứ không mất, và queue giữ message 4 ngày.
+
+Số đo tham khảo ở local (PR #104, chưa merge; k6 chạy cùng máy với server): từ 200 lên 500 người dùng ảo, số request chỉ tăng từ 81,9 lên 105,6 mỗi giây, p95 tăng từ 2,2 lên 5,9 giây, không có request lỗi. Chỗ nghẽn là pool 10 kết nối.
+
+Commerce hiện chạy 1 task. Trước khi tăng số task phải kiểm các job nền khi nhiều task chạy cùng lúc.
 
 **Hình 9.1 — Lộ trình**
 ```mermaid
@@ -456,7 +527,7 @@ flowchart LR
 
 **Câu hỏi vấn đáp dự kiến**
 - *Thứ tự ưu tiên các mốc còn lại?* — `[CẦN EM DUYỆT]` Gợi ý từ dữ kiện: M6 trước vì mọi số hiện có đều không gồm AWS thật; trong M6 phải đo tần suất TD-20 xảy ra để quyết lại priority; M9 (DLQ, TD-13) đi cùng vì nhiều lập luận ở ADR-01 và Chương 3 dựa vào DLQ chưa được kiểm chứng; M10 phụ thuộc chủ Commerce.
-- *Lượng comment tăng 10 lần thì nghẽn đầu tiên ở đâu?* — Rate limit Gemini (TD-12): sau ADR-02 không còn cache, và bộ giới hạn chỉ nằm trong từng process nên nhiều Lambda instance không chia sẻ được hạn mức. Phần không dùng AI rẻ: worker offline xử lý 2157 comment/s trên một tiến trình (B1).
+- *Lượng comment tăng 10 lần thì nghẽn đầu tiên ở đâu?* — Nhánh AI: tối đa khoảng 15 lượt gọi Gemini mỗi phút. Xem mục 9.1.
 - *M10 có rủi ro tương thích ngược thế nào?* — Trong thời gian chuyển đổi, worker phải nhận cả v1 và v2; message v1 còn trong hàng đợi hoặc giao lại sau khi deploy vẫn phải xử lý bằng luật định dạng. Commerce và worker deploy không đồng thời nên contract v2 cần là phần mở rộng tuỳ chọn.
 
 ---
