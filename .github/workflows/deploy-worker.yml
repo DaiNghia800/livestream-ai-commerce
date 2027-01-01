@@ -1,0 +1,57 @@
+name: Deploy AI Worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - "services/ai-worker/**"
+      - ".github/workflows/deploy-worker.yml"
+
+concurrency:
+  group: deploy-worker-staging
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-southeast-1
+  FUNCTION: liveorder-staging-ai-worker
+
+jobs:
+  deploy:
+    # The AWS role only trusts dev
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Test
+        run: |
+          pip install -r services/ai-worker/requirements.txt
+          python -B -m pytest services/ai-worker/tests -q --tb=short
+
+      - name: Build ZIP
+        run: python -B services/ai-worker/scripts/build_lambda_zip.py --output "$RUNNER_TEMP/worker.zip"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update code and verify its hash
+        run: |
+          expected=$(openssl dgst -sha256 -binary "$RUNNER_TEMP/worker.zip" | base64)
+          aws lambda update-function-code --function-name "$FUNCTION" \
+            --zip-file "fileb://$RUNNER_TEMP/worker.zip" --query CodeSha256 --output text
+          aws lambda wait function-updated --function-name "$FUNCTION"
+          actual=$(aws lambda get-function-configuration --function-name "$FUNCTION" --query CodeSha256 --output text)
+          echo "expected=$expected actual=$actual"
+          test "$expected" = "$actual"
