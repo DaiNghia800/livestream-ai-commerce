@@ -208,5 +208,62 @@ Chỉ ghi quyết định đã có người duyệt hoặc đã merge. Quyết �
   | Nhất quán | Danh mục đọc lúc worker xử lý, có thể lệch tối đa 60 s do cache, hoặc rỗng khi Commerce lỗi | Danh mục là ảnh chụp lúc comment được nhận; message giao lại (at-least-once) vẫn mang cùng danh sách. Sản phẩm thêm vào sau comment không có trong danh sách; Commerce vẫn kiểm lại bằng `resolveAnalyzedSku` nên không tạo đơn sai |
 - **Hệ quả:** nếu duyệt, worker không cần mạng tới Commerce, bỏ được `catalogue.py` khỏi luồng Lambda (TD-10), không cần truyền `session_id` cho việc lấy danh mục (TD-11). Contract mới cần cập nhật `contracts/examples/`, `process_comment` chấp nhận cả v1 và v2 trong thời gian chuyển đổi, Commerce sửa `sqs.service.ts` và `livestream-comment.service.ts`. Nếu không duyệt: giữ luật định dạng; mã bịa đúng dạng để Commerce trả `SKU_NOT_FOUND`.
 
+### ADR-05. Chạy Commerce và Realtime trên ECS Fargate, AI Worker trên Lambda; không dùng Kubernetes
+- **Trạng thái:** leader duyệt giữ stack này ngày 2026-12-31. Hạ tầng đưa vào Terraform: phần worker ở PR #116.
+- **Bối cảnh:** hai loại tải khác nhau. Commerce và Realtime phục vụ HTTP liên tục; Commerce còn chạy job nền (hết hạn đơn, outbox, đọc kết quả AI) và giữ pool kết nối PostgreSQL. AI Worker không trạng thái, không có DB, chỉ chạy khi có comment.
+- **Quyết định:** dịch vụ chạy liên tục dùng ECS Fargate; worker dùng Lambda kích hoạt từ SQS. Giữ Express, không thêm FastAPI hay Kubernetes.
+
+  | Phương án | Được | Mất |
+  |---|---|---|
+  | ECS Fargate + Lambda (đã chọn) | Không quản lý máy chủ; worker tự tăng theo queue và không tốn tiền compute khi không có comment; lỗi được giao lại theo từng message | Hai cách deploy; Lambda có cold start và giới hạn thời gian chạy |
+  | Kubernetes (EKS) | Một nền tảng cho mọi service, tuỳ biến cao | Thêm phí control plane và công vận hành cụm, trong khi chỉ có 2 service chạy liên tục |
+  | Đưa cả Commerce lên Lambda | Không tốn compute khi rảnh | Job nền phải tách ra; nhiều instance dễ làm cạn kết nối PostgreSQL |
+- **Hệ quả:** hai workflow deploy riêng. Đổi biến môi trường của Commerce cần `terraform apply` rồi chạy lại workflow Deploy, vì ECS service bỏ qua thay đổi `task_definition`. Xem lại quyết định này khi số service chạy liên tục tăng nhiều hoặc cần chạy ngoài AWS.
+
 ## 7. Hạn chế đã biết
 TD-10, TD-11, TD-12, TD-13, TD-14 trong [docs/40-defects/TECH_DEBT.md](../40-defects/TECH_DEBT.md).
+
+## 8. Hệ thống trên AWS staging
+Nguồn: `infra/terraform/envs/staging` và các module nó gọi. Amplify, bucket ảnh và IVS không do Terraform này tạo.
+
+```mermaid
+flowchart LR
+    U["Trinh duyet: khach, nguoi ban"] --> AMP["Amplify: web Next.js"]
+    U -- "HTTPS /api" --> GW["API Gateway HTTP, 50 req/s, burst 100"]
+    U -- "xem video" --> IVS["Amazon IVS, ap-northeast-1"]
+    U -- "upload anh" --> S3[("S3 anh san pham")]
+    subgraph VPC["VPC, 2 AZ"]
+        LINK["VPC Link + Cloud Map"]
+        subgraph APP["Subnet app, ECS Fargate"]
+            COM["Commerce, 1 task"]
+            RT["Realtime, 1 task"]
+        end
+        subgraph DATA["Subnet data, khong ra Internet"]
+            PG[("RDS PostgreSQL 16")]
+            RD[("ElastiCache Redis")]
+        end
+        NAT["NAT Gateway"]
+    end
+    GW --> LINK
+    LINK -- "/api/v1/realtime" --> RT
+    LINK -- "/api con lai" --> COM
+    COM --> PG
+    COM --> RD
+    RT --> RD
+    COM --> NAT
+    NAT -- "comment.created v1" --> Q1["SQS comments"]
+    Q1 -- "batch 1, toi da 2 song song" --> L["Lambda AI Worker"]
+    Q1 -. "qua 5 lan nhan" .-> D1["DLQ comments"]
+    L -. "chi khi regex khong chac va AI bat" .-> GEM["Gemini API"]
+    L -- "intent-result v1" --> Q2["SQS results"]
+    Q2 -- "Commerce long-poll" --> COM
+    Q2 -. "qua 5 lan nhan" .-> D2["DLQ results"]
+    GH["GitHub Actions, OIDC"] -. "deploy" .-> COM
+    GH -. "deploy" .-> RT
+    GH -. "deploy" .-> L
+```
+
+- RDS và Redis nằm trong subnet không có đường ra Internet, chỉ nhận kết nối từ security group của ECS.
+- Lambda nằm ngoài VPC vì chỉ cần gọi SQS, SSM và Gemini; nó không có đường tới database.
+- Khoá Gemini lưu ở SSM SecureString, tạo bằng tay nên không nằm trong Terraform state.
+- GitHub Actions lấy quyền AWS bằng OIDC, không lưu access key.
