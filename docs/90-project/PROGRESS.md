@@ -159,3 +159,4 @@ Nguồn: [RUBRIC_GAP.md](../50-reports/RUBRIC_GAP.md). Phạm vi toàn hệ th�
 | 2026-12-24 | M12.4 tạo issue #110–#113 | — |
 | 2026-12-31 | Leader duyệt kế hoạch tới 5/1: giữ ECS + Lambda, thêm Route 53, công tắc cho #110, thử lại rate limit qua SQS. Xong phần code: `AI_ORDER_RECOVERY_ENABLED` (Commerce) và retry `ai_rate_limit` (worker). Chưa deploy | worker 1162 passed; Commerce xem CI của PR |
 | 2026-12-31 | M13.1 cấu hình thật: Lambda python3.14, timeout 10 s, batch 1, `ReportBatchItemFailures` bật, visibility 60 s, `maxReceiveCount` 5, cả hai queue đã có DLQ, AI chưa bật. M13.4/M14.1 viết xong module `ai-worker`, import và `deploy-worker.yml`; chưa `validate`, `plan` hay apply | — |
+| 2027-01-01 | M13.4 leader đã apply: 6 import, 4 thêm, 7 đổi, 1 thay thế (task definition Commerce, để nhận `AI_ORDER_RECOVERY_ENABLED=false`). AI vẫn tắt. Còn lại: `plan` lần hai không có thay đổi | worker 1162 passed |
